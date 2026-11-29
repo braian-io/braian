@@ -76,22 +76,27 @@ async function showProducts(page: Page, prefix: string, count: number) {
 }
 
 async function dragOver(page: Page, source: Locator, target: Locator) {
+  const number = source.locator('[data-column="number"]')
+  const from = (await number.count()) > 0 ? number.first() : source
   const label = target.locator('.tree-label')
   const spot = (await label.count()) > 0 ? label.first() : target
-  const start = await visiblePoint(source)
+  // Scrolling the tree into view moves the table. Measure the row after that.
+  await spot.scrollIntoViewIfNeeded()
+  await from.scrollIntoViewIfNeeded()
   const end = await visiblePoint(spot)
+  const start = await visiblePoint(from)
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
   // A single jump across the window does not deliver dragover on the tree row.
-  await page.mouse.move(start.x + 16, start.y, { steps: 4 })
+  await page.mouse.move(start.x + 24, start.y, { steps: 6 })
   await page.mouse.move(end.x, end.y, { steps: 30 })
+  await page.mouse.move(end.x + 1, end.y + 1)
 }
 
 async function visiblePoint(locator: Locator) {
-  await locator.scrollIntoViewIfNeeded()
   const point = await locator.evaluate((el) => {
     const box = el.getBoundingClientRect()
-    const midX = Math.min(Math.max(box.left + box.width / 2, 2), window.innerWidth - 2)
+    const midX = Math.min(Math.max(box.left + Math.min(24, box.width / 2), 2), window.innerWidth - 2)
     const midY = Math.min(Math.max(box.top + box.height / 2, 2), window.innerHeight - 2)
     const mid = document.elementFromPoint(midX, midY)
     if (mid && el.contains(mid)) return { x: midX, y: midY }
