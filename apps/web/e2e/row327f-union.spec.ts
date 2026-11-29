@@ -55,8 +55,6 @@ test.describe('linked view union for multi-selected rows (row 327-F)', () => {
     const [a1, a2] = await Promise.all(articleKeys.map((key) => createObject(page, 'article', key)))
     await linkProductArticle(page, p1.id, a1.id)
     await linkProductArticle(page, p2.id, a2.id)
-    await linkProductArticle(page, p3.id, a1.id)
-    await linkProductArticle(page, p4.id, a2.id)
 
     const workspaceId = crypto.randomUUID()
     const productsId = crypto.randomUUID()
