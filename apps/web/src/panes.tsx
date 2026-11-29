@@ -2,7 +2,7 @@ import { isValidElement, useMemo, useEffect, useLayoutEffect, useCallback, useRe
 import { flushSync } from 'react-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ClipboardCopy, History as HistoryIcon, Pencil, RotateCcw, Table2, Trash2, X } from 'lucide-react'
+import { ClipboardCopy, FolderPlus, History as HistoryIcon, Link2, Pencil, RotateCcw, Table2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recordNumber, recordTitle, searchQuery, textValue, type Json } from './api'
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
@@ -35,6 +35,8 @@ import {
 import { MeasureCellEditor } from './measure-cell-editor'
 import { batchGetObjects } from './batch'
 import { MetaChip, optionLabel, statusTone, typeLabel } from './chips'
+import { AddToGroupFlow } from './add-to-group-flow'
+import { ensureAddToGroupCommandRunner, REQUEST_ADD_TO_GROUP, type AddToGroupRequest } from './add-to-group'
 import { SetFieldFlow } from './set-field-dialog'
 import {
   commitSetField,
@@ -327,6 +329,8 @@ export function ObjectTable({
   const [setFieldOpen, setSetFieldOpen] = useState(false)
   const [setFieldIds, setSetFieldIds] = useState<string[]>([])
   const [setFieldError, setSetFieldError] = useState('')
+  const [addToGroupOpen, setAddToGroupOpen] = useState(false)
+  const [addToGroupIds, setAddToGroupIds] = useState<string[]>([])
   const [flashId, setFlashId] = useState('')
   const [tableSaveError, setTableSaveError] = useState('')
   const [filterSetupError, setFilterSetupError] = useState('')
@@ -1224,6 +1228,31 @@ export function ObjectTable({
     setSetFieldOpen(true)
   }
 
+  const openAddToGroup = (ids: string[]) => {
+    if (ids.length === 0) return
+    setAddToGroupIds(ids)
+    setAddToGroupOpen(true)
+  }
+
+  const addToGroupTypeKeys = () => {
+    const rows = groupBy ? groupedRows : [...byIndex.values()]
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    return addToGroupIds.map((id) => byId.get(id)?.type ?? typeKey ?? '')
+  }
+
+  const openLinkSelected = () => {
+    const rows = groupBy ? groupedRows : [...byIndex.values()]
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const objects = selected
+      .map((id) => {
+        const row = byId.get(id)
+        return row ? endpointOf(row) : { id, typeKey: typeKey || '', name: '', key: '' }
+      })
+      .filter((item) => item.id)
+    if (objects.length < 2) return
+    window.dispatchEvent(new CustomEvent('braian-link-pick', { detail: { objects } }))
+  }
+
   /**
    * Reset to the type default: drop the personal prefs row and paint defaults
    * optimistically. The snapshot is aligned first so the diff effect does not
@@ -1662,6 +1691,13 @@ export function ObjectTable({
       openSetField(detail.ids.length > 0 ? detail.ids : selected)
     }
     window.addEventListener(REQUEST_SET_FIELD, onSetField)
+    ensureAddToGroupCommandRunner()
+    const onAddToGroup = (event: Event) => {
+      const detail = (event as CustomEvent<AddToGroupRequest>).detail
+      if (!detail || detail.viewId !== view.id) return
+      openAddToGroup(detail.ids.length > 0 ? detail.ids : selected)
+    }
+    window.addEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
     const stops = [
       registerCommandRunner('object:open', (target) => {
         if (!target.objectId) return
@@ -1709,6 +1745,7 @@ export function ObjectTable({
     return () => {
       window.removeEventListener(REQUEST_TABLE_COPY, onCopy)
       window.removeEventListener(REQUEST_SET_FIELD, onSetField)
+      window.removeEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
       stops.forEach((stop) => stop())
     }
   })
@@ -2950,6 +2987,26 @@ export function ObjectTable({
             type="button"
             variant="icon"
             size="icon"
+            data-testid="table-selection-add-to-group"
+            aria-label={copy.addToGroup}
+            onClick={() => openAddToGroup(selected)}
+          >
+            <FolderPlus aria-hidden="true" size={14} />
+          </Button>
+          <Button
+            type="button"
+            variant="icon"
+            size="icon"
+            data-testid="table-selection-link"
+            aria-label={copy.linkSelected}
+            onClick={openLinkSelected}
+          >
+            <Link2 aria-hidden="true" size={14} />
+          </Button>
+          <Button
+            type="button"
+            variant="icon"
+            size="icon"
             data-testid="table-selection-copy"
             aria-label={copy.copyAsTableText}
             onClick={() => copyTableTextImpl.current()}
@@ -3044,6 +3101,14 @@ export function ObjectTable({
           }}
         />
       ) : null}
+      <AddToGroupFlow
+        open={addToGroupOpen}
+        ids={addToGroupIds}
+        typeKeys={addToGroupTypeKeys()}
+        defs={defs.data}
+        knownVersions={(groupBy ? groupedRows : [...byIndex.values()]).filter((row) => addToGroupIds.includes(row.id))}
+        onClose={() => setAddToGroupOpen(false)}
+      />
       <SetFieldFlow
         open={setFieldOpen}
         count={setFieldIds.length}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkCardinalityMessage, linkDragDenial, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
+import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkBulkConfirmMessage, linkCardinalityMessage, linkDragDenial, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
 import type { Json } from './api'
 
 const defs: Json = {
@@ -192,6 +192,12 @@ describe('link field values', () => {
     expect(linkFieldErrors(fields, { sort_order: 'test' })).toEqual({ sort_order: 'Enter a number.' })
     expect(linkFieldErrors(fields, { sort_order: '  ' })).toEqual({})
     expect(linkFieldErrors(fields, { sort_order: ' 4.5 ' })).toEqual({ sort_order: 'Enter a number.' })
+  })
+
+  it('names a bulk link confirm for several selected peers', () => {
+    expect(linkBulkConfirmMessage(2, defs, ['product', 'product'], 'Mature cheddar')).toBe(
+      'Link 2 products to Mature cheddar?',
+    )
   })
 
   it('names the constrained type when asking to replace', () => {

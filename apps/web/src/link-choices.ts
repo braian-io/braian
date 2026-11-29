@@ -199,6 +199,19 @@ export function linkCountNoun(count: number, defs: Json | undefined, typeKey: st
   return count === 1 ? `1 ${word}` : `${count} ${word}`
 }
 
+/** Plain bulk confirm before linking several table rows to one chosen object. */
+export function linkBulkConfirmMessage(
+  count: number,
+  defs: Json | undefined,
+  peerTypes: string[],
+  peerName: string,
+) {
+  const unique = [...new Set(peerTypes.filter(Boolean))]
+  const sharedType = unique.length === 1 ? unique[0]! : ''
+  const what = linkCountNoun(count, defs, sharedType)
+  return copy.linkBulkConfirm.replace('{what}', what).replace('{name}', peerName)
+}
+
 export function preferredChoice(choices: LinkChoice[], preferred?: { linkType: string; direction: LinkDirection }) {
   if (choices.length === 0) return null
   const match = preferred

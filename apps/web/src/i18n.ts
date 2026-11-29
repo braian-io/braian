@@ -806,6 +806,7 @@ export const copy = {
   linkInvalidTitle: 'Not a valid link type',
   linkToName: 'Link to {name}',
   linkToCount: 'Link {name} to {count} objects',
+  linkBulkConfirm: 'Link {what} to {name}?',
   linkDragVerb: 'Link {label}',
   linkMenuVerb: 'Link {label}…',
   linkOneObject: '1 object',

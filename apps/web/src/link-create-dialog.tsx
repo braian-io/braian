@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { BulkWriteConfirm } from './bulk-write'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { copy } from './i18n'
 import {
   choiceLabel,
   choiceValue,
+  linkBulkConfirmMessage,
   linkCardinalityMessage,
   linkConstrainedType,
   linkEndLabel,
@@ -21,6 +23,7 @@ import { linkFailure, replaceConflictingLink, type LinkSubmitResult, type LinkWr
 import { LinkAttributeFields } from './link-field-inputs'
 import { pushLinkUi } from './link-ui'
 import { acknowledgeWriteError } from './write-status'
+import { setFieldNeedsConfirm } from './set-field'
 import type { Json } from './api'
 
 export type LinkEndpoint = {
@@ -198,6 +201,7 @@ function LinkFields({
   const [saving, setSaving] = useState(false)
   const [replacing, setReplacing] = useState(false)
   const [error, setError] = useState('')
+  const [bulkConfirm, setBulkConfirm] = useState(false)
   const choice = choices.find((item) => choiceValue(item) === selected) ?? choices[0]
   useEffect(() => {
     setDraft({})
@@ -263,14 +267,8 @@ function LinkFields({
     const talksAboutOne = text.includes('allows one link') || text.includes('only one link')
     return talksAboutOne && (failure.status === 409 || failure.status === 422 || failure.code === 'link_rejected')
   }
-  const submit = () => {
+  const performSubmit = () => {
     if (saving || replacing || conflict || pending.length === 0) return
-    const errors = linkFieldErrors(choice.fields, draft)
-    if (Object.keys(fieldErrors).length > 0 || Object.keys(errors).length > 0) {
-      setFieldErrors((state) => ({ ...state, ...errors }))
-      setError('')
-      return
-    }
     const outgoing = choice.direction === 'out'
     const values = linkFieldValues(choice.fields, draft)
     const requests = pending.map((peer) => ({
@@ -325,6 +323,20 @@ function LinkFields({
         setError(failure.message || copy.validation)
       })
   }
+  const submit = () => {
+    if (saving || replacing || conflict || pending.length === 0) return
+    const errors = linkFieldErrors(choice.fields, draft)
+    if (Object.keys(fieldErrors).length > 0 || Object.keys(errors).length > 0) {
+      setFieldErrors((state) => ({ ...state, ...errors }))
+      setError('')
+      return
+    }
+    if (setFieldNeedsConfirm(pending.length) && onConfirmMany && !bulkConfirm) {
+      setBulkConfirm(true)
+      return
+    }
+    performSubmit()
+  }
   const replace = () => {
     if (!conflict || replacing) return
     const errors = linkFieldErrors(choice.fields, draft)
@@ -365,7 +377,15 @@ function LinkFields({
         setError(failure.message || copy.validation)
       })
   }
+  const peerLabel = linkEndLabel(source)
+  const bulkImpact = linkBulkConfirmMessage(
+    pending.length,
+    defs,
+    pending.map((item) => item.typeKey),
+    peerLabel,
+  )
   return (
+  <>
     <LinkDialog testId="link-create-dialog" title={copy.addLink} onClose={onClose} avoid={avoid}>
       <form
         className="dialog-form create-form"
@@ -436,6 +456,19 @@ function LinkFields({
         </div>
       </form>
     </LinkDialog>
+    <BulkWriteConfirm
+      open={bulkConfirm}
+      field=""
+      count={pending.length}
+      title={copy.addLink}
+      impact={bulkImpact}
+      onCancel={() => setBulkConfirm(false)}
+      onConfirm={() => {
+        setBulkConfirm(false)
+        performSubmit()
+      }}
+    />
+  </>
   )
 }
 

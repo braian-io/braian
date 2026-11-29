@@ -111,6 +111,20 @@ describe('row context menu', () => {
     expect(menu('product').items.map((item) => item.id)).not.toContain('table:set-field')
   })
 
+  it('offers add to group when the menu has selected rows', () => {
+    const { items } = buildRowContextMenu({
+      context: 'row',
+      defs,
+      rowType: 'product',
+      target: {
+        objectId: 'o1',
+        objects: [{ id: 'o1', typeKey: 'product' }],
+      },
+      selectedCount: 1,
+    })
+    expect(items.map((item) => item.id)).toContain('table:add-to-group')
+  })
+
   it('offers to link the selection when several rows are selected', () => {
     const { items } = buildRowContextMenu({
       context: 'cell',

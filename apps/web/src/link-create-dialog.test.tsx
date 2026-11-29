@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './api'
 import { copy } from './i18n'
@@ -249,6 +249,33 @@ describe('link create dialog validation', () => {
       values: { sort_order: { value: '7' } },
     })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('asks before linking several rows to one object', async () => {
+    const targets = [
+      target,
+      { id: 'new-product-2', typeKey: 'product', key: 'PROD-2', name: 'Second product' },
+    ]
+    const onConfirmMany = vi.fn(async () => ({ outcome: 'created', created: [], filed: 0 } as LinkSubmitResult))
+    render(
+      <LinkCreateDialog
+        source={source}
+        target={target}
+        targets={targets}
+        defs={defs}
+        onClose={() => undefined}
+        onConfirm={async () => undefined}
+        onConfirmMany={onConfirmMany}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('link-create-confirm'))
+    expect(screen.getByTestId('bulk-write-impact').textContent).toContain('2 products')
+    expect(onConfirmMany).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByTestId('bulk-write-confirm')).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByTestId('bulk-write-confirm')).toBeNull()
+    fireEvent.click(screen.getByTestId('link-create-confirm'))
+    fireEvent.click(screen.getByTestId('bulk-write-confirm-button'))
+    await waitFor(() => expect(onConfirmMany).toHaveBeenCalledTimes(1))
   })
 
   it('keeps a handled cardinality failure out of the status footer', async () => {
