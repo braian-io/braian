@@ -84,7 +84,6 @@ test('add to group from the selection bar and menu, with confirm, cancel, and Hi
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
   await expect.poll(async () => objectGroups(page, created[1]!)).toEqual({ food: 'bread' })
 
-  await table.getByTestId('table-selection-add-to-group').click()
   await page.getByTestId('add-to-group-apply').click()
   await page.getByTestId('bulk-write-confirm-button').click()
   await expect(page.getByTestId('add-to-group-dialog')).toHaveCount(0, { timeout: 60_000 })
@@ -111,14 +110,6 @@ test('link selected rows from the bar and menu with bulk confirm and cancel', as
   const table = await openProducts(page)
   const stamp = Date.now().toString().slice(-7)
   const prefix = `R327E-L-${stamp}`
-  const articleNumber = `${prefix}-ART`
-  const articleResponse = await page.request.post('/v1/objects', {
-    data: {
-      type: 'article',
-      values: { number: articleNumber, name: { en: articleNumber }, status: 'draft' },
-    },
-  })
-  expect(articleResponse.ok(), await articleResponse.text()).toBeTruthy()
   const created: string[] = []
   for (const suffix of ['A', 'B']) {
     const response = await page.request.post('/v1/objects', {
@@ -143,9 +134,9 @@ test('link selected rows from the bar and menu with bulk confirm and cancel', as
   await table.getByTestId('table-selection-link').click()
   const picker = page.getByTestId('link-picker')
   await expect(picker).toBeVisible()
-  await picker.getByPlaceholder('Search name or number…').fill(articleNumber)
-  await expect(picker.getByRole('option').filter({ hasText: articleNumber })).toBeVisible({ timeout: 60_000 })
-  await picker.getByRole('option').filter({ hasText: articleNumber }).first().click()
+  await picker.getByPlaceholder('Search name or number…').fill('SUP-NORTH')
+  await expect(picker.getByRole('option').filter({ hasText: 'SUP-NORTH' })).toBeVisible({ timeout: 60_000 })
+  await picker.getByRole('option').filter({ hasText: 'SUP-NORTH' }).first().click()
   await expect(page.getByTestId('link-create-dialog')).toBeVisible()
   await page.getByTestId('link-create-confirm').click()
   await expect(page.getByTestId('bulk-write-impact')).toContainText('2 products')
@@ -157,8 +148,8 @@ test('link selected rows from the bar and menu with bulk confirm and cancel', as
   await list.nth(0).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Link selected to…' }).click()
   await expect(picker).toBeVisible()
-  await picker.getByPlaceholder('Search name or number…').fill(articleNumber)
-  await picker.getByRole('option').filter({ hasText: articleNumber }).first().click()
+  await picker.getByPlaceholder('Search name or number…').fill('SUP-NORTH')
+  await picker.getByRole('option').filter({ hasText: 'SUP-NORTH' }).first().click()
   await page.getByTestId('link-create-confirm').click()
   await page.getByTestId('bulk-write-confirm-button').click()
   await expect(page.getByTestId('link-create-dialog')).toHaveCount(0, { timeout: 60_000 })
