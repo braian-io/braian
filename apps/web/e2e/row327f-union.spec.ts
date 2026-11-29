@@ -152,8 +152,12 @@ test.describe('linked view union for multi-selected rows (row 327-F)', () => {
       await productRows.nth(3).click({ modifiers: ['Shift'] })
       const label = articles.getByTestId('view-source-label')
       await expect(label).toContainText('and 2 more', { timeout: 30_000 })
+      await expect
+        .poll(async () => (await articleNumbers(articles)).sort(), { timeout: 30_000 })
+        .toEqual([...articleKeys].sort())
 
       const unionCount = await articles.getByTestId('object-row').count()
+      expect(unionCount).toBe(2)
       const lock = articles.getByTestId('view-source-lock')
       await lock.click()
       await expect(lock).toHaveAttribute('aria-pressed', 'true')
