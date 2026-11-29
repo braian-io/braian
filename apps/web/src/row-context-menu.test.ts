@@ -93,6 +93,20 @@ describe('row context menu', () => {
     expect(menu('article').titles).not.toContain('Open Product')
   })
 
+  it('offers Ask the agent when the menu has selected rows', () => {
+    const { items } = buildRowContextMenu({
+      context: 'row',
+      defs,
+      rowType: 'product',
+      target: {
+        objectId: 'o1',
+        objects: [{ id: 'o1', typeKey: 'product' }],
+      },
+      selectedCount: 1,
+    })
+    expect(items.map((item) => item.id)).toContain('table:ask-agent')
+  })
+
   it('offers Set field when the menu has selected rows', () => {
     const { items } = buildRowContextMenu({
       context: 'row',

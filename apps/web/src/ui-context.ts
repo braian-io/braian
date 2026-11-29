@@ -5,11 +5,21 @@ export type UiPane = { id: string; type: string; title: string; focused: boolean
 /** A table column in display order. `id` is the key `ui.hide_column` and `ui.show_column` take. */
 export type UiColumn = { id: string; header: string; hidden: boolean }
 
+export type UiSelectionScope = {
+  /** Rows were chosen through Select all matching, not only the loaded page. */
+  allMatching?: boolean
+  total: number
+}
+
 export type UiContextSnapshot = {
   workspace: { id: string; name: string; type?: string } | null
   panes: UiPane[]
   focused: string | null
   selection: SelectedObject[]
+  /** When `selection` is capped, the full selected count (including all-matching scope). */
+  selectionTotal?: number
+  /** The selection covers every row matching the table search, not only listed ids. */
+  selectionAllMatching?: boolean
   filter: string
   /** Typesense filter expression the focused table sends with its search. */
   filterExpression: string
@@ -22,6 +32,13 @@ export type UiContextSnapshot = {
   /** The focused table has a personal column-prefs override that can be reset. */
   columnPrefsOverride: boolean
   language: string
+}
+
+export type ReadUiContextOptions = {
+  /** Pin snapshot metadata to one object table (for example Ask agent about a selection). */
+  viewId?: string
+  /** Read that table's marked rows only; do not fold in the detail pane's active object. */
+  tableSelectionOnly?: boolean
 }
 
 type Frame = {
@@ -42,6 +59,7 @@ const columnPrefsOverrides = new Map<string, boolean>()
 const activeColumns = new Map<string, string>()
 let lastActiveColumnViewId: string | null = null
 const selections = new Map<string, SelectedObject[]>()
+const selectionScopes = new Map<string, UiSelectionScope>()
 const selectionHints = new Map<string, { objectId: string; count: number }>()
 const enriched = new Map<string, SelectedObject>()
 
@@ -90,6 +108,7 @@ export function resetUiContext() {
   activeColumns.clear()
   lastActiveColumnViewId = null
   selections.clear()
+  selectionScopes.clear()
   selectionHints.clear()
   enriched.clear()
   treeNodes.clear()
@@ -174,6 +193,27 @@ export function publishSelection(viewId: string, rows: SelectedObject[]) {
   bumpSelection()
 }
 
+/** Wide selection metadata for agent context (Select all matching and large sets). */
+export function publishSelectionScope(viewId: string, scope: UiSelectionScope | null) {
+  if (!scope || scope.total < 1) {
+    if (!selectionScopes.has(viewId)) return
+    selectionScopes.delete(viewId)
+    bumpSelection()
+    return
+  }
+  const previous = selectionScopes.get(viewId)
+  if (previous && previous.total === scope.total && Boolean(previous.allMatching) === Boolean(scope.allMatching)) return
+  selectionScopes.set(viewId, { allMatching: scope.allMatching === true, total: scope.total })
+  bumpSelection()
+}
+
+export function readSelectionScope(viewId: string): UiSelectionScope | null {
+  return selectionScopes.get(viewId) ?? null
+}
+
+/** Max rows with ids and labels sent to the agent; scope fields cover the rest. */
+export const AGENT_SELECTION_CAP = 200
+
 /** Detail hint for one table: the open object and how many rows that table has marked. */
 export function publishSelectionHint(viewId: string, objectId: string, count: number) {
   const previous = selectionHints.get(viewId)
@@ -244,25 +284,45 @@ function mergeObject(object: SelectedObject): SelectedObject {
   return merged
 }
 
-export function readUiContext(): UiContextSnapshot {
-  const focused = frame.focused
+export function readUiContext(options?: ReadUiContextOptions): UiContextSnapshot {
+  const pinnedView = options?.viewId?.trim() || null
+  const focused = pinnedView || frame.focused
   const table = (focused && tables.get(focused)) || [...tables.values()][0]
   const columns = (focused && tableColumns.get(focused)) || [...tableColumns.values()][0] || []
   const activeColumn =
     (focused && activeColumns.get(focused)) || [...activeColumns.values()][0] || null
   const columnPrefsOverride = focused ? columnPrefsOverrides.get(focused) === true : false
-  const chosen = (focused && selections.get(focused)) || [...selections.values()].find((rows) => rows.length > 0) || []
+  const chosen = pinnedView
+    ? (selections.get(pinnedView) ?? EMPTY_SELECTION)
+    : (focused && selections.get(focused)) || [...selections.values()].find((rows) => rows.length > 0) || []
   let selection = chosen.map(mergeObject)
-  if (selection.length === 0 && markedId) {
-    selection = [mergeObject({ id: markedId, key: '', name: '', type: '' })]
-  } else if (markedId && !selection.some((item) => item.id === markedId)) {
-    selection = [mergeObject({ id: markedId, key: '', name: '', type: '' }), ...selection]
+  if (!options?.tableSelectionOnly) {
+    if (selection.length === 0 && markedId) {
+      selection = [mergeObject({ id: markedId, key: '', name: '', type: '' })]
+    } else if (markedId && !selection.some((item) => item.id === markedId)) {
+      selection = [mergeObject({ id: markedId, key: '', name: '', type: '' }), ...selection]
+    }
+  }
+  const scope = focused ? selectionScopes.get(focused) : undefined
+  let selectionTotal: number | undefined
+  let selectionAllMatching: boolean | undefined
+  const rawCount = scope?.total ?? selection.length
+  if (scope?.allMatching) {
+    selectionTotal = scope.total
+    selectionAllMatching = true
+  } else if (rawCount > AGENT_SELECTION_CAP) {
+    selectionTotal = rawCount
+  }
+  if (selection.length > AGENT_SELECTION_CAP) {
+    selection = selection.slice(0, AGENT_SELECTION_CAP)
   }
   return {
     workspace: frame.workspace,
     panes: frame.panes,
     focused,
     selection,
+    selectionTotal,
+    selectionAllMatching,
     filter: table?.filter ?? '',
     filterExpression: table?.filterExpression ?? '',
     q: table?.q ?? '',
@@ -271,6 +331,32 @@ export function readUiContext(): UiContextSnapshot {
     activeColumn,
     columnPrefsOverride,
     language: frame.language || 'en',
+  }
+}
+
+/** Agent context for a table selection, including rows not yet published to ui-context. */
+export function agentContextForTable(viewId: string, rows: SelectedObject[]): UiContextSnapshot {
+  const merged = rows.map(mergeObject)
+  const scope = selectionScopes.get(viewId)
+  let selection = merged
+  let selectionTotal: number | undefined
+  let selectionAllMatching: boolean | undefined
+  const rawCount = scope?.total ?? merged.length
+  if (scope?.allMatching) {
+    selectionTotal = scope.total
+    selectionAllMatching = true
+  } else if (rawCount > AGENT_SELECTION_CAP) {
+    selectionTotal = rawCount
+  }
+  if (selection.length > AGENT_SELECTION_CAP) {
+    selection = selection.slice(0, AGENT_SELECTION_CAP)
+  }
+  return {
+    ...readUiContext({ viewId, tableSelectionOnly: true }),
+    focused: viewId,
+    selection,
+    selectionTotal,
+    selectionAllMatching,
   }
 }
 
