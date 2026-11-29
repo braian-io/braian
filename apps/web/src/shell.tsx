@@ -3883,6 +3883,9 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                       event.dataTransfer.setData('text/plain', JSON.stringify({ structureKey, id: row.id, key: row.key }))
                       event.dataTransfer.effectAllowed = 'move'
                     }}
+                    onDragEnter={(event) => {
+                      onObjectDragOver(row, event)
+                    }}
                     onDragOver={(event) => {
                       if (onObjectDragOver(row, event)) return
                       event.preventDefault()
