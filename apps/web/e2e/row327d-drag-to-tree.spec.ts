@@ -76,15 +76,11 @@ async function showProducts(page: Page, prefix: string, count: number) {
 }
 
 async function dragOver(page: Page, source: Locator, target: Locator) {
-  const number = source.locator('[data-column="number"]')
-  const from = (await number.count()) > 0 ? number.first() : source
   const label = target.locator('.tree-label')
   const spot = (await label.count()) > 0 ? label.first() : target
-  // Scrolling the tree into view moves the table. Measure the row after that.
-  await spot.scrollIntoViewIfNeeded()
-  await from.scrollIntoViewIfNeeded()
-  const end = await visiblePoint(spot)
-  const start = await visiblePoint(from)
+  // Both ends are already on screen. Scrolling here detaches virtualized rows.
+  const end = await visiblePoint(spot, 0.5)
+  const start = await visiblePoint(source, 0.15)
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
   // A single jump across the window does not deliver dragover on the tree row.
@@ -93,10 +89,11 @@ async function dragOver(page: Page, source: Locator, target: Locator) {
   await page.mouse.move(end.x + 1, end.y + 1)
 }
 
-async function visiblePoint(locator: Locator) {
-  const point = await locator.evaluate((el) => {
+async function visiblePoint(locator: Locator, across: number) {
+  const point = await locator.evaluate((el, across) => {
     const box = el.getBoundingClientRect()
-    const midX = Math.min(Math.max(box.left + Math.min(24, box.width / 2), 2), window.innerWidth - 2)
+    const rawX = box.left + box.width * across
+    const midX = Math.min(Math.max(rawX, box.left + 8), Math.min(box.right - 4, window.innerWidth - 2))
     const midY = Math.min(Math.max(box.top + box.height / 2, 2), window.innerHeight - 2)
     const mid = document.elementFromPoint(midX, midY)
     if (mid && el.contains(mid)) return { x: midX, y: midY }
@@ -109,7 +106,7 @@ async function visiblePoint(locator: Locator) {
       }
     }
     return null
-  })
+  }, across)
   if (!point) throw new Error('missing drag point')
   return point
 }
