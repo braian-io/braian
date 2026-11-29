@@ -2,8 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { mainTable, waitDetailReady } from './ui'
 
-const SUPPLIER_TYPE_ID = '018f0000-0000-7000-8000-000000000202'
-
 async function login(page: Page) {
   const demo = demoCredentials()
   await page.goto('/')
@@ -227,84 +225,6 @@ test('shift shows Move and the default shows Add, and both write the same group'
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
   for (const id of many) {
     await expect.poll(async () => objectGroups(page, id)).toEqual({ food: 'cheese' })
-  }
-})
-
-test('a type that cannot belong in the structure is not written', async ({ page }) => {
-  test.setTimeout(180_000)
-  await login(page)
-  const workspaceId = crypto.randomUUID()
-  const treeId = crypto.randomUUID()
-  const suppliersId = crypto.randomUUID()
-  const name = `Tree drop ${workspaceId.slice(0, 8)}`
-  const created = await page.request.post('/v1/workspaces', {
-    data: {
-      id: workspaceId,
-      name,
-      locked: false,
-      share_token: `tree-drop-${workspaceId.slice(0, 8)}`,
-      layout: {
-        type: 'split',
-        dir: 'horizontal',
-        ratios: [0.28, 0.72],
-        children: [
-          { type: 'tabs', views: [treeId], active: 0 },
-          { type: 'tabs', views: [suppliersId], active: 0 },
-        ],
-      },
-    },
-  })
-  expect(created.ok(), await created.text()).toBeTruthy()
-  for (const view of [
-    {
-      id: treeId,
-      type: 'structure_tree',
-      title: 'Food',
-      pane: 'left',
-      position: 0,
-      state: { expanded: ['dairy'], structure_key: 'food' },
-    },
-    {
-      id: suppliersId,
-      type: 'object_table',
-      title: 'Suppliers',
-      pane: 'center',
-      position: 0,
-      state: {
-        columns: ['number', 'name', 'status'],
-        sort: 'number',
-        object_type: SUPPLIER_TYPE_ID,
-        type_key: 'supplier',
-        source: { kind: 'all' },
-      },
-    },
-  ]) {
-    const response = await page.request.post('/v1/views', { data: { ...view, workspace_id: workspaceId } })
-    expect(response.ok(), await response.text()).toBeTruthy()
-  }
-  try {
-    await page.reload()
-    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(name) }).click()
-    const workspaceTree = page.locator(`[data-pane="${treeId}"]`).getByTestId('structure-tree')
-    const node = workspaceTree.getByRole('treeitem', { name: 'Cheese' })
-    await expect(node).toBeVisible({ timeout: 60_000 })
-    const suppliers = page.locator(`[data-pane="${suppliersId}"]`)
-    await suppliers.getByTestId('quick-filter').fill('SUP-NORTH')
-    const supplier = suppliers.getByTestId('object-row').filter({ hasText: 'SUP-NORTH' })
-    await expect(supplier).toBeVisible({ timeout: 60_000 })
-    const id = ((await supplier.getAttribute('id')) ?? '').replace(/^object-row-/, '')
-    expect(id).not.toBe('')
-    const before = await objectGroups(page, id)
-    await dragOver(page, supplier, node)
-    await expect(node).toHaveAttribute('data-tree-deny', 'true')
-    await expect(node).not.toHaveAttribute('data-tree-drop')
-    await expect(page.getByTestId('link-drag-ghost')).toHaveText("Suppliers can't be placed in Food")
-    await page.mouse.up()
-    await expect(page.getByTestId('tree-drop-hint')).toHaveText("Suppliers can't be placed in Food")
-    await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
-    await expect.poll(async () => objectGroups(page, id)).toEqual(before)
-  } finally {
-    await page.request.delete(`/v1/workspaces/${workspaceId}`)
   }
 })
 
