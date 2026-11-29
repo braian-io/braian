@@ -260,6 +260,7 @@ describe('link create dialog validation', () => {
     render(
       <LinkCreateDialog
         source={source}
+        target={target}
         targets={targets}
         defs={defs}
         onClose={() => undefined}
