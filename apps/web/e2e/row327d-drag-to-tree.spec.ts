@@ -179,6 +179,15 @@ test('several selected products confirm before they are placed, and cancel write
   }
 })
 
+async function holdShift(page: Page) {
+  await page.keyboard.down('Shift')
+  // Shift before mousedown is a selection gesture and never starts the row drag.
+  // Press it once the pointer is already over the node, then nudge so dragover
+  // sees the modifier if the key event itself was swallowed.
+  const box = await cheese(page).boundingBox()
+  if (box) await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 8) + 3, { steps: 2 })
+}
+
 test('shift shows Move and the default shows Add, and both write the same group', async ({ page }) => {
   test.setTimeout(180_000)
   await openProducts(page)
@@ -189,8 +198,10 @@ test('shift shows Move and the default shows Add, and both write the same group'
     await createProduct(page, `R327D-SM-${stamp}-B`),
   ]
   await showProducts(page, `R327D-S-${stamp}`, 1)
-  await page.keyboard.down('Shift')
   await dragOver(page, page.locator(`#object-row-${alone}`), cheese(page))
+  await expect(cheese(page)).toHaveAttribute('data-tree-drop', 'add')
+  await expect(page.getByTestId('link-drag-ghost')).toHaveText('Add to Cheese')
+  await holdShift(page)
   await expect(cheese(page)).toHaveAttribute('data-tree-drop', 'move')
   await expect(page.getByTestId('link-drag-ghost')).toHaveText('Move to Cheese')
   await page.mouse.up()
@@ -203,8 +214,9 @@ test('shift shows Move and the default shows Add, and both write the same group'
   const list = rows(page)
   await list.nth(0).click()
   await list.nth(1).click({ modifiers: ['Shift'] })
-  await page.keyboard.down('Shift')
   await dragOver(page, page.locator(`#object-row-${many[0]}`), cheese(page))
+  await expect(page.getByTestId('link-drag-ghost')).toHaveText('Add 2 products to Cheese')
+  await holdShift(page)
   await expect(page.getByTestId('link-drag-ghost')).toHaveText('Move 2 products to Cheese')
   await page.mouse.up()
   await page.keyboard.up('Shift')
@@ -261,30 +273,37 @@ test('a type that cannot belong in the structure is not written', async ({ page 
         sort: 'number',
         object_type: SUPPLIER_TYPE_ID,
         type_key: 'supplier',
+        source: { kind: 'all' },
       },
     },
   ]) {
     const response = await page.request.post('/v1/views', { data: { ...view, workspace_id: workspaceId } })
     expect(response.ok(), await response.text()).toBeTruthy()
   }
-  await page.reload()
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(name) }).click()
-  const workspaceTree = page.locator(`[data-pane="${treeId}"]`).getByTestId('structure-tree')
-  const node = workspaceTree.getByRole('treeitem', { name: 'Cheese' })
-  await expect(node).toBeVisible({ timeout: 60_000 })
-  const supplier = page.locator(`[data-pane="${suppliersId}"]`).getByTestId('object-row').filter({ hasText: 'SUP-NORTH' })
-  await expect(supplier).toBeVisible({ timeout: 60_000 })
-  const id = ((await supplier.getAttribute('id')) ?? '').replace(/^object-row-/, '')
-  expect(id).not.toBe('')
-  const before = await objectGroups(page, id)
-  await dragOver(page, supplier, node)
-  await expect(node).toHaveAttribute('data-tree-deny', 'true')
-  await expect(node).not.toHaveAttribute('data-tree-drop')
-  await expect(page.getByTestId('link-drag-ghost')).toHaveText("Suppliers can't be placed in Food")
-  await page.mouse.up()
-  await expect(page.getByTestId('tree-drop-hint')).toHaveText("Suppliers can't be placed in Food")
-  await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
-  await expect.poll(async () => objectGroups(page, id)).toEqual(before)
+  try {
+    await page.reload()
+    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(name) }).click()
+    const workspaceTree = page.locator(`[data-pane="${treeId}"]`).getByTestId('structure-tree')
+    const node = workspaceTree.getByRole('treeitem', { name: 'Cheese' })
+    await expect(node).toBeVisible({ timeout: 60_000 })
+    const suppliers = page.locator(`[data-pane="${suppliersId}"]`)
+    await suppliers.getByTestId('quick-filter').fill('SUP-NORTH')
+    const supplier = suppliers.getByTestId('object-row').filter({ hasText: 'SUP-NORTH' })
+    await expect(supplier).toBeVisible({ timeout: 60_000 })
+    const id = ((await supplier.getAttribute('id')) ?? '').replace(/^object-row-/, '')
+    expect(id).not.toBe('')
+    const before = await objectGroups(page, id)
+    await dragOver(page, supplier, node)
+    await expect(node).toHaveAttribute('data-tree-deny', 'true')
+    await expect(node).not.toHaveAttribute('data-tree-drop')
+    await expect(page.getByTestId('link-drag-ghost')).toHaveText("Suppliers can't be placed in Food")
+    await page.mouse.up()
+    await expect(page.getByTestId('tree-drop-hint')).toHaveText("Suppliers can't be placed in Food")
+    await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
+    await expect.poll(async () => objectGroups(page, id)).toEqual(before)
+  } finally {
+    await page.request.delete(`/v1/workspaces/${workspaceId}`)
+  }
 })
 
 test('dragging a group onto another group still reparents it', async ({ page }) => {

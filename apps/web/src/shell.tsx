@@ -3414,11 +3414,16 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   } | null>(null)
   const dropWriteRef = useRef(false)
   const shiftHeld = useRef(false)
+  const hoverRef = useRef<{ row: TreeEntry; typeKeys: string[] } | null>(null)
+  const paintDropRef = useRef<(row: TreeEntry, typeKeys: string[], shift: boolean) => void>(() => {})
   const queryClient = useQueryClient()
   useEffect(() => {
     const sync = (event: KeyboardEvent) => {
       if (event.key !== 'Shift') return
       shiftHeld.current = event.type === 'keydown'
+      const hover = hoverRef.current
+      if (!hover) return
+      paintDropRef.current(hover.row, hover.typeKeys, shiftHeld.current)
     }
     window.addEventListener('keydown', sync)
     window.addEventListener('keyup', sync)
@@ -3675,6 +3680,22 @@ export function StructureTree({ session, view }: { session: Session; view: View 
       mode: shift || shiftHeld.current ? 'move' : 'add',
     })
   }
+  paintDropRef.current = (row, typeKeys, shift) => {
+    const decision = decideObjectDrop(row, typeKeys, shift)
+    if (!decision.accept) {
+      setDropId((current) => (current === row.id ? null : current))
+      setDropMode(null)
+      setDropDenyId(row.id)
+      setDropHint(decision.hint)
+      setLinkDragHint(decision.hint)
+      return
+    }
+    setDropHint('')
+    setLinkDragHint(decision.hint)
+    setDropDenyId((current) => (current === row.id ? null : current))
+    setDropMode(decision.mode)
+    setDropId(row.id)
+  }
   const placeObjects = async (ids: string[], groups: Record<string, string | null>) => {
     if (dropWriteRef.current || ids.length === 0) return
     dropWriteRef.current = true
@@ -3701,22 +3722,11 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     if (!linkDragActive(event.dataTransfer.types)) return false
     event.preventDefault()
     const dragged = linkDragPayload()
-    const decision = decideObjectDrop(row, dragged.map((item) => item.typeKey), event.shiftKey)
-    if (!decision.accept) {
-      event.dataTransfer.dropEffect = 'none'
-      setDropId((current) => (current === row.id ? null : current))
-      setDropMode(null)
-      setDropDenyId(row.id)
-      setDropHint(decision.hint)
-      setLinkDragHint(decision.hint)
-      return true
-    }
-    setDropHint('')
-    setLinkDragHint(decision.hint)
-    event.dataTransfer.dropEffect = 'copy'
-    setDropDenyId((current) => (current === row.id ? null : current))
-    setDropMode(decision.mode)
-    setDropId(row.id)
+    const typeKeys = dragged.map((item) => item.typeKey)
+    hoverRef.current = { row, typeKeys }
+    const decision = decideObjectDrop(row, typeKeys, event.shiftKey)
+    paintDropRef.current(row, typeKeys, event.shiftKey)
+    event.dataTransfer.dropEffect = decision.accept ? 'copy' : 'none'
     return true
   }
   const onObjectDrop = (row: TreeEntry, event: ReactDragEvent<HTMLButtonElement>) => {
@@ -3726,6 +3736,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     setDropId(null)
     setDropMode(null)
     setDropDenyId(null)
+    hoverRef.current = null
     const fromEvent = readLinkDrag(event.dataTransfer.getData(linkDragMime))
     const carried = fromEvent.length > 0 ? fromEvent : linkDragPayload()
     endLinkDrag()
@@ -3896,6 +3907,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                     onDragLeave={(event) => {
                       const next = event.relatedTarget
                       if (next instanceof Node && event.currentTarget.contains(next)) return
+                      if (hoverRef.current?.row.id === row.id) hoverRef.current = null
                       setDropId((current) => (current === row.id ? null : current))
                       setDropDenyId((current) => (current === row.id ? null : current))
                       setDropMode(null)

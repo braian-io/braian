@@ -6801,13 +6801,26 @@ async fn rollback(
             .attribute_by_key(key)
             .is_some_and(|attribute| touched.contains(&attribute.id.as_uuid().to_string()))
     });
+    let past_groups = past
+        .get("groups")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let patch_groups = groups_to_restore(
+        &groups_to_wire(&cached.defs, &stored.object.groups),
+        &past_groups,
+    );
     let row = ProposalRow {
         id: Uuid::now_v7(),
         object_id: Some(id),
         object_key: Some(stored.key.clone()),
         type_key: Some(wire::type_key(&cached.defs, stored.object.type_id)),
         base_version: Some(stored.version as i64),
-        patch: json!({ "values": patch_values, "_rollback_seq": body.seq }),
+        patch: json!({
+            "values": patch_values,
+            "groups": patch_groups,
+            "_rollback_seq": body.seq
+        }),
         status: "pending".into(),
         conflict,
         position: 0,
@@ -6847,6 +6860,7 @@ fn replay(defs: &DefinitionSet, entries: &[HistoryEntry], until: i64) -> Value {
     let mut ascending = entries.to_vec();
     ascending.sort_by_key(|entry| entry.seq);
     let mut values: Map<String, Value> = Map::new();
+    let mut placed: Map<String, Value> = Map::new();
     let mut deleted = false;
     for entry in ascending.into_iter().filter(|entry| entry.seq <= until) {
         if entry.op == "delete" {
@@ -6860,6 +6874,7 @@ fn replay(defs: &DefinitionSet, entries: &[HistoryEntry], until: i64) -> Value {
         };
         for (key, change) in diff {
             if key == "$groups" {
+                apply_groups_diff(defs, change, &mut placed);
                 continue;
             }
             let after = change.get("after").cloned().unwrap_or(Value::Null);
@@ -6903,7 +6918,78 @@ fn replay(defs: &DefinitionSet, entries: &[HistoryEntry], until: i64) -> Value {
             .unwrap_or(key);
         wire_values.insert(name, value);
     }
-    json!({ "seq": until, "deleted": deleted, "values": wire_values })
+    json!({ "seq": until, "deleted": deleted, "values": wire_values, "groups": placed })
+}
+
+/// Placement at `until`, as structure key to group key. A null group is unplaced.
+fn apply_groups_diff(defs: &DefinitionSet, change: &Value, placed: &mut Map<String, Value>) {
+    let Some(map) = change.as_object() else {
+        return;
+    };
+    for (structure_id, placement) in map {
+        let structure_key = wire_structure_key(defs, structure_id);
+        let after = placement.get("after").cloned().unwrap_or(Value::Null);
+        let group = match after.as_str() {
+            Some(group_id) => Value::String(wire_group_key(defs, structure_id, group_id)),
+            _ => Value::Null,
+        };
+        placed.insert(structure_key, group);
+    }
+}
+
+fn wire_structure_key(defs: &DefinitionSet, id: &str) -> String {
+    Uuid::parse_str(id)
+        .ok()
+        .and_then(|uuid| {
+            defs.structures
+                .iter()
+                .find(|structure| structure.id.as_uuid() == uuid)
+                .map(|structure| structure.key.clone())
+        })
+        .unwrap_or_else(|| id.to_owned())
+}
+
+fn wire_group_key(defs: &DefinitionSet, structure_id: &str, group_id: &str) -> String {
+    let Some(group_uuid) = Uuid::parse_str(group_id).ok() else {
+        return group_id.to_owned();
+    };
+    let Some(structure_uuid) = Uuid::parse_str(structure_id).ok() else {
+        return group_id.to_owned();
+    };
+    defs.structures
+        .iter()
+        .find(|structure| structure.id.as_uuid() == structure_uuid)
+        .and_then(|structure| {
+            structure
+                .groups
+                .iter()
+                .find(|group| group.id.as_uuid() == group_uuid)
+                .map(|group| group.key.clone())
+        })
+        .unwrap_or_else(|| group_id.to_owned())
+}
+
+/// Groups to write so the object matches `past`. Missing past keys become null.
+fn groups_to_restore(
+    current: &BTreeMap<String, String>,
+    past: &Map<String, Value>,
+) -> Map<String, Value> {
+    let mut keys = BTreeSet::new();
+    keys.extend(current.keys().cloned());
+    keys.extend(past.keys().cloned());
+    let mut patch = Map::new();
+    for key in keys {
+        let past_value = past.get(&key).cloned().unwrap_or(Value::Null);
+        let now_value = current
+            .get(&key)
+            .cloned()
+            .map(Value::String)
+            .unwrap_or(Value::Null);
+        if past_value != now_value {
+            patch.insert(key, past_value);
+        }
+    }
+    patch
 }
 
 fn fields_after(entries: &[HistoryEntry], seq: i64) -> BTreeSet<String> {
@@ -8742,6 +8828,78 @@ mod tests {
     use tokio::net::{TcpListener, TcpStream};
 
     use super::*;
+    use braian_model::{Group, GroupId, Structure, StructureId};
+
+    fn history_entry(seq: i64, diff: Value) -> HistoryEntry {
+        HistoryEntry {
+            seq,
+            at: chrono::Utc::now(),
+            batch_id: Uuid::nil(),
+            object_id: None,
+            version: Some(seq),
+            op: "update".into(),
+            source: "interactive".into(),
+            kind: "interactive".into(),
+            actor: Uuid::nil(),
+            on_behalf_of: None,
+            actor_handle: None,
+            behalf_handle: None,
+            diff: Some(diff),
+        }
+    }
+
+    #[test]
+    fn replay_keeps_group_placement_so_a_move_can_be_undone() {
+        let food = Uuid::now_v7();
+        let bread = Uuid::now_v7();
+        let cheese = Uuid::now_v7();
+        let defs = DefinitionSet {
+            model_revision: 1,
+            languages: vec![],
+            unit_families: vec![],
+            value_lists: vec![],
+            attributes: vec![],
+            types: vec![],
+            structures: vec![Structure {
+                id: StructureId::from_uuid(food),
+                key: "food".into(),
+                labels: BTreeMap::new(),
+                groups: vec![
+                    Group {
+                        id: GroupId::from_uuid(bread),
+                        key: "bread".into(),
+                        labels: BTreeMap::new(),
+                        parent: None,
+                        attributes: vec![],
+                    },
+                    Group {
+                        id: GroupId::from_uuid(cheese),
+                        key: "cheese".into(),
+                        labels: BTreeMap::new(),
+                        parent: None,
+                        attributes: vec![],
+                    },
+                ],
+                classes: vec![],
+            }],
+        };
+        let created = history_entry(
+            1,
+            json!({ "$groups": { food.to_string(): { "after": bread.to_string() } } }),
+        );
+        let moved = history_entry(
+            2,
+            json!({ "$groups": { food.to_string(): { "before": bread.to_string(), "after": cheese.to_string() } } }),
+        );
+        let at_create = replay(&defs, &[created.clone(), moved.clone()], 1);
+        assert_eq!(at_create["groups"]["food"], "bread");
+        let at_move = replay(&defs, &[created, moved], 2);
+        assert_eq!(at_move["groups"]["food"], "cheese");
+        let current = BTreeMap::from([("food".to_owned(), "cheese".to_owned())]);
+        let past = at_create["groups"].as_object().cloned().unwrap_or_default();
+        let patch = groups_to_restore(&current, &past);
+        assert_eq!(patch.get("food").and_then(Value::as_str), Some("bread"));
+    }
 
     #[test]
     fn expected_updated_at_null_is_not_an_omitted_field() {
