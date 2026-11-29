@@ -70,6 +70,7 @@ const specs = [
   'e2e/row327b-delete-copy-tsv.spec.ts',
   'e2e/row327c-set-field.spec.ts',
   'e2e/row327d-drag-to-tree.spec.ts',
+  'e2e/row327e-group-link.spec.ts',
   'e2e/row269-instant-detail-arrow.spec.ts',
   'e2e/row270-open-structure.spec.ts',
   'e2e/column-drag-and-system-fields.spec.ts',

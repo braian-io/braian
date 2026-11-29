@@ -248,6 +248,15 @@ export const registryCommands: RegistryCommand[] = [
     when: (target) => Array.isArray(target.objects) && target.objects.length > 0,
   },
   {
+    id: 'table:add-to-group',
+    title: copy.addToGroup,
+    contexts: ['row', 'cell'],
+    group: 'object',
+    keywords: ['add', 'group', 'structure', 'tree', 'place'],
+    palette: false,
+    when: (target) => Array.isArray(target.objects) && target.objects.length > 0,
+  },
+  {
     id: 'trash:restore',
     title: copy.trashRestore,
     contexts: ['trash', 'object-detail'],
