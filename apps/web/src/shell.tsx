@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { objectKeyFromValues } from './url-public'
 import { urlObjectTypeKey, useReadableUrl } from './use-readable-url'
@@ -34,7 +34,18 @@ import { workspaceDisplayName } from './demo-labels'
 import { WorkspaceDock } from './dock'
 import { flashObject } from './flash'
 import { structureCaption } from './graph-scene'
+import { BulkWriteConfirm } from './bulk-write'
 import { dropReparents, groupKeyFromLabel } from './group-tree'
+import { endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, readLinkDrag, setLinkDragHint } from './link-drag'
+import { applyObjectWrite } from './object-write'
+import {
+  commitTreeDrop,
+  loadTreeDropTargets,
+  treeDropDecision,
+  treeDropFailureMessage,
+  treeDropVerb,
+  type TreeDropMode,
+} from './tree-drop'
 import { publishProposal } from './proposal-bus'
 import { useProposalFocus } from './proposal-focus'
 import { formatCount, formatTimestamp } from './format'
@@ -3391,6 +3402,36 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   const [menu, setMenu] = useState<{ x: number; y: number; row: TreeEntry } | null>(null)
   const [editing, setEditing] = useState<{ row: TreeEntry; mode: 'rename' | 'child' | 'sibling' | 'key'; value: string } | null>(null)
   const [dropId, setDropId] = useState<string | null>(null)
+  const [dropMode, setDropMode] = useState<TreeDropMode | null>(null)
+  const [dropDenyId, setDropDenyId] = useState<string | null>(null)
+  const [dropHint, setDropHint] = useState('')
+  const [dropError, setDropError] = useState('')
+  const [pendingDrop, setPendingDrop] = useState<{
+    ids: string[]
+    groups: Record<string, string | null>
+    impact: string
+    title: string
+  } | null>(null)
+  const dropWriteRef = useRef(false)
+  const shiftHeld = useRef(false)
+  const hoverRef = useRef<{ row: TreeEntry; typeKeys: string[] } | null>(null)
+  const paintDropRef = useRef<(row: TreeEntry, typeKeys: string[], shift: boolean) => void>(() => {})
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const sync = (event: KeyboardEvent) => {
+      if (event.key !== 'Shift') return
+      shiftHeld.current = event.type === 'keydown'
+      const hover = hoverRef.current
+      if (!hover) return
+      paintDropRef.current(hover.row, hover.typeKeys, shiftHeld.current)
+    }
+    window.addEventListener('keydown', sync)
+    window.addEventListener('keyup', sync)
+    return () => {
+      window.removeEventListener('keydown', sync)
+      window.removeEventListener('keyup', sync)
+    }
+  }, [])
   const allStructures = (defs.data?.structures as Json[] | undefined) ?? []
   const boundStructureKey = String(view.state?.structure_key ?? view.state?.structure ?? '').trim()
   const structures = boundStructureKey
@@ -3622,6 +3663,102 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     const box = target.getBoundingClientRect()
     openMenuAt(row, box.left + Math.min(box.width, 48), box.top + box.height / 2)
   }
+  const groupLabelOf = (row: TreeEntry) => (
+    row.key === 'unplaced' ? copy.unplaced : structureCaption(row.key, defs.data, row.structureKey)
+  )
+  const decideObjectDrop = (row: TreeEntry, typeKeys: string[], shift: boolean) => {
+    const structure = structures.find((item) => String(item.key) === row.structureKey)
+    return treeDropDecision({
+      loading: defs.isLoading,
+      defs: defs.data,
+      structureId: String(structure?.id ?? row.structureKey),
+      structureKey: row.structureKey,
+      structureLabel: structureCaption(row.structureKey, defs.data, row.structureKey),
+      groupKey: row.key,
+      groupLabel: groupLabelOf(row),
+      draggedTypes: typeKeys,
+      mode: shift || shiftHeld.current ? 'move' : 'add',
+    })
+  }
+  paintDropRef.current = (row, typeKeys, shift) => {
+    const decision = decideObjectDrop(row, typeKeys, shift)
+    if (!decision.accept) {
+      setDropId((current) => (current === row.id ? null : current))
+      setDropMode(null)
+      setDropDenyId(row.id)
+      setDropHint(decision.hint)
+      setLinkDragHint(decision.hint)
+      return
+    }
+    setDropHint('')
+    setLinkDragHint(decision.hint)
+    setDropDenyId((current) => (current === row.id ? null : current))
+    setDropMode(decision.mode)
+    setDropId(row.id)
+  }
+  const placeObjects = async (ids: string[], groups: Record<string, string | null>) => {
+    if (dropWriteRef.current || ids.length === 0) return
+    dropWriteRef.current = true
+    setDropHint('')
+    setPendingDrop(null)
+    try {
+      const loaded = await loadTreeDropTargets(ids, new Map())
+      const written = await commitTreeDrop({
+        targets: loaded.targets,
+        groups,
+        onSaved: async (saved) => {
+          await applyObjectWrite(queryClient, saved)
+        },
+      })
+      void queryClient.invalidateQueries({ queryKey: ['group-counts'] })
+      void queryClient.invalidateQueries({ queryKey: ['unplaced'] })
+      const failed = [...loaded.failed, ...written.failed]
+      setDropError(failed.length > 0 ? treeDropFailureMessage(failed, written.applied.length) : '')
+    } finally {
+      dropWriteRef.current = false
+    }
+  }
+  const onObjectDragOver = (row: TreeEntry, event: ReactDragEvent<HTMLButtonElement>) => {
+    if (!linkDragActive(event.dataTransfer.types)) return false
+    event.preventDefault()
+    const dragged = linkDragPayload()
+    const typeKeys = dragged.map((item) => item.typeKey)
+    hoverRef.current = { row, typeKeys }
+    const decision = decideObjectDrop(row, typeKeys, event.shiftKey)
+    paintDropRef.current(row, typeKeys, event.shiftKey)
+    event.dataTransfer.dropEffect = decision.accept ? 'copy' : 'none'
+    return true
+  }
+  const onObjectDrop = (row: TreeEntry, event: ReactDragEvent<HTMLButtonElement>) => {
+    if (!linkDragActive(event.dataTransfer.types)) return false
+    event.preventDefault()
+    event.stopPropagation()
+    setDropId(null)
+    setDropMode(null)
+    setDropDenyId(null)
+    hoverRef.current = null
+    const fromEvent = readLinkDrag(event.dataTransfer.getData(linkDragMime))
+    const carried = fromEvent.length > 0 ? fromEvent : linkDragPayload()
+    endLinkDrag()
+    const decision = decideObjectDrop(row, carried.map((item) => item.typeKey), event.shiftKey)
+    if (!decision.accept) {
+      setDropHint(decision.hint)
+      setDropError('')
+      return true
+    }
+    const ids = [...new Set(carried.map((item) => item.id).filter(Boolean))]
+    if (decision.confirm) {
+      setPendingDrop({
+        ids,
+        groups: decision.groups,
+        impact: decision.confirm,
+        title: treeDropVerb(decision.mode),
+      })
+      return true
+    }
+    void placeObjects(ids, decision.groups)
+    return true
+  }
   return (
     <div
       className="tree"
@@ -3695,6 +3832,8 @@ export function StructureTree({ session, view }: { session: Session; view: View 
         choose(next)
       }}
     >
+      {dropHint ? <p className="warn" data-testid="tree-drop-hint">{dropHint}</p> : null}
+      {dropError ? <p className="error" role="alert" data-testid="tree-drop-error">{dropError}</p> : null}
       {structures.map((structure) => {
         const structureKey = String(structure.key)
         const rows = entries.filter((row) => row.structureKey === structureKey)
@@ -3741,6 +3880,8 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                     aria-expanded={row.kids ? row.open : undefined}
                     tabIndex={-1}
                     draggable
+                    data-tree-drop={dropId === row.id && dropMode ? dropMode : undefined}
+                    data-tree-deny={dropDenyId === row.id ? 'true' : undefined}
                     className={dropId === row.id ? 'tree-row drop' : selected ? 'tree-row on' : 'tree-row'}
                     style={{ paddingLeft: 8 + row.depth * 16 }}
                     onClick={() => selectGroup(structureKey, row.key)}
@@ -3753,12 +3894,27 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                       event.dataTransfer.setData('text/plain', JSON.stringify({ structureKey, id: row.id, key: row.key }))
                       event.dataTransfer.effectAllowed = 'move'
                     }}
+                    onDragEnter={(event) => {
+                      onObjectDragOver(row, event)
+                    }}
                     onDragOver={(event) => {
+                      if (onObjectDragOver(row, event)) return
                       event.preventDefault()
+                      setDropMode(null)
+                      setDropDenyId((current) => (current === row.id ? null : current))
                       setDropId(row.id)
                     }}
-                    onDragLeave={() => setDropId((current) => (current === row.id ? null : current))}
+                    onDragLeave={(event) => {
+                      const next = event.relatedTarget
+                      if (next instanceof Node && event.currentTarget.contains(next)) return
+                      if (hoverRef.current?.row.id === row.id) hoverRef.current = null
+                      setDropId((current) => (current === row.id ? null : current))
+                      setDropDenyId((current) => (current === row.id ? null : current))
+                      setDropMode(null)
+                      setLinkDragHint(null)
+                    }}
                     onDrop={(event) => {
+                      if (onObjectDrop(row, event)) return
                       event.preventDefault()
                       setDropId(null)
                       const raw = event.dataTransfer.getData('text/plain')
@@ -3828,6 +3984,21 @@ export function StructureTree({ session, view }: { session: Session; view: View 
           </div>
         )
       })}
+      <BulkWriteConfirm
+        open={pendingDrop !== null}
+        field={pendingDrop?.title ?? ''}
+        count={pendingDrop?.ids.length ?? 0}
+        title={pendingDrop?.title}
+        impact={pendingDrop?.impact}
+        onCancel={() => {
+          if (dropWriteRef.current) return
+          setPendingDrop(null)
+        }}
+        onConfirm={() => {
+          if (!pendingDrop || dropWriteRef.current) return
+          void placeObjects(pendingDrop.ids, pendingDrop.groups)
+        }}
+      />
       {menu ? (
         <div
           className="menu"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api'
-import { historyRestoreErrorMessage, rollbackDiffLines } from './history-restore'
+import { historyRestoreErrorMessage, rollbackDiffLines, rollbackHasChanges } from './history-restore'
 
 describe('rollbackDiffLines', () => {
   it('maps proposal rows to suggestion lines', () => {
@@ -16,6 +16,18 @@ describe('rollbackDiffLines', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]?.before).toBe('after')
     expect(lines[0]?.after).toBe('before')
+  })
+
+  it('treats a groups-only rollback as a real restore', () => {
+    const proposal = {
+      rows: [{
+        object_id: 'obj-1',
+        patch: { values: {}, groups: { food: 'bread' } },
+      }],
+    }
+    expect(rollbackDiffLines(proposal, undefined)).toHaveLength(0)
+    expect(rollbackHasChanges(proposal, undefined)).toBe(true)
+    expect(rollbackHasChanges({ rows: [{ object_id: 'obj-1', patch: { values: {} } }] }, undefined)).toBe(false)
   })
 })
 

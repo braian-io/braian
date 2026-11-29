@@ -9,6 +9,21 @@ export function rollbackDiffLines(proposal: Json | undefined, defs: Json | undef
   return suggestionLines(objectRow.base_values as Json | undefined, objectRow.patch, defs)
 }
 
+/** Group keys a rollback proposal wants to write. Empty when the restore is values-only. */
+export function rollbackGroupPatch(proposal: Json | undefined): Record<string, unknown> {
+  const rows = (proposal?.rows as Json[] | undefined) ?? []
+  const objectRow = rows.find((row) => row.object_id)
+  const patch = objectRow?.patch
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return {}
+  const groups = (patch as Json).groups
+  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return {}
+  return groups as Record<string, unknown>
+}
+
+export function rollbackHasChanges(proposal: Json | undefined, defs: Json | undefined): boolean {
+  return rollbackDiffLines(proposal, defs).length > 0 || Object.keys(rollbackGroupPatch(proposal)).length > 0
+}
+
 export type HistoryRestoreResult =
   | { kind: 'empty' }
   | { kind: 'restored'; proposalId: string }
@@ -25,8 +40,7 @@ export async function restoreHistoryVersion(
   })
   const proposalId = String(proposal.id)
   const full = await api.get('/v1/proposals/{id}', { params: { path: { id: proposalId } } })
-  const lines = rollbackDiffLines(full, defs)
-  if (lines.length === 0) {
+  if (!rollbackHasChanges(full, defs)) {
     try {
       await api.post('/v1/proposals/{id}/discard', { params: { path: { id: proposalId } } })
     } catch {
