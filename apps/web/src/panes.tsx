@@ -130,7 +130,7 @@ import { useOpenObjectProposals } from './use-open-proposals'
 import { shouldHoldTablePaint, shouldRefreshTableSnapshot } from './table-live-paint'
 import { searchPeerArticles, type PeerPickOption } from './peer-search'
 import { linkedPeerIds } from './peer-source'
-import { clearExplicitAllSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
+import { clearExplicitAllSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
 import { FieldDiff } from './field-diff-view'
 import { proposeInAgentSession } from './agent-runs'
 import { viewingAgentRunId } from './agent-session'
@@ -970,7 +970,7 @@ export function ObjectTable({
   const peerSelectionLabel = sourcePin?.caption
     ?? (peerSource?.selection === 'node'
       ? (peerNode ? structureCaption(peerNode.groupKey, defs.data, peerNode.structureKey) || peerNode.groupKey : '')
-      : effectivePeerRows.map((row) => row.key || row.name || row.id).filter(Boolean).slice(0, 3).join(', '))
+      : peerRowSelectionCaption(effectivePeerRows, peerSourceType?.plural))
   const peerHasSelection = peerSource?.selection === 'node' ? Boolean(peerNode) : effectivePeerRows.length > 0
   const peerLinkedCount = peerSource?.selection === 'node'
     ? (probe.isSuccess && !probe.isFetching ? found : null)

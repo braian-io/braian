@@ -332,6 +332,29 @@ export function defaultPeerLinkType(
   return linkedTypeLinks(sourceTypeId, defs).find((edge) => edge.typeId === targetTypeId)?.linkType
 }
 
+export type PeerRowRef = { id: string; key?: string; name?: string }
+
+/**
+ * Readable label for a table row peer source (one row, a short list, or a count).
+ */
+export function peerRowSelectionCaption(rows: PeerRowRef[], typePlural?: string): string {
+  const count = rows.length
+  if (count === 0) return ''
+  const labels = rows.map((row) => (row.key || row.name || '').trim()).filter(Boolean)
+  if (labels.length === 0) {
+    const type = (typePlural ?? copy.objects).trim()
+    return copy.peerSourceRowCount.replace('{count}', String(count)).replace('{type}', type)
+  }
+  if (count === 1) return labels[0] ?? rows[0]!.id
+  if (count === 2) {
+    if (labels.length >= 2) return `${labels[0]}, ${labels[1]}`
+    return labels[0]!
+  }
+  const shown = labels.slice(0, 2).join(', ')
+  const hidden = count - 2
+  return copy.peerSourceRowsAndMore.replace('{shown}', shown).replace('{count}', String(hidden))
+}
+
 /** Header fragment for a peer source: view title plus the live selection. */
 export function peerSourceLabel(viewTitle: string, selectionLabel?: string | null): string {
   const title = viewTitle.trim()

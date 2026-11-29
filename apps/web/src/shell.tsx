@@ -123,6 +123,7 @@ import {
   buildSourcePin,
   defaultPeerLinkType,
   isSourceLocked,
+  peerRowSelectionCaption,
   peerSourceLabel,
   peerSourceOf,
   sourcePinOf,
@@ -2212,7 +2213,8 @@ export function Shell() {
     const rows = pin?.selection === 'row'
       ? pin.ids.map((id) => ({ id, key: id, name: '', type: '' }))
       : readSelection(peer.viewId)
-    const label = rows.map((row) => row.key || row.name || row.id).filter(Boolean).slice(0, 3).join(', ')
+    const sourceBound = typeOfView(source, typeCatalog)
+    const label = peerRowSelectionCaption(rows, sourceBound?.plural)
     return peerSourceLabel(title, label)
   }
 
@@ -2388,7 +2390,8 @@ export function Shell() {
             pin = buildSourcePin(peer, node, [], caption)
           } else if (source?.type === 'object_table') {
             const rows = readSelection(peer.viewId)
-            const caption = rows.map((row) => row.key || row.name || row.id).filter(Boolean).slice(0, 3).join(', ')
+            const sourceBound = typeOfView(source, typeNames(defs.data))
+            const caption = peerRowSelectionCaption(rows, sourceBound?.plural)
             pin = buildSourcePin(peer, null, rows, caption)
           }
         }

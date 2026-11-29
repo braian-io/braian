@@ -14,6 +14,7 @@ import {
   groupsClause,
   peerNodeFilter,
   structurePeerFilter,
+  peerRowSelectionCaption,
   peerSourceLabel,
   peerSourceOf,
   viewSourceLabel,
@@ -218,6 +219,26 @@ describe('peer source (Notion 103 PR 2)', () => {
     expect(linkedTypeIds('t-article', defs)).toEqual(['t-product'])
     expect(linkedTypeIds('t-link', defs)).toEqual([])
     expect(linkedTypeIds('', defs)).toEqual([])
+  })
+
+  it('summarizes multi-row peer captions', () => {
+    expect(peerRowSelectionCaption([{ id: '1', key: 'P-1' }])).toBe('P-1')
+    expect(peerRowSelectionCaption([
+      { id: '1', key: 'P-1' },
+      { id: '2', key: 'P-2' },
+    ])).toBe('P-1, P-2')
+    expect(peerRowSelectionCaption([
+      { id: '1', key: 'P-1' },
+      { id: '2', key: 'P-2' },
+      { id: '3', key: 'P-3' },
+    ])).toBe('P-1, P-2 and 1 more')
+    expect(peerRowSelectionCaption([
+      { id: '1', key: 'P-1' },
+      { id: '2', key: 'P-2' },
+      { id: '3', key: 'P-3' },
+      { id: '4', key: 'P-4' },
+    ])).toBe('P-1, P-2 and 2 more')
+    expect(peerRowSelectionCaption([{ id: '1' }, { id: '2' }], 'Products')).toBe('2 Products')
   })
 
   it('builds structure-tree peer labels without repeating the tree title', () => {

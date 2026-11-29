@@ -435,6 +435,8 @@ export const copy = {
   clearViewSource: 'Clear data source and show {label}',
   noLinkedOfType: 'No linked {type} for {object}',
   selectRowIn: 'Select a row in {view}',
+  peerSourceRowsAndMore: '{shown} and {count} more',
+  peerSourceRowCount: '{count} {type}',
   sourceMissing: 'Source no longer exists',
   showAll: 'Show all',
   showEntityType: 'Show {type}',
