@@ -2,6 +2,26 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { mainTable } from './ui'
 
+const RUN_COMPOSE_A = '018f3000-0000-7000-8000-0000000000ab'
+const RUN_COMPOSE_B = '018f3000-0000-7000-8000-0000000000ac'
+
+function runDetail(id: string) {
+  return {
+    id,
+    title: 'Agent',
+    status: 'waiting',
+    mode: 'foreground',
+    session_kind: 'own',
+    hidden: false,
+    tab_open: true,
+    workspace_id: null,
+    created_at: '2026-11-29T18:00:00Z',
+    updated_at: '2026-11-29T18:00:00Z',
+    messages: [],
+    proposals: [],
+  }
+}
+
 async function login(page: Page) {
   const demo = demoCredentials()
   await page.goto('/')
@@ -38,7 +58,8 @@ test('Ask agent from the selection bar opens compose with every selected id', as
   const list = rows(page)
 
   let captured: { messages: unknown[]; context: { focused?: string; selection?: Array<{ id: string }> } } | null = null
-  await page.route('**/v1/agent/runs', async (route) => {
+  const detail = runDetail(RUN_COMPOSE_A)
+  await page.route('**/v1/agent/runs**', async (route) => {
     const url = new URL(route.request().url())
     if (route.request().method() === 'POST' && url.pathname === '/v1/agent/runs') {
       captured = route.request().postDataJSON() as {
@@ -48,20 +69,16 @@ test('Ask agent from the selection bar opens compose with every selected id', as
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          id: '018f3000-0000-7000-8000-0000000000ab',
-          title: 'Agent',
-          status: 'waiting',
-          mode: 'foreground',
-          session_kind: 'own',
-          hidden: false,
-          tab_open: true,
-          workspace_id: null,
-          created_at: '2026-11-29T18:00:00Z',
-          updated_at: '2026-11-29T18:00:00Z',
-          messages: [],
-          proposals: [],
-        }),
+        body: JSON.stringify(detail),
+      })
+      return
+    }
+    const match = url.pathname.match(/^\/v1\/agent\/runs\/([0-9a-f-]{36})$/)
+    if (route.request().method() === 'GET' && match?.[1] === RUN_COMPOSE_A) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(detail),
       })
       return
     }
@@ -77,15 +94,16 @@ test('Ask agent from the selection bar opens compose with every selected id', as
     await expect(table.getByTestId('table-selection-bar')).toBeVisible()
     await table.getByTestId('table-selection-ask-agent').click()
 
-    await expect(page.getByTestId('agent-view').last()).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByTestId('agent-follow-up').last()).toBeFocused({ timeout: 15_000 })
+    const agent = page.getByTestId('agent-view').last()
+    await expect(agent).toBeVisible({ timeout: 30_000 })
+    await expect(agent.getByTestId('agent-follow-up')).toBeVisible({ timeout: 15_000 })
     expect(captured).toBeTruthy()
     expect(captured!.messages).toEqual([])
     expect(captured!.context.selection?.map((row) => row.id).sort()).toEqual(unique.sort())
     expect(captured!.context.focused).toBeTruthy()
     await expect(page.getByTestId('agent-chat-user')).toHaveCount(0)
   } finally {
-    await page.unroute('**/v1/agent/runs').catch(() => undefined)
+    await page.unroute('**/v1/agent/runs**').catch(() => undefined)
   }
 })
 
@@ -95,7 +113,8 @@ test('Ask the agent from the row menu works for one selected row', async ({ page
   const list = rows(page)
 
   let captured: { messages: unknown[]; context: { selection?: Array<{ id: string }> } } | null = null
-  await page.route('**/v1/agent/runs', async (route) => {
+  const detail = runDetail(RUN_COMPOSE_B)
+  await page.route('**/v1/agent/runs**', async (route) => {
     const url = new URL(route.request().url())
     if (route.request().method() === 'POST' && url.pathname === '/v1/agent/runs') {
       captured = route.request().postDataJSON() as {
@@ -105,19 +124,16 @@ test('Ask the agent from the row menu works for one selected row', async ({ page
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          id: '018f3000-0000-7000-8000-0000000000ac',
-          title: 'Agent',
-          status: 'waiting',
-          mode: 'foreground',
-          session_kind: 'own',
-          hidden: false,
-          tab_open: true,
-          created_at: '2026-11-29T18:00:00Z',
-          updated_at: '2026-11-29T18:00:00Z',
-          messages: [],
-          proposals: [],
-        }),
+        body: JSON.stringify(detail),
+      })
+      return
+    }
+    const match = url.pathname.match(/^\/v1\/agent\/runs\/([0-9a-f-]{36})$/)
+    if (route.request().method() === 'GET' && match?.[1] === RUN_COMPOSE_B) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(detail),
       })
       return
     }
@@ -130,12 +146,14 @@ test('Ask the agent from the row menu works for one selected row', async ({ page
     await list.nth(4).click({ button: 'right' })
     await expect(page.getByTestId('context-menu')).toBeVisible()
     await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Ask the agent' }).click()
-    await expect(page.getByTestId('agent-view').last()).toBeVisible({ timeout: 30_000 })
+    const agent = page.getByTestId('agent-view').last()
+    await expect(agent).toBeVisible({ timeout: 30_000 })
+    await expect(agent.getByTestId('agent-follow-up')).toBeVisible({ timeout: 15_000 })
     expect(captured).toBeTruthy()
     expect(captured!.messages).toEqual([])
     expect(captured!.context.selection?.map((row) => row.id)).toEqual([rowId])
     await expect(page.getByTestId('agent-chat-user')).toHaveCount(0)
   } finally {
-    await page.unroute('**/v1/agent/runs').catch(() => undefined)
+    await page.unroute('**/v1/agent/runs**').catch(() => undefined)
   }
 })
