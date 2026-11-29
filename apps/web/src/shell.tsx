@@ -107,6 +107,7 @@ import {
   writeActiveWorkspaceId,
 } from './active-workspace'
 import { healAgentDockLayout } from './agent-layout-migrate'
+import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
@@ -156,6 +157,7 @@ import {
   readUiContext,
   subscribeUiSelections,
   uiSelectionVersion,
+  type UiContextSnapshot,
 } from './ui-context'
 import {
   LAYOUT_ENVIRONMENT,
@@ -366,7 +368,7 @@ export function Shell() {
   const openStructureViewRef = useRef<(structureKey: string, placement?: { zone: 'center' | 'right'; target?: string }) => void>(() => {})
   const showEntityTypeFromTreeRef = useRef<(typeId: string, treeViewId: string) => Promise<void>>(async () => undefined)
   const openAgentRunRef = useRef<(run: { id: string; title: string; view_id?: string | null; tab_open?: boolean; messages?: AgentMessage[] }) => void>(() => {})
-  const openComposeAgentRef = useRef<() => void>(() => {})
+  const openComposeAgentRef = useRef<(pinnedContext?: UiContextSnapshot) => void>(() => {})
   const openAgentsTableRef = useRef<() => void>(() => {})
   const openTrashTableRef = useRef<() => void>(() => {})
   const openImportMappingsRef = useRef<() => void>(() => {})
@@ -1027,12 +1029,17 @@ export function Shell() {
       if (run?.id) showAgentSessionRef.current(run)
     }
     const onBack = () => backToMineRef.current()
+    const onAskSelection = (event: Event) => {
+      const detail = (event as CustomEvent<AskAgentRequest>).detail
+      if (detail?.context) openComposeAgentRef.current(detail.context)
+    }
     window.addEventListener(openAgentEvent, onRun)
     window.addEventListener(openAgentsTableEvent, onTable)
     window.addEventListener(openTrashTableEvent, onTrash)
     window.addEventListener(openImportMappingsEvent, onImportMappings)
     window.addEventListener(showAgentSessionEvent, onShow)
     window.addEventListener(backToMySessionEvent, onBack)
+    window.addEventListener(REQUEST_ASK_AGENT, onAskSelection)
     return () => {
       window.removeEventListener(openAgentEvent, onRun)
       window.removeEventListener(openAgentsTableEvent, onTable)
@@ -1040,6 +1047,7 @@ export function Shell() {
       window.removeEventListener(openImportMappingsEvent, onImportMappings)
       window.removeEventListener(showAgentSessionEvent, onShow)
       window.removeEventListener(backToMySessionEvent, onBack)
+      window.removeEventListener(REQUEST_ASK_AGENT, onAskSelection)
     }
   }, [])
 
@@ -2462,8 +2470,9 @@ export function Shell() {
     }
   }
 
-  openComposeAgentRef.current = () => {
+  openComposeAgentRef.current = (pinnedContext) => {
     void (async () => {
+      captureAgentOpener()
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || !docNow) {
@@ -2486,16 +2495,19 @@ export function Shell() {
         }
       }
       const views = viewRows(surfaceNow.views)
-      const picked = pickEmptyComposeRun(
-        runs,
-        surfaceNow.id,
-        views,
-        layoutViews(docNow.layout),
-      )
+      const context = pinnedContext ?? readUiContext()
+      const picked = pinnedContext
+        ? null
+        : pickEmptyComposeRun(
+            runs,
+            surfaceNow.id,
+            views,
+            layoutViews(docNow.layout),
+          )
       try {
         const detail = picked
           ? await fetchAgentRun(picked.id)
-          : await composeAgentRun({ context: readUiContext(), workspace_id: surfaceNow.id })
+          : await composeAgentRun({ context, workspace_id: surfaceNow.id })
         queryClient.setQueryData(['agent-run', detail.id], detail)
         queryClient.setQueryData<AgentRunSummary[] | undefined>(['agent-runs'], (current) => {
           const base = current ?? []

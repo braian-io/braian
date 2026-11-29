@@ -2,7 +2,8 @@ import { isValidElement, useMemo, useEffect, useLayoutEffect, useCallback, useRe
 import { flushSync } from 'react-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ClipboardCopy, FolderPlus, History as HistoryIcon, Link2, Pencil, RotateCcw, Table2, Trash2, X } from 'lucide-react'
+import { Bot, ClipboardCopy, FolderPlus, History as HistoryIcon, Link2, Pencil, RotateCcw, Table2, Trash2, X } from 'lucide-react'
+import { ensureAskAgentCommandRunner, requestAskAgent } from './ask-agent'
 import { toast } from 'sonner'
 import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recordNumber, recordTitle, searchQuery, textValue, type Json } from './api'
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
@@ -188,6 +189,7 @@ import {
   publishColumnPrefsOverride,
   publishSelection,
   publishSelectionHint,
+  publishSelectionScope,
   publishTable,
   readMarkedSelection,
   readSelection,
@@ -1112,6 +1114,7 @@ export function ObjectTable({
       anchorIndex.current = -1
       selectAllGen.current += 1
       setSelectAllOffer(false)
+      publishSelectionScope(view.id, null)
       setSelected([])
       setActive(-1)
     } else if (filterChanged && keepId) {
@@ -1527,6 +1530,7 @@ export function ObjectTable({
   const onRowCheck = (index: number, event: { shiftKey: boolean }) => {
     focusGrid()
     setSelectAllOffer(false)
+    publishSelectionScope(view.id, null)
     const row = rowAt(index)
     if (!row) return
     if (event.shiftKey) {
@@ -1672,12 +1676,30 @@ export function ObjectTable({
     }
     if (selectAllGen.current !== gen) return
     if (ids.length === 0) return
+    publishSelectionScope(view.id, { allMatching: true, total: ids.length })
     setSelected(ids)
     setSelectAllOffer(false)
   }
 
+  const selectionRowsForAgent = useCallback((ids: string[]) => {
+    const known = [...rowsRef.current.values()]
+    return ids.map((id) => {
+      const row = known.find((item) => item.id === id)
+      return row
+        ? { id: row.id, key: row.key, name: row.name, type: row.type, version: row.version }
+        : { id, key: '', name: '', type: '', version: '' }
+    })
+  }, [])
+
+  const openAskAgent = useCallback((ids: string[]) => {
+    const unique = [...new Set(ids.filter(Boolean))]
+    if (unique.length === 0) return
+    requestAskAgent(view.id, selectionRowsForAgent(unique))
+  }, [selectionRowsForAgent, view.id])
+
   useEffect(() => {
     ensureTableCopyCommandRunner()
+    ensureAskAgentCommandRunner()
     const onCopy = (event: Event) => {
       const detail = (event as CustomEvent<TableCopyRequest>).detail
       if (!detail || detail.viewId !== view.id) return
@@ -2977,6 +2999,16 @@ export function ObjectTable({
             type="button"
             variant="icon"
             size="icon"
+            data-testid="table-selection-ask-agent"
+            aria-label={copy.askAgent}
+            onClick={() => openAskAgent(selected)}
+          >
+            <Bot aria-hidden="true" size={14} />
+          </Button>
+          <Button
+            type="button"
+            variant="icon"
+            size="icon"
             data-testid="table-selection-set-field"
             aria-label={copy.setField}
             onClick={() => openSetField(selected)}
@@ -3034,6 +3066,7 @@ export function ObjectTable({
               selectAllGen.current += 1
               anchorIndex.current = -1
               setSelectAllOffer(false)
+              publishSelectionScope(view.id, null)
               setSelected([])
             }}
           >

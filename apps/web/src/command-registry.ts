@@ -248,6 +248,15 @@ export const registryCommands: RegistryCommand[] = [
     when: (target) => Array.isArray(target.objects) && target.objects.length > 0,
   },
   {
+    id: 'table:ask-agent',
+    title: copy.askAgent,
+    contexts: ['row', 'cell'],
+    group: 'object',
+    keywords: ['agent', 'ask', 'selection', 'ai'],
+    palette: false,
+    when: (target) => Array.isArray(target.objects) && target.objects.length > 0,
+  },
+  {
     id: 'table:add-to-group',
     title: copy.addToGroup,
     contexts: ['row', 'cell'],
