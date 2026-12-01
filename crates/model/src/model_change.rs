@@ -2376,8 +2376,8 @@ fn create_link_type(
     if from_key.eq_ignore_ascii_case(&to_key) {
         return Err("the two side keys have to differ".into());
     }
-    let from_ids = resolve_entity_types(defs, from_types, "from")?;
-    let to_ids = resolve_entity_types(defs, to_types, "to")?;
+    let (from_ids, from_type_keys) = resolve_link_ends(defs, from_types, "from")?;
+    let (to_ids, to_type_keys) = resolve_link_ends(defs, to_types, "to")?;
     let from_cardinality = crate::link::parse_cardinality(from_cardinality)?;
     let to_cardinality = crate::link::parse_cardinality(to_cardinality)?;
     ensure_text_attributes(defs, attributes)?;
@@ -2412,6 +2412,8 @@ fn create_link_type(
         link: Some(crate::definition::LinkSpec {
             from_types: from_ids,
             to_types: to_ids,
+            from_type_keys,
+            to_type_keys,
             from_label: side_label(defs, &from_key, from_label),
             to_label: side_label(defs, &to_key, to_label),
             from_cardinality,
@@ -2452,10 +2454,14 @@ fn update_link_type(
         .clone()
         .ok_or_else(|| format!("link type {key} has no ends"))?;
     if let Some(types) = from_types {
-        spec.from_types = resolve_entity_types(defs, types, "from")?;
+        let (ids, keys) = resolve_link_ends(defs, types, "from")?;
+        spec.from_types = ids;
+        spec.from_type_keys = keys;
     }
     if let Some(types) = to_types {
-        spec.to_types = resolve_entity_types(defs, types, "to")?;
+        let (ids, keys) = resolve_link_ends(defs, types, "to")?;
+        spec.to_types = ids;
+        spec.to_type_keys = keys;
     }
     if let Some(value) = from_key {
         spec.from_label.key = side_key(value)?;
@@ -2546,20 +2552,55 @@ fn side_label(defs: &DefinitionSet, key: &str, label: &str) -> crate::definition
     }
 }
 
-fn resolve_entity_types(
+/// Ids for types in this set, and stable keys for every named end.
+///
+/// A key that is not in this definition set is kept. That is how a link type
+/// names a type whose objects live in another catalog.
+fn resolve_link_ends(
     defs: &DefinitionSet,
     tokens: &[String],
     side: &str,
-) -> Result<Vec<crate::id::TypeId>, ApplyError> {
+) -> Result<(Vec<crate::id::TypeId>, Vec<String>), ApplyError> {
     let mut ids = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
     for token in tokens {
-        let id = crate::refs::type_id(defs, token)?;
-        if !ids.contains(&id) {
-            ids.push(id);
+        let token = token.trim();
+        if token.is_empty() {
+            return Err(format!("{side} needs at least one type").into());
+        }
+        match crate::refs::type_id(defs, token) {
+            Ok(id) => {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+                let key = defs
+                    .types
+                    .iter()
+                    .find(|item| item.id == id)
+                    .map(|item| item.key.clone())
+                    .unwrap_or_else(|| token.to_owned());
+                if !keys.iter().any(|item| item.eq_ignore_ascii_case(&key)) {
+                    keys.push(key);
+                }
+            }
+            Err(error) => {
+                if Uuid::parse_str(token).is_ok() {
+                    return Err(error.into());
+                }
+                crate::refs::check_new_key(token)?;
+                if !keys.iter().any(|item| item.eq_ignore_ascii_case(token)) {
+                    keys.push(token.to_owned());
+                }
+            }
         }
     }
-    crate::link::check_ends(defs, &ids, side)?;
-    Ok(ids)
+    if ids.is_empty() && keys.is_empty() {
+        return Err(format!("{side} needs at least one type").into());
+    }
+    if !ids.is_empty() {
+        crate::link::check_ends(defs, &ids, side)?;
+    }
+    Ok((ids, keys))
 }
 
 fn ensure_text_attributes(defs: &mut DefinitionSet, keys: &[String]) -> Result<(), ApplyError> {
@@ -3870,6 +3911,59 @@ mod tests {
         let entity = defs.types.iter().find(|item| item.key == "item").unwrap();
         assert!(!entity.is_link());
         assert_eq!(entity.attributes.len(), 1);
+    }
+
+    #[test]
+    fn a_link_type_can_name_a_type_key_from_another_catalog() {
+        let mut defs = base();
+        apply_all(
+            &mut defs,
+            &[ModelChange::CreateLinkType {
+                key: "item_articles".into(),
+                label: "Articles".into(),
+                from_types: vec!["item".into()],
+                to_types: vec!["article".into()],
+                from_key: "item".into(),
+                from_label: "Item".into(),
+                to_key: "articles".into(),
+                to_label: "Articles".into(),
+                from_cardinality: "many".into(),
+                to_cardinality: "many".into(),
+                attributes: vec![],
+            }],
+        )
+        .expect("foreign type key");
+        let spec = defs
+            .types
+            .iter()
+            .find(|item| item.key == "item_articles")
+            .unwrap()
+            .link
+            .as_ref()
+            .unwrap();
+        assert_eq!(spec.to_types, Vec::<crate::id::TypeId>::new());
+        assert_eq!(spec.to_type_keys, vec!["article".to_owned()]);
+        assert_eq!(spec.from_type_keys, vec!["item".to_owned()]);
+        let missing = "018f0000-0000-7000-8000-000000000999".to_owned();
+        let error = apply_all(
+            &mut defs,
+            &[ModelChange::CreateLinkType {
+                key: "item_missing".into(),
+                label: "Missing".into(),
+                from_types: vec!["item".into()],
+                to_types: vec![missing],
+                from_key: "item".into(),
+                from_label: "Item".into(),
+                to_key: "missing".into(),
+                to_label: "Missing".into(),
+                from_cardinality: "many".into(),
+                to_cardinality: "many".into(),
+                attributes: vec![],
+            }],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("unknown type"), "{error}");
     }
 
     #[test]

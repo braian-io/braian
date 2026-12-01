@@ -30,7 +30,7 @@ pub use consequence::{
 pub use definition::{
     Attribute, AttributeKind, Cardinality, Class, DefinitionSet, Group, IndexFlags, LinkLabel,
     LinkSpec, NumberValue, ObjectType, SharedValueList, Structure, TextForm, TypeKind, Unit,
-    UnitFamily, ValueOption, default_plural, operation_title,
+    UnitFamily, ValueOption, default_plural, fill_link_type_keys, operation_title,
 };
 pub use draft::{ModelDraft, change_removed_definitions, restored_definitions, undo_purge};
 pub use edit::{

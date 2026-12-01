@@ -54,6 +54,8 @@ fn definitions() -> DefinitionSet {
         link: Some(LinkSpec {
             from_types: vec![item.id],
             to_types: vec![supplier.id],
+            from_type_keys: vec!["item".into()],
+            to_type_keys: vec!["supplier".into()],
             from_label: LinkLabel {
                 key: "item".into(),
                 labels: BTreeMap::new(),

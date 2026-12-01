@@ -451,6 +451,8 @@ async fn a_new_catalog_stores_its_type_and_rejects_another() {
     link.link = Some(braian_model::LinkSpec {
         from_types: vec![item.id],
         to_types: vec![item.id],
+        from_type_keys: vec!["item".into()],
+        to_type_keys: vec!["item".into()],
         from_label: braian_model::LinkLabel {
             key: "item".into(),
             labels: item.labels.clone(),

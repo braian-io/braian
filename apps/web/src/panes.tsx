@@ -9,7 +9,7 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { catalogKeyOf, inCatalog, workspaceCatalogRef } from './catalog-scope'
+import { catalogKeyOf, inCatalog, peerLinkCatalog, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -605,10 +605,13 @@ export function ObjectTable({
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
     : peerRows
+  const sourceCatalogKey = peerSourceView
+    ? catalogKeyOf(peerSourceView.state, workspaceCatalogRef(workspace), idToKey)
+    : ''
   const peerIds = useQuery({
     queryKey: [
       'peer-links',
-      catalogKey,
+      peerLinkCatalog(sourceCatalogKey, catalogKey),
       peerSource?.viewId ?? '',
       typeKey,
       peerSource?.linkType ?? '',
@@ -616,7 +619,7 @@ export function ObjectTable({
       sourceLocked ? 'locked' : 'live',
     ],
     queryFn: () => inCatalog(
-      catalogKey,
+      peerLinkCatalog(sourceCatalogKey, catalogKey),
       () => linkedPeerIds(effectivePeerRows.map((row) => row.id), typeKey, peerSource?.linkType),
     ),
     enabled: Boolean(catalogReady && typeKey && peerSource?.selection === 'row' && effectivePeerRows.length > 0),
@@ -3681,7 +3684,15 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     ...objectFetchQueryOptions(),
     staleTime: objectQueryStaleTime(previewCached),
   })
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const objectCatalog = typeof object.data?.catalog === 'string' ? object.data.catalog : ''
+  // A peer from another catalog carries its catalog key. Until that key is
+  // known, Detail keeps the session definitions so the form can render.
+  const defs = useQuery({
+    queryKey: objectCatalog ? ['definitions', objectCatalog] : ['definitions'],
+    queryFn: () => objectCatalog
+      ? inCatalog(objectCatalog, () => api.get('/v1/definitions'))
+      : api.get('/v1/definitions'),
+  })
   const suggestions = useQuery({
     queryKey: ['proposals', 'detail', session.objectId],
     queryFn: () => api.get('/v1/proposals', { params: { query: { status: 'open', limit: 200 } } }),

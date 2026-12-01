@@ -45,6 +45,35 @@ depend on it.
 Writing an object whose type is not the catalog's type returns `catalog_type`.
 A link object is accepted in the from-catalog.
 
+## References across catalogs
+
+A link is a reference. It does not merge catalogs and it does not copy the
+peer. The link object is stored in the catalog of the source object (the
+`from` side). The target object may live in another catalog. Several catalogs
+may use the same type, so the peer is the object id on the link, together
+with the catalog stored on that object. Nothing looks up "the" catalog for a
+type.
+
+A link type names each end by a stable type key (`from_type_keys` and
+`to_type_keys` on the link spec). Those keys are the type's `key`, such as
+`article`, not a type UUID and not a catalog. When a new catalog is projected
+from the caller's model, a link type that starts from the bound type is
+copied and the end keys are filled from the source model. The target entity
+type itself is not copied into the from-catalog. Checks compare the peer's
+type key, read from the definition set of the catalog that stores the peer,
+with those end keys. They do not require the target type UUID to exist in
+the from-catalog's `definition_revisions`.
+
+Creating a link type may name a type key that is not in the current catalog.
+The key is stored as the stable name. Same-catalog links keep working: an
+older link spec that only has type ids still resolves those ids when the
+entity types are in that catalog's definition set. Existing link rows are
+not rewritten.
+
+`GET /v1/objects/{id}` stays unscoped and returns `catalog`, the key of the
+object's catalog. Link lists include `peer_catalog`. A peer view reads links
+in the source view's catalog and searches the linked rows in its own catalog.
+
 A catalog with `editable = false` rejects a person's edit with `catalog_locked`.
 An import, whose actor source is `import`, is allowed through.
 

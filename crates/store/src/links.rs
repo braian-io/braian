@@ -19,11 +19,15 @@ pub async fn links_for(
                     CASE WHEN l.from_id = $1 THEN l.to_id ELSE l.from_id END AS peer_id,
                     peer.key AS peer_key,
                     peer.type_id AS peer_type_id,
+                    self.catalog_id AS link_catalog_id,
+                    peer.catalog_id AS peer_catalog_id,
+                    peer_catalog.key AS peer_catalog_key,
                     (l.from_id = $1) AS outgoing
              FROM links l
              JOIN objects self ON self.id = l.object_id AND self.deleted_at IS NULL
              JOIN objects peer ON peer.id = CASE WHEN l.from_id = $1 THEN l.to_id ELSE l.from_id END
                AND peer.deleted_at IS NULL
+             JOIN catalogs peer_catalog ON peer_catalog.id = peer.catalog_id
              WHERE l.deleted_at IS NULL AND (l.from_id = $1 OR l.to_id = $1)
              ORDER BY l.link_type_id, outgoing DESC, peer.key",
             &[&id.as_uuid()],
@@ -42,6 +46,9 @@ pub async fn links_for(
             peer_id: ObjectId::from_uuid(row.get("peer_id")),
             peer_key: row.get::<_, Option<String>>("peer_key").unwrap_or_default(),
             peer_type_id: TypeId::from_uuid(row.get("peer_type_id")),
+            link_catalog_id: row.get("link_catalog_id"),
+            peer_catalog_id: row.get("peer_catalog_id"),
+            peer_catalog_key: row.get("peer_catalog_key"),
             outgoing: row.get("outgoing"),
             has_values: valued.contains(&object_id),
         });
@@ -126,10 +133,19 @@ pub async fn delete_rows(tx: &Transaction<'_>, ids: &[Uuid]) -> Result<(), Error
     Ok(())
 }
 
-pub async fn endpoint_type(tx: &Transaction<'_>, id: ObjectId) -> Result<TypeId, Error> {
+pub struct EndpointRef {
+    pub type_key: String,
+    pub catalog_id: Uuid,
+}
+
+/// The object, its type key, and the catalog that stores it.
+///
+/// The type key comes from that catalog's definition set. A link check must
+/// not look the peer's type up in the other catalog.
+pub async fn endpoint_ref(tx: &Transaction<'_>, id: ObjectId) -> Result<EndpointRef, Error> {
     let row = tx
         .query_opt(
-            "SELECT type_id, deleted_at FROM objects WHERE id = $1",
+            "SELECT type_id, catalog_id, deleted_at FROM objects WHERE id = $1",
             &[&id.as_uuid()],
         )
         .await?;
@@ -140,7 +156,40 @@ pub async fn endpoint_type(tx: &Transaction<'_>, id: ObjectId) -> Result<TypeId,
     if deleted_at.is_some() {
         return Err(Error::Deleted(id));
     }
-    Ok(TypeId::from_uuid(row.get("type_id")))
+    let type_id = TypeId::from_uuid(row.get("type_id"));
+    let catalog_id: Uuid = row.get("catalog_id");
+    let defs = catalog_definitions(tx, catalog_id).await?;
+    let object_type = defs
+        .types
+        .iter()
+        .find(|item| item.id == type_id)
+        .ok_or(Error::UnknownType(type_id))?;
+    if !object_type.kind.is_entity() {
+        return Err(Error::LinkRejected(format!(
+            "{} cannot be an end of a link",
+            object_type.key
+        )));
+    }
+    Ok(EndpointRef {
+        type_key: object_type.key.clone(),
+        catalog_id,
+    })
+}
+
+async fn catalog_definitions(
+    tx: &Transaction<'_>,
+    catalog_id: Uuid,
+) -> Result<braian_model::DefinitionSet, Error> {
+    let row = tx
+        .query_opt(
+            "SELECT definitions FROM definition_revisions WHERE catalog_id = $1 ORDER BY model_revision DESC LIMIT 1",
+            &[&catalog_id],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Err(Error::NoDefinitions);
+    };
+    serde_json::from_value(row.get(0)).map_err(|error| Error::Definitions(error.to_string()))
 }
 
 pub async fn existing_counts(
@@ -296,26 +345,101 @@ impl crate::session::Store {
         link_type_endpoint_many_violators(&**client, link_type, false, limit).await
     }
 
-    /// Live links whose source type is not in `allowed`.
+    /// Live links whose source type is not in `allowed` and whose type key is not in `allowed_keys`.
     pub async fn link_type_invalid_from_types(
         &self,
         link_type: TypeId,
         allowed: &[TypeId],
+        allowed_keys: &[String],
         limit: i64,
     ) -> Result<Vec<LinkViolator>, Error> {
-        let client = self.checkout().await?;
-        link_type_invalid_endpoint_types(&**client, link_type, true, allowed, limit).await
+        self.link_type_invalid_ends(link_type, true, allowed, allowed_keys, limit)
+            .await
     }
 
-    /// Live links whose target type is not in `allowed`.
+    /// Live links whose target type is not in `allowed` and whose type key is not in `allowed_keys`.
     pub async fn link_type_invalid_to_types(
         &self,
         link_type: TypeId,
         allowed: &[TypeId],
+        allowed_keys: &[String],
         limit: i64,
     ) -> Result<Vec<LinkViolator>, Error> {
+        self.link_type_invalid_ends(link_type, false, allowed, allowed_keys, limit)
+            .await
+    }
+
+    async fn link_type_invalid_ends(
+        &self,
+        link_type: TypeId,
+        from_side: bool,
+        allowed: &[TypeId],
+        allowed_keys: &[String],
+        limit: i64,
+    ) -> Result<Vec<LinkViolator>, Error> {
+        if allowed.is_empty() && allowed_keys.is_empty() {
+            return Ok(Vec::new());
+        }
         let client = self.checkout().await?;
-        link_type_invalid_endpoint_types(&**client, link_type, false, allowed, limit).await
+        let scan = limit.saturating_mul(20).max(limit);
+        let rows = link_type_invalid_endpoint_types(&**client, link_type, from_side, allowed, scan)
+            .await?;
+        let mut defs_cache: HashMap<Uuid, braian_model::DefinitionSet> = HashMap::new();
+        let mut violators = Vec::new();
+        for row in rows {
+            let key_allowed = !allowed_keys.is_empty()
+                && self
+                    .endpoint_key_allowed(
+                        &mut defs_cache,
+                        row.type_id,
+                        row.catalog_id,
+                        allowed_keys,
+                    )
+                    .await?;
+            if !key_allowed {
+                violators.push(violator_named(&row.key));
+            }
+            if violators.len() as i64 >= limit {
+                break;
+            }
+        }
+        Ok(violators)
+    }
+
+    async fn endpoint_key_allowed(
+        &self,
+        cache: &mut HashMap<Uuid, braian_model::DefinitionSet>,
+        type_id: Uuid,
+        catalog_id: Uuid,
+        allowed_keys: &[String],
+    ) -> Result<bool, Error> {
+        if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(catalog_id) {
+            let set = self
+                .definition_set_of(crate::ids::CatalogId::from_uuid(catalog_id))
+                .await?;
+            entry.insert(set);
+        }
+        let Some(set) = cache.get(&catalog_id) else {
+            return Ok(false);
+        };
+        let Some(key) = set
+            .types
+            .iter()
+            .find(|item| item.id.as_uuid() == type_id)
+            .map(|item| item.key.clone())
+        else {
+            return Ok(false);
+        };
+        Ok(allowed_keys
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(&key)))
+    }
+}
+
+fn violator_named(key: &str) -> LinkViolator {
+    LinkViolator {
+        name: key.to_owned(),
+        key: key.to_owned(),
     }
 }
 
@@ -360,41 +484,46 @@ async fn link_type_endpoint_many_violators(
         .collect())
 }
 
+struct EndpointMismatch {
+    key: String,
+    type_id: Uuid,
+    catalog_id: Uuid,
+}
+
 async fn link_type_invalid_endpoint_types(
     client: &impl tokio_postgres::GenericClient,
     link_type: TypeId,
     from_side: bool,
     allowed: &[TypeId],
     limit: i64,
-) -> Result<Vec<LinkViolator>, Error> {
-    if allowed.is_empty() {
-        return Ok(Vec::new());
-    }
+) -> Result<Vec<EndpointMismatch>, Error> {
     let endpoint = if from_side { "from_id" } else { "to_id" };
     let allowed: Vec<Uuid> = allowed.iter().map(|id| id.as_uuid()).collect();
+    // An empty id list does not name any type. Every end is a candidate and
+    // the caller keeps the ones whose type key is also absent.
+    let restrict_ids = !allowed.is_empty();
     let rows = client
         .query(
             &format!(
-                "SELECT DISTINCT endpoint.key AS object_key
+                "SELECT DISTINCT COALESCE(endpoint.key, '') AS object_key,
+                        endpoint.type_id, endpoint.catalog_id
                  FROM links l
                  JOIN objects link_obj ON link_obj.id = l.object_id AND link_obj.deleted_at IS NULL
                  JOIN objects endpoint ON endpoint.id = l.{endpoint} AND endpoint.deleted_at IS NULL
                  WHERE l.deleted_at IS NULL AND l.link_type_id = $1
-                   AND NOT (endpoint.type_id = ANY($2))
-                 ORDER BY endpoint.key
-                 LIMIT $3"
+                   AND ($2 = false OR NOT (endpoint.type_id = ANY($3)))
+                 ORDER BY object_key
+                 LIMIT $4"
             ),
-            &[&link_type.as_uuid(), &allowed, &limit],
+            &[&link_type.as_uuid(), &restrict_ids, &allowed, &limit],
         )
         .await?;
     Ok(rows
         .into_iter()
-        .map(|row| {
-            let key: String = row.get("object_key");
-            LinkViolator {
-                name: key.clone(),
-                key,
-            }
+        .map(|row| EndpointMismatch {
+            key: row.get("object_key"),
+            type_id: row.get("type_id"),
+            catalog_id: row.get("catalog_id"),
         })
         .collect())
 }

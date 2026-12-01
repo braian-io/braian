@@ -71,7 +71,12 @@ pub(crate) async fn reject_blocked_link_type_changes(
 
         if from_types.is_some() {
             let violators = store
-                .link_type_invalid_from_types(type_id, &after_spec.from_types, LIST_LIMIT)
+                .link_type_invalid_from_types(
+                    type_id,
+                    &after_spec.from_types,
+                    &after_spec.end_keys(after, true),
+                    LIST_LIMIT,
+                )
                 .await
                 .map_err(store_status)?;
             if let Some(message) = type_violator_message(key, "source", &violators) {
@@ -81,7 +86,12 @@ pub(crate) async fn reject_blocked_link_type_changes(
 
         if to_types.is_some() {
             let violators = store
-                .link_type_invalid_to_types(type_id, &after_spec.to_types, LIST_LIMIT)
+                .link_type_invalid_to_types(
+                    type_id,
+                    &after_spec.to_types,
+                    &after_spec.end_keys(after, false),
+                    LIST_LIMIT,
+                )
                 .await
                 .map_err(store_status)?;
             if let Some(message) = type_violator_message(key, "target", &violators) {

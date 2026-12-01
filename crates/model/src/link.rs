@@ -28,26 +28,10 @@ pub fn explain_link(
         .link
         .as_ref()
         .ok_or_else(|| format!("link type {} has no ends", link.key))?;
-    let from = find_type(defs, from_type).ok_or_else(|| format!("unknown type {from_type}"))?;
-    let to = find_type(defs, to_type).ok_or_else(|| format!("unknown type {to_type}"))?;
-    if from.kind != TypeKind::Entity {
-        return Err(format!("{} cannot be the source of a link", from.key));
-    }
-    if to.kind != TypeKind::Entity {
-        return Err(format!("{} cannot be the target of a link", to.key));
-    }
-    if !spec.from_types.contains(&from.id) {
-        return Err(format!(
-            "link type {} does not allow {} as the source",
-            link.key, from.key
-        ));
-    }
-    if !spec.to_types.contains(&to.id) {
-        return Err(format!(
-            "link type {} does not allow {} as the target",
-            link.key, to.key
-        ));
-    }
+    // Ends are named by type key. The peer's type id is resolved in the
+    // catalog that stores that object, which may not be this definition set.
+    check_end(defs, spec, from_type, true, &link.key)?;
+    check_end(defs, spec, to_type, false, &link.key)?;
     if !spec.from_cardinality.allows(from_existing) {
         return Err(format!(
             "link type {} allows one link from each source",
@@ -61,6 +45,48 @@ pub fn explain_link(
         ));
     }
     Ok(())
+}
+
+fn check_end(
+    defs: &DefinitionSet,
+    spec: &LinkSpec,
+    token: &str,
+    from_side: bool,
+    link_key: &str,
+) -> Result<(), String> {
+    let allowed_ids = if from_side {
+        &spec.from_types
+    } else {
+        &spec.to_types
+    };
+    let allowed_keys = spec.end_keys(defs, from_side);
+    let role = if from_side { "source" } else { "target" };
+    if let Some(object_type) = find_type(defs, token) {
+        if object_type.kind != TypeKind::Entity {
+            return Err(format!(
+                "{} cannot be the {role} of a link",
+                object_type.key
+            ));
+        }
+        let key_ok = allowed_keys
+            .iter()
+            .any(|key| key.eq_ignore_ascii_case(&object_type.key));
+        if key_ok || allowed_ids.contains(&object_type.id) {
+            return Ok(());
+        }
+        return Err(format!(
+            "link type {link_key} does not allow {} as the {role}",
+            object_type.key
+        ));
+    }
+    let token = token.trim();
+    if allowed_keys
+        .iter()
+        .any(|key| key.eq_ignore_ascii_case(token))
+    {
+        return Ok(());
+    }
+    Err(format!("unknown type {token}"))
 }
 
 pub fn find_type<'a>(
@@ -224,6 +250,8 @@ pub fn convert_object_refs(
                 link: Some(LinkSpec {
                     from_types,
                     to_types,
+                    from_type_keys: Vec::new(),
+                    to_type_keys: Vec::new(),
                     from_label,
                     to_label,
                     from_cardinality: Cardinality::Many,
@@ -234,6 +262,9 @@ pub fn convert_object_refs(
                     },
                 }),
             };
+            if let Some(spec) = link_type.link.as_mut() {
+                crate::definition::fill_link_type_keys(&next, spec);
+            }
             attach_standard_attributes(&mut link_type);
             next.types.push(link_type);
         }
@@ -449,6 +480,8 @@ mod tests {
         pairs.link = Some(LinkSpec {
             from_types: vec![article.id],
             to_types: vec![article.id, product.id],
+            from_type_keys: vec!["article".into()],
+            to_type_keys: vec!["article".into(), "product".into()],
             from_label: label("paired_with", "Pairs with"),
             to_label: label("pairs_with", "Pairs with"),
             from_cardinality: Cardinality::Many,
@@ -538,5 +571,22 @@ mod tests {
         assert!(explain_link(&defs, "pairs_with", "article", "product", 0, 0).is_ok());
         let missing = check_ends(&defs, &[], "from").unwrap_err();
         assert!(missing.contains("at least one"));
+    }
+
+    #[test]
+    fn a_type_key_is_enough_when_the_entity_is_not_in_this_set() {
+        let mut defs = defs();
+        defs.types.retain(|item| item.key != "product");
+        let pairs = defs
+            .types
+            .iter_mut()
+            .find(|item| item.key == "pairs_with")
+            .unwrap();
+        let spec = pairs.link.as_mut().unwrap();
+        spec.to_types.clear();
+        spec.to_type_keys = vec!["product".into()];
+        assert!(explain_link(&defs, "pairs_with", "article", "product", 0, 0).is_ok());
+        let wrong = explain_link(&defs, "pairs_with", "article", "supplier", 0, 0).unwrap_err();
+        assert!(wrong.contains("unknown type supplier"), "{wrong}");
     }
 }

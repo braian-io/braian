@@ -2668,17 +2668,21 @@ async fn insert_link(
             "a link cannot point at itself".to_owned(),
         ));
     }
-    let from_type = crate::links::endpoint_type(tx, from_id).await?;
-    let to_type = crate::links::endpoint_type(tx, to_id).await?;
-    let from_key = type_key(&defs.set, from_type)?;
-    let to_key = type_key(&defs.set, to_type)?;
+    let from = crate::links::endpoint_ref(tx, from_id).await?;
+    let to = crate::links::endpoint_ref(tx, to_id).await?;
+    let session: Uuid = tx.query_one("SELECT braian_catalog()", &[]).await?.get(0);
+    if from.catalog_id != session {
+        return Err(Error::LinkRejected(
+            "a link is stored in the source object's catalog".to_owned(),
+        ));
+    }
     let (from_count, to_count) =
         crate::links::existing_counts(tx, link_type.id, from_id, to_id, None).await?;
     braian_model::explain_link(
         &defs.set,
         &link_type.key,
-        &from_key,
-        &to_key,
+        &from.type_key,
+        &to.type_key,
         from_count,
         to_count,
     )
@@ -2779,15 +2783,27 @@ async fn update_link(
             "a link cannot point at itself".to_owned(),
         ));
     }
-    let from_type = crate::links::endpoint_type(tx, next_from).await?;
-    let to_type = crate::links::endpoint_type(tx, next_to).await?;
+    let from = crate::links::endpoint_ref(tx, next_from).await?;
+    let to = crate::links::endpoint_ref(tx, next_to).await?;
+    let link_catalog: Uuid = tx
+        .query_one(
+            "SELECT catalog_id FROM objects WHERE id = $1",
+            &[&id.as_uuid()],
+        )
+        .await?
+        .get(0);
+    if from.catalog_id != link_catalog {
+        return Err(Error::LinkRejected(
+            "a link is stored in the source object's catalog".to_owned(),
+        ));
+    }
     let (from_count, to_count) =
         crate::links::existing_counts(tx, link_type.id, next_from, next_to, Some(id)).await?;
     braian_model::explain_link(
         &defs.set,
         &link_type.key,
-        &type_key(&defs.set, from_type)?,
-        &type_key(&defs.set, to_type)?,
+        &from.type_key,
+        &to.type_key,
         from_count,
         to_count,
     )
@@ -2856,14 +2872,6 @@ async fn cascade_links(
         .await?;
     }
     Ok(())
-}
-
-fn type_key(defs: &braian_model::DefinitionSet, id: TypeId) -> Result<String, Error> {
-    defs.types
-        .iter()
-        .find(|item| item.id == id)
-        .map(|item| item.key.clone())
-        .ok_or(Error::UnknownType(id))
 }
 
 #[allow(clippy::too_many_arguments)]

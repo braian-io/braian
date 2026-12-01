@@ -78,6 +78,9 @@ pub struct ObjectResponse {
     pub id: Uuid,
     #[serde(rename = "type")]
     pub object_type: String,
+    /// Catalog key of this object. A peer is opened by id, then read in this catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<String>,
     pub groups: BTreeMap<String, WireGroupSet>,
     #[schema(value_type = crate::http_schema::FreeObject)]
     pub values: BTreeMap<String, Value>,
@@ -295,6 +298,13 @@ pub async fn batch_get(
         .map_err(store_status)?;
     let audits: HashMap<_, _> = audits.into_iter().map(|audit| (audit.id, audit)).collect();
     let include = includes_inapplicable_text(body.include.as_deref());
+    let catalog = state
+        .store
+        .catalog_by_id(state.store.catalog_id())
+        .await
+        .ok()
+        .flatten()
+        .map(|record| record.key);
     let mut objects = Vec::with_capacity(loaded.len());
     for stored in loaded {
         if stored.deleted_at.is_some() {
@@ -309,6 +319,7 @@ pub async fn batch_get(
             validate: full_values,
             audit: audits.get(&stored.object.id),
             links: Vec::new(),
+            catalog: catalog.clone(),
         }));
     }
     Ok(Json(BatchGetResponse { objects }))
@@ -725,6 +736,13 @@ pub(crate) async fn object_response(
     let links = crate::links::load_sides(state, &cached.defs, stored.object.id)
         .await
         .unwrap_or_else(|_| Vec::new());
+    let catalog = state
+        .store
+        .catalog_by_id(state.store.catalog_id())
+        .await
+        .ok()
+        .flatten()
+        .map(|record| record.key);
     let body = object_body(ObjectBody {
         cached,
         stored,
@@ -733,6 +751,7 @@ pub(crate) async fn object_response(
         validate,
         audit: audit.as_ref(),
         links,
+        catalog,
     });
     (
         StatusCode::OK,
@@ -786,6 +805,7 @@ struct ObjectBody<'a> {
     validate: bool,
     audit: Option<&'a braian_store::ObjectAudit>,
     links: Vec<crate::links::LinkSide>,
+    catalog: Option<String>,
 }
 
 fn object_body(body: ObjectBody<'_>) -> ObjectResponse {
@@ -797,6 +817,7 @@ fn object_body(body: ObjectBody<'_>) -> ObjectResponse {
         validate,
         audit,
         links,
+        catalog,
     } = body;
     let applicable = cached
         .model
@@ -812,6 +833,7 @@ fn object_body(body: ObjectBody<'_>) -> ObjectResponse {
     ObjectResponse {
         id: stored.object.id.as_uuid(),
         object_type: type_key(&cached.defs, stored.object.type_id),
+        catalog,
         groups: groups_to_wire(&cached.defs, &stored.object.groups),
         values: values_to_wire(
             &cached.model,

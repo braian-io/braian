@@ -352,7 +352,14 @@ export function LinkSections({
                 }
               }}
             >
-              <span className="link-row-peer">{link.peer_key}</span>
+              <button
+                type="button"
+                className="link-row-peer"
+                data-testid="link-open-peer"
+                onClick={() => onOpen(link.peer_id)}
+              >
+                {link.peer_key}
+              </button>
               {fields.map((field) => {
                 const current = linkDraftValue(link, field.key)
                 if (field.kind !== 'number' && field.kind !== 'range') return null

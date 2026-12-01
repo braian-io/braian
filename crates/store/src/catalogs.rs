@@ -178,12 +178,19 @@ pub fn project_bound_type(
             type_ids.insert(ty.id);
         }
     }
-    let types: Vec<_> = source
+    let mut types: Vec<_> = source
         .types
         .iter()
         .filter(|ty| type_ids.contains(&ty.id))
         .cloned()
         .collect();
+    // The target entity is not copied. Its key stays on the link type so a
+    // later check does not need that type row in this catalog.
+    for ty in &mut types {
+        if let Some(link) = ty.link.as_mut() {
+            braian_model::fill_link_type_keys(source, link);
+        }
+    }
     let mut attribute_ids = HashSet::new();
     let mut structure_ids = HashSet::new();
     let mut any_structure = false;

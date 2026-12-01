@@ -94,6 +94,11 @@ pub struct LinkView {
     pub peer_id: ObjectId,
     pub peer_key: String,
     pub peer_type_id: braian_model::TypeId,
+    /// Catalog of the link object. That catalog holds the link type.
+    pub link_catalog_id: uuid::Uuid,
+    /// Catalog of the other end. It may differ from the link object's catalog.
+    pub peer_catalog_id: uuid::Uuid,
+    pub peer_catalog_key: String,
     pub outgoing: bool,
     /// True when the link object stores a value of its own.
     pub has_values: bool,

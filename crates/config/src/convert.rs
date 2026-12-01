@@ -236,16 +236,8 @@ fn object_type(
             .as_ref()
             .map(|link| {
                 Ok(LinkSpecConfig {
-                    from_types: link
-                        .from_types
-                        .iter()
-                        .map(|id| key(types, *id, "type"))
-                        .collect::<Result<_, ConfigError>>()?,
-                    to_types: link
-                        .to_types
-                        .iter()
-                        .map(|id| key(types, *id, "type"))
-                        .collect::<Result<_, ConfigError>>()?,
+                    from_types: export_end_keys(&link.from_type_keys, &link.from_types, types)?,
+                    to_types: export_end_keys(&link.to_type_keys, &link.to_types, types)?,
                     from_label: LinkLabelConfig {
                         key: link.from_label.key.clone(),
                         labels: labels(&link.from_label.labels),
@@ -372,6 +364,17 @@ fn labels(values: &BTreeMap<braian_model::LanguageTag, String>) -> BTreeMap<Stri
         .iter()
         .map(|(tag, text)| (tag.as_str().to_owned(), text.clone()))
         .collect()
+}
+
+fn export_end_keys<K: Ord + Copy + std::fmt::Display>(
+    stored: &[String],
+    ids: &[K],
+    types: &Keys<K>,
+) -> Result<Vec<String>, ConfigError> {
+    if !stored.is_empty() {
+        return Ok(stored.to_vec());
+    }
+    ids.iter().map(|id| key(types, *id, "type")).collect()
 }
 
 fn key<K: Ord + Copy + std::fmt::Display>(
