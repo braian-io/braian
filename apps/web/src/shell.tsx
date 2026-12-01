@@ -3412,7 +3412,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
   const counts = useQuery({
     queryKey: ['group-counts'],
-    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 1 } } }),
+    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),
   })
   const [openKeys, setOpenKeys] = useState<string[]>(() => (view.state.expanded as string[] | undefined) ?? [])
   const [menu, setMenu] = useState<{ x: number; y: number; row: TreeEntry } | null>(null)

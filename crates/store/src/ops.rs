@@ -2015,11 +2015,16 @@ impl Store {
         let from_ids: Vec<Uuid> = from.iter().map(|id| id.as_uuid()).collect();
         let rows = tx
             .query(
-                "SELECT DISTINCT o.id
+                "SELECT o.id
                  FROM objects o
-                 JOIN object_structures s ON s.object_id = o.id
-                 WHERE o.catalog_id = braian_catalog() AND o.deleted_at IS NULL AND s.structure_id = $1 AND s.group_id = ANY($2)
-                 FOR UPDATE OF o",
+                 WHERE o.catalog_id = braian_catalog()
+                   AND o.deleted_at IS NULL
+                   AND o.id IN (
+                     SELECT s.object_id
+                     FROM object_structures s
+                     WHERE s.structure_id = $1 AND s.group_id = ANY($2)
+                   )
+                 FOR UPDATE",
                 &[&structure.as_uuid(), &from_ids],
             )
             .await?;

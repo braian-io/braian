@@ -270,7 +270,9 @@ function oneGroupLabel(defs: Json | undefined, id: string): string {
 }
 
 function groupLabel(defs: Json | undefined, value: unknown): string {
-  return groupIds(value).map((id) => oneGroupLabel(defs, id)).filter(Boolean).join(', ')
+  const labels = groupIds(value).map((id) => oneGroupLabel(defs, id)).filter(Boolean)
+  labels.sort((left, right) => left.localeCompare(right))
+  return labels.join(', ')
 }
 
 function fieldLabel(defs: Json | undefined, key: string): string {

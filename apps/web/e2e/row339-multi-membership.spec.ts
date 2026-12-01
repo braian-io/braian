@@ -59,7 +59,7 @@ async function createProduct(page: Page, number: string) {
 }
 
 async function facetCounts(page: Page, seq: number) {
-  const response = await page.request.get(`/v1/search?group=groups&per_page=1&wait_seq=${seq}`)
+  const response = await page.request.get(`/v1/search?group=groups&per_page=250&wait_seq=${seq}`)
   expect(response.ok(), await response.text()).toBeTruthy()
   const body = await response.json() as { groups?: Array<{ key?: string; found?: number }> }
   const found = (token: string) => body.groups?.find((group) => group.key === token)?.found ?? 0
