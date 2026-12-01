@@ -254,15 +254,25 @@ function groupLines(groups: Json, defs: Json | undefined): DiffLine[] {
   return lines
 }
 
-function groupLabel(defs: Json | undefined, value: unknown): string {
-  const id = textValue(value)
-  if (!id) return ''
+function groupIds(value: unknown): string[] {
+  if (typeof value === 'string' && value) return [value]
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string' && item !== '')
+  return []
+}
+
+function oneGroupLabel(defs: Json | undefined, id: string): string {
   for (const structure of (defs?.structures as Json[] | undefined) ?? []) {
     for (const group of (structure.groups as Json[] | undefined) ?? []) {
       if (String(group.id) === id) return structureCaption(String(group.key), defs, String(structure.key))
     }
   }
   return id
+}
+
+function groupLabel(defs: Json | undefined, value: unknown): string {
+  const labels = groupIds(value).map((id) => oneGroupLabel(defs, id)).filter(Boolean)
+  labels.sort((left, right) => left.localeCompare(right))
+  return labels.join(', ')
 }
 
 function fieldLabel(defs: Json | undefined, key: string): string {

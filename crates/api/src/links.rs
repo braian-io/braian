@@ -589,7 +589,7 @@ pub fn link_create(cached: &CachedModel, body: &CreateLink) -> Result<ObjectOp, 
         id: object_id(body.id)?,
         type_id,
         model_revision: cached.revision,
-        groups: BTreeMap::new(),
+        groups: braian_model::Memberships::new(),
         values,
     };
     let errors = cached.model.validate(&object);

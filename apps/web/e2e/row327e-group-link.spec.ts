@@ -36,7 +36,7 @@ async function openProposalIds(page: Page) {
 async function objectGroups(page: Page, id: string) {
   const response = await page.request.get(`/v1/objects/${id}`)
   expect(response.ok(), await response.text()).toBeTruthy()
-  const body = await response.json() as { groups?: Record<string, string> }
+  const body = await response.json() as { groups?: Record<string, string | string[]> }
   return body.groups ?? {}
 }
 
@@ -72,7 +72,7 @@ test('add to group from the selection bar and menu, with confirm, cancel, and Hi
   await page.getByTestId('add-to-group-choice').selectOption('food:cheese')
   await page.getByTestId('add-to-group-apply').click()
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
-  await expect.poll(async () => objectGroups(page, created[0]!)).toEqual({ food: 'cheese' })
+  await expect.poll(async () => objectGroups(page, created[0]!)).toEqual({ food: ['bread', 'cheese'] })
 
   await list.nth(1).click({ modifiers: ['Shift'] })
   await expect(table.getByTestId('table-selection-add-to-group')).toBeVisible()
@@ -90,7 +90,7 @@ test('add to group from the selection bar and menu, with confirm, cancel, and Hi
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   await expect.poll(() => openProposalIds(page)).toEqual(beforeProposals)
   for (const id of created) {
-    await expect.poll(async () => objectGroups(page, id)).toEqual({ food: 'cheese' })
+    await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
   }
 
   await page.locator(`#object-row-${created[0]}`).click()
@@ -100,7 +100,7 @@ test('add to group from the selection bar and menu, with confirm, cancel, and Hi
   const changed = history.locator('article').filter({ has: page.getByTestId('field-diff') }).first()
   await expect(changed).toBeVisible({ timeout: 60_000 })
   await expect(changed.getByTestId('field-diff')).toContainText('Group')
-  await expect(changed.locator('.diff-new')).toHaveText('Cheese')
+  await expect(changed.locator('.diff-new')).toHaveText('Bread, Cheese')
   await changed.getByTestId('rollback').click()
   await expect.poll(async () => objectGroups(page, created[0]!)).toEqual({ food: 'bread' })
 })

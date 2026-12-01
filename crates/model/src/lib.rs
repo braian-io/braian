@@ -49,8 +49,10 @@ pub use model_change::{
     apply_all, change_needs_reindex, deletes_data, diff as model_diff, draft_needs_reindex,
     groups_removed_by_structure_upserts, interpret, preview,
 };
-pub use object::Object;
-pub use patch::{AttributePatch, ObjectPatch, ValuePatch, apply_object_patch, apply_value_patch};
+pub use object::{Memberships, Object, group_ids_json};
+pub use patch::{
+    AttributePatch, GroupChange, ObjectPatch, ValuePatch, apply_object_patch, apply_value_patch,
+};
 pub use path::{
     AttributePath, ListedPath, PathPart, PathSide, PathVia, explain_filter_syntax, extra_parts,
     format_path_id, format_path_id_text, format_path_text, list_attribute_paths, parse_path,

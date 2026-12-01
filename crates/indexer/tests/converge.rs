@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use braian_model::{
-    Cardinality, DefinitionSet, LinkLabel, LinkSpec, Object, ObjectId, ObjectPatch, ObjectType,
-    TypeId, TypeKind, ValuePatch,
+    Cardinality, DefinitionSet, LinkLabel, LinkSpec, Memberships, Object, ObjectId, ObjectPatch,
+    ObjectType, TypeId, TypeKind, ValuePatch,
 };
 use braian_rules::CompiledModel;
 use braian_search::{SearchQuery, Typesense};
@@ -76,7 +76,7 @@ async fn stale_events_and_reindex_converge_on_postgres() {
                 id,
                 type_id: model.type_id("item").unwrap(),
                 model_revision: defs.model_revision,
-                groups: BTreeMap::new(),
+                groups: Memberships::new(),
                 values,
             })],
         )
@@ -246,7 +246,7 @@ async fn a_link_is_absent_from_search_and_lists_after_indexing_and_reindex() {
             id,
             type_id: item_type,
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values,
         })
     };
@@ -262,7 +262,7 @@ async fn a_link_is_absent_from_search_and_lists_after_indexing_and_reindex() {
                     id: link,
                     type_id: link_type,
                     model_revision: defs.model_revision,
-                    groups: BTreeMap::new(),
+                    groups: Memberships::new(),
                     values: BTreeMap::new(),
                 },
                 from_id: left,

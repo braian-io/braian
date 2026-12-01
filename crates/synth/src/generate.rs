@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use braian_model::{
-    Attribute, AttributeId, AttributeKind, DefinitionSet, GroupId, Object, ObjectId, StructureId,
-    TypeId, UnitFamily,
+    Attribute, AttributeId, AttributeKind, DefinitionSet, Memberships, Object, ObjectId, TypeId,
+    UnitFamily,
 };
 use braian_rules::CompiledModel;
 use rand::RngExt;
@@ -17,7 +17,7 @@ use crate::ids::Ids;
 pub(crate) struct Prepared {
     pub(crate) model: CompiledModel,
     type_id: TypeId,
-    groups: BTreeMap<StructureId, GroupId>,
+    groups: Memberships,
     pub(crate) applicable: Vec<AttributeId>,
     pub(crate) key_attribute: AttributeId,
     /// Seed after the tier salt, so object bytes stay independent of tier mix-ups.
@@ -33,7 +33,7 @@ pub(crate) fn prepare(defs: &DefinitionSet, tier: Tier, seed: u64) -> Prepared {
     let channel = model.structure_id("webshop").expect("structure webshop");
     let leaf = model.group_id("assortment", "leaf").expect("group leaf");
     let flat = model.group_id("webshop", "flat").expect("group flat");
-    let groups = BTreeMap::from([(catalog, leaf), (channel, flat)]);
+    let groups = Memberships::from([(catalog, leaf), (channel, flat)]);
     let applicable = model
         .applicable_ids(type_id, &groups)
         .expect("leaf placement");

@@ -276,11 +276,15 @@ pub fn classify_row(
             },
         };
     }
+    let mut membership = braian_model::Memberships::new();
+    for (structure, group) in &groups {
+        membership.insert(*structure, *group);
+    }
     let mut object = Object {
         id: ObjectId::from_uuid(Uuid::now_v7()),
         type_id,
         model_revision: defs.model_revision,
-        groups,
+        groups: membership,
         values,
     };
     let mut validation = model.validate(&object);
@@ -897,7 +901,7 @@ fn diff_patch(
     current: &BTreeMap<AttributeId, Value>,
     next: &BTreeMap<AttributeId, Value>,
     groups: &BTreeMap<braian_model::StructureId, braian_model::GroupId>,
-    current_groups: &BTreeMap<braian_model::StructureId, braian_model::GroupId>,
+    current_groups: &braian_model::Memberships,
 ) -> ObjectPatch {
     let mut attributes = BTreeMap::new();
     for (id, value) in next {
@@ -936,8 +940,9 @@ fn diff_patch(
     }
     let mut placed = BTreeMap::new();
     for (structure, group) in groups {
-        if current_groups.get(structure) != Some(group) {
-            placed.insert(*structure, Some(*group));
+        let wants = std::collections::BTreeSet::from([*group]);
+        if current_groups.get(structure) != Some(&wants) {
+            placed.insert(*structure, braian_model::GroupChange::replace(*group));
         }
     }
     ObjectPatch {
@@ -1123,7 +1128,9 @@ fn drop_not_applicable(
     let mut placed = existing
         .map(|item| item.object.groups.clone())
         .unwrap_or_default();
-    placed.extend(groups.iter().map(|(structure, group)| (*structure, *group)));
+    for (structure, group) in groups {
+        placed.set_only(*structure, *group);
+    }
     let Some(applicable) = model.applicable_ids(type_id, &placed) else {
         return BTreeSet::new();
     };
@@ -1628,7 +1635,7 @@ mod tests {
                 id: ObjectId::from_uuid(Uuid::from_u128(0x301)),
                 type_id: article_id,
                 model_revision: defs.model_revision,
-                groups: BTreeMap::new(),
+                groups: braian_model::Memberships::new(),
                 values: BTreeMap::from([(number, Value::String("A-1".into()))]),
             },
             key: "A-1".into(),

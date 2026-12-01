@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import { groupMemberships } from './detail-fields'
 import { structureCaption } from './graph-scene'
 import { typeNames } from './type-labels'
 
@@ -70,9 +71,7 @@ function push(sections: ClassSection[], seen: Set<string>, section: ClassSection
 }
 
 function memberships(groups: unknown): Array<[string, string]> {
-  if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return []
-  return Object.entries(groups as Record<string, unknown>)
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
+  return groupMemberships(groups).map((item) => [item.structure, item.group])
 }
 
 type GroupNode = { id?: unknown; key?: unknown; parent?: unknown; attributes?: unknown }

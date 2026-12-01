@@ -36,6 +36,7 @@ import {
 import { MeasureCellEditor } from './measure-cell-editor'
 import { batchGetObjects } from './batch'
 import { MetaChip, optionLabel, statusTone, typeLabel } from './chips'
+import { groupMemberships } from './detail-fields'
 import { AddToGroupFlow } from './add-to-group-flow'
 import { ensureAddToGroupCommandRunner, REQUEST_ADD_TO_GROUP, type AddToGroupRequest } from './add-to-group'
 import { SetFieldFlow } from './set-field-dialog'
@@ -4318,6 +4319,26 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
             <MetaChip>{String(object.data.version ?? '')}</MetaChip>
             {suggestionCount > 0 ? <span className="suggestion-count" data-testid="suggestion-count">{formatCount(suggestionCount)} {copy.suggested}</span> : null}
           </div>
+          <DetailGroups
+            groups={object.data.groups}
+            defs={defs.data}
+            onRemove={async (structure, group) => {
+              setError('')
+              try {
+                const saved = await api.patch('/v1/objects/{id}', {
+                  params: { path: { id: objectId }, header: { 'If-Match': Number(object.data?.version ?? 0) } },
+                  body: { groups: { [structure]: { remove: group } } },
+                }) as Json
+                if (saved.proposal_id || saved.needs_approval === true) {
+                  setError(copy.treeDropProposal)
+                  return
+                }
+                await applyObjectWrite(queryClient, { ...saved, id: String(saved.id ?? objectId) })
+              } catch (reason: unknown) {
+                setError(writeErrorMessage(reason) || copy.saveFailed)
+              }
+            }}
+          />
         </header>
         <LinkSections
           objectId={session.objectId}
@@ -4379,6 +4400,39 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
         />
       ) : null}
     </form>
+  )
+}
+
+function DetailGroups({
+  groups,
+  defs,
+  onRemove,
+}: {
+  groups: unknown
+  defs?: Json
+  onRemove: (structure: string, group: string) => Promise<void>
+}) {
+  const memberships = groupMemberships(groups)
+  if (memberships.length === 0) return null
+  return (
+    <div className="field-chips" data-testid="detail-groups">
+      {memberships.map((item) => {
+        const label = structureCaption(item.group, defs, item.structure)
+        return (
+          <span key={`${item.structure}:${item.group}`} className="meta-chip" data-testid="detail-group">
+            {label}
+            <button
+              type="button"
+              data-testid="detail-group-remove"
+              aria-label={`${copy.removeFromGroup} ${label}`}
+              onClick={() => { void onRemove(item.structure, item.group) }}
+            >
+              {copy.removeFromGroup}
+            </button>
+          </span>
+        )
+      })}
+    </div>
   )
 }
 

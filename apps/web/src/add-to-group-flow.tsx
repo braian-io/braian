@@ -9,6 +9,7 @@ import { copy } from './i18n'
 import { applyObjectWrite } from './object-write'
 import {
   commitTreeDrop,
+  type GroupPatchValue,
   loadTreeDropTargets,
   treeDropDecision,
   treeDropFailureMessage,
@@ -58,7 +59,7 @@ export function AddToGroupFlow({
   const choices = groupPickerChoices(defs)
   const [choice, setChoice] = useState(choices[0]?.value ?? '')
   const [phase, setPhase] = useState<'pick' | 'confirm'>('pick')
-  const [pending, setPending] = useState<{ groups: Record<string, string | null>; impact: string } | null>(null)
+  const [pending, setPending] = useState<{ groups: Record<string, GroupPatchValue>; impact: string } | null>(null)
   const [error, setError] = useState('')
   const [writing, setWriting] = useState(false)
   const writingRef = useRef(false)
@@ -101,7 +102,7 @@ export function AddToGroupFlow({
     })
   }
 
-  const write = async (groups: Record<string, string | null>) => {
+  const write = async (groups: Record<string, GroupPatchValue>) => {
     if (writingRef.current) return
     writingRef.current = true
     setWriting(true)

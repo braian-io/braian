@@ -40,6 +40,7 @@ import { endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, readLinkDra
 import { applyObjectWrite } from './object-write'
 import {
   commitTreeDrop,
+  type GroupPatchValue,
   loadTreeDropTargets,
   treeDropDecision,
   treeDropFailureMessage,
@@ -3411,7 +3412,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
   const counts = useQuery({
     queryKey: ['group-counts'],
-    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 1 } } }),
+    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),
   })
   const [openKeys, setOpenKeys] = useState<string[]>(() => (view.state.expanded as string[] | undefined) ?? [])
   const [menu, setMenu] = useState<{ x: number; y: number; row: TreeEntry } | null>(null)
@@ -3423,7 +3424,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   const [dropError, setDropError] = useState('')
   const [pendingDrop, setPendingDrop] = useState<{
     ids: string[]
-    groups: Record<string, string | null>
+    groups: Record<string, GroupPatchValue>
     impact: string
     title: string
   } | null>(null)
@@ -3711,7 +3712,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     setDropMode(decision.mode)
     setDropId(row.id)
   }
-  const placeObjects = async (ids: string[], groups: Record<string, string | null>) => {
+  const placeObjects = async (ids: string[], groups: Record<string, GroupPatchValue>) => {
     if (dropWriteRef.current || ids.length === 0) return
     dropWriteRef.current = true
     setDropHint('')
@@ -3965,7 +3966,12 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                     )}
                     <Icon size={14} className="tree-icon" aria-hidden="true" />
                     <span className="tree-label">{row.key === 'unplaced' ? copy.unplaced : structureCaption(row.key, defs.data, structureKey)}</span>
-                    {row.count > 0 ? <span className="tree-count">{formatCount(row.count)}</span> : null}
+                    {row.count > 0 ? (
+                      <>
+                        {' '}
+                        <span className="tree-count">{formatCount(row.count)}</span>
+                      </>
+                    ) : null}
                   </button>
                   {editing?.row.id === row.id ? (
                     <input
