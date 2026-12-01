@@ -688,6 +688,29 @@ fn prefer_newer(docs: &[Value]) -> Vec<Value> {
     out
 }
 
+/// Typesense `group_key` is a list, one entry per `group_by` field.
+/// A string field is a string. A string array is itself a list, so a groups
+/// facet arrives as `[["food:cheese"]]` rather than `["food:cheese"]`.
+fn group_key_text(key: &Value) -> String {
+    match key {
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Array(inner) => inner
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
 fn parse_page(body: &Value) -> SearchPage {
     let found = body.get("found").and_then(Value::as_u64).unwrap_or(0) as u32;
     let hits = body
@@ -704,14 +727,7 @@ fn parse_page(body: &Value) -> SearchPage {
                 .map(|group| SearchGroup {
                     key: group
                         .get("group_key")
-                        .map(|key| match key {
-                            Value::Array(items) => items
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .collect::<Vec<_>>()
-                                .join(","),
-                            other => other.to_string(),
-                        })
+                        .map(group_key_text)
                         .unwrap_or_default(),
                     found: group.get("found").and_then(Value::as_u64).unwrap_or(0) as u32,
                     hits: group
@@ -1194,6 +1210,29 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_string_array_group_key_is_the_facet_token() {
+        let page = parse_page(&json!({
+            "found": 2,
+            "grouped_hits": [
+                {
+                    "found": 4,
+                    "group_key": [["food:cheese"]],
+                    "hits": [{ "document": { "id": "a" } }]
+                },
+                {
+                    "found": 1,
+                    "group_key": ["food:bread"],
+                    "hits": [{ "document": { "id": "b" } }]
+                }
+            ]
+        }));
+        assert_eq!(page.groups.len(), 2);
+        assert_eq!(page.groups[0].key, "food:cheese");
+        assert_eq!(page.groups[0].found, 4);
+        assert_eq!(page.groups[1].key, "food:bread");
+    }
 
     #[test]
     fn an_older_seq_does_not_replace_a_newer_document() {
