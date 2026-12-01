@@ -201,6 +201,8 @@ test('add keeps nodes, shift move replaces them, counts follow, and undo restore
   await expect(changed.locator('.diff-new')).toHaveText('Cheese')
   await changed.getByTestId('rollback').click()
   await expect.poll(async () => objectGroups(page, id)).toEqual(placed)
+  await page.locator('.pane-tab').filter({ hasText: /^Product$/ }).click()
+  await waitDetailReady(page)
   await expect(page.getByTestId('detail-groups')).toContainText('Fruit & vegetables')
 
   await page.getByRole('button', { name: 'Remove from group Fruit & vegetables' }).click()
