@@ -53,7 +53,7 @@ function PrefsTable() {
       <ObjectTable
         session={session}
         view={{ id: '018f0000-0000-7000-8000-000000000999', type: 'object_table', title: 'Products', state: { object_type: product, type_key: 'product' } }}
-        workspace={{ id: 'ws' }}
+        workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
       />
     </QueryClientProvider>
   )

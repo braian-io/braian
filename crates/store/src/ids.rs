@@ -55,10 +55,10 @@ id_type!(
     "A catalog. The master is the merged catalog; every source system has its own."
 );
 
-/// The catalog that holds rows written before catalogs existed.
+/// The installation catalog inserted by V33.
 ///
-/// V33 inserts this id. `braian_catalog()` falls back to it when the session
-/// setting is empty.
+/// `Store::connect` sets `braian.catalog` to this id so startup reads have a
+/// catalog. The SQL function does not fall back to it.
 pub const MASTER_CATALOG_ID: CatalogId =
     CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0001));
 

@@ -100,7 +100,7 @@ function TableHarness() {
           title: 'Articles',
           state: { type_key: 'article', table: { order: ['name'] } },
         }}
-        workspace={{ id: 'ws' }}
+        workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
       />
     </QueryClientProvider>
   )

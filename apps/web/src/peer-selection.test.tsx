@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ObjectTable, type PanesSession } from './panes'
 import { readSelection, resetUiContext } from './ui-context'
 
+function isRoute(pathname: string, route: string) {
+  return pathname === route || pathname === `/v1/catalogs/master${route.slice(3)}`
+}
+
 const product = '018f0000-0000-7000-8000-000000000200'
 const article = '018f0000-0000-7000-8000-000000000201'
 
@@ -70,7 +74,7 @@ function PeerHarness() {
         <ObjectTable
           session={session}
           view={articlesView}
-          workspace={{ id: 'ws', views: [articlesView] }}
+          workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' }, views: [articlesView] }}
         />
       </div>
       <div data-testid="products-pane">
@@ -86,7 +90,7 @@ function PeerHarness() {
               source: { kind: 'peer', viewId: 'articles', selection: 'row' },
             },
           }}
-          workspace={{ id: 'ws', views: [articlesView] }}
+          workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' }, views: [articlesView] }}
         />
       </div>
     </QueryClientProvider>
@@ -108,7 +112,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost')
-      if (url.pathname === '/v1/search') {
+      if (isRoute(url.pathname, '/v1/search')) {
         const filter = url.searchParams.get('filter') ?? ''
         if (filter.includes('type_key:=article')) {
           return json({ found: articles.length, hits: articles.map((document) => ({ document })) })
@@ -119,12 +123,12 @@ beforeEach(() => {
         }
         return json({ found: 0, hits: [] })
       }
-      if (url.pathname === '/v1/links') {
+      if (isRoute(url.pathname, '/v1/links')) {
         const object = url.searchParams.get('object')
         const peer = object === 'art-1' ? 'prod-1' : object === 'art-2' ? 'prod-2' : ''
         return json(peer ? [{ link_type: 'related', links: [{ peer_type: 'product', peer_id: peer }] }] : [])
       }
-      if (url.pathname === '/v1/definitions') {
+      if (isRoute(url.pathname, '/v1/definitions')) {
         return json({
           languages: ['en'],
           types: [
@@ -135,7 +139,7 @@ beforeEach(() => {
           structures: [],
         })
       }
-      if (url.pathname === '/v1/assortments') return json({ assortments: [] })
+      if (isRoute(url.pathname, '/v1/assortments')) return json({ assortments: [] })
       return json({})
     }),
   )

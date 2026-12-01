@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ObjectTable, type PanesSession, type PanesView } from './panes'
 import { publishMarked, readSelection, resetUiContext } from './ui-context'
 
+function isRoute(pathname: string, route: string) {
+  return pathname === route || pathname === `/v1/catalogs/master${route.slice(3)}`
+}
+
 const product = '018f0000-0000-7000-8000-000000000200'
 const article = '018f0000-0000-7000-8000-000000000201'
 
@@ -65,7 +69,7 @@ function Harness({ objectId, view }: { objectId: string | null; view: PanesView 
   )
   return (
     <QueryClientProvider client={queryClient}>
-      <ObjectTable session={session} view={view} workspace={{ id: 'ws' }} />
+      <ObjectTable session={session} view={view} workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }} />
     </QueryClientProvider>
   )
 }
@@ -85,10 +89,10 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'http://localhost')
-      if (url.pathname === '/v1/search') {
+      if (isRoute(url.pathname, '/v1/search')) {
         return json({ found: 1, hits: [{ document: productRow }] })
       }
-      if (url.pathname === '/v1/definitions') {
+      if (isRoute(url.pathname, '/v1/definitions')) {
         return json({
           languages: ['en'],
           types: [
@@ -99,7 +103,7 @@ beforeEach(() => {
           structures: [],
         })
       }
-      if (url.pathname === '/v1/assortments') return json({ assortments: [] })
+      if (isRoute(url.pathname, '/v1/assortments')) return json({ assortments: [] })
       return json({})
     }),
   )
