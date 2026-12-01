@@ -142,11 +142,11 @@ test('Ctrl+K Switch catalog opens straight into the catalog list', async ({ page
   await expect(palette.getByRole('option', { name: /^Switch catalog/ })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.locator('.crumb')).toContainText(/Switch catalog/i)
-  await expect(palette.getByRole('option', { name: /^Item$/ })).toBeVisible()
+  await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await page.screenshot({ path: 'test-results/117-palette-switch-catalog.png' })
   await expect(palette.getByRole('option', { name: /On selected object/i })).toHaveCount(0)
   const overrideSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
-  await palette.getByRole('option', { name: /^Item$/ }).click()
+  await palette.getByRole('option', { name: /^Item\b/ }).click()
   await overrideSave
   // A focused view gets an override; the header picker stays workspace-global.
   await expect(label).toHaveText('All Products · Food · Item')
