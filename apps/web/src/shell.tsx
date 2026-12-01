@@ -3966,7 +3966,12 @@ export function StructureTree({ session, view }: { session: Session; view: View 
                     )}
                     <Icon size={14} className="tree-icon" aria-hidden="true" />
                     <span className="tree-label">{row.key === 'unplaced' ? copy.unplaced : structureCaption(row.key, defs.data, structureKey)}</span>
-                    {row.count > 0 ? <span className="tree-count">{formatCount(row.count)}</span> : null}
+                    {row.count > 0 ? (
+                      <>
+                        {' '}
+                        <span className="tree-count">{formatCount(row.count)}</span>
+                      </>
+                    ) : null}
                   </button>
                   {editing?.row.id === row.id ? (
                     <input

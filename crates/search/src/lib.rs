@@ -354,8 +354,16 @@ impl Typesense {
             params.push(("sort_by", query.sort_by.clone()));
         }
         if !query.group_by.is_empty() {
-            params.push(("group_by", query.group_by.clone()));
-            params.push(("group_limit", "20".to_owned()));
+            // `groups` is a string array. Grouping that field buckets a document
+            // by the whole list, so one object in Dairy and Fruit leaves both
+            // node counts. A facet counts each value on its own.
+            if query.group_by == "groups" {
+                params.push(("facet_by", "groups".to_owned()));
+                params.push(("max_facet_values", "250".to_owned()));
+            } else {
+                params.push(("group_by", query.group_by.clone()));
+                params.push(("group_limit", "20".to_owned()));
+            }
         }
         let response = self
             .client
@@ -718,7 +726,7 @@ fn parse_page(body: &Value) -> SearchPage {
         .and_then(Value::as_array)
         .map(|hits| hits.iter().filter_map(parse_hit).collect())
         .unwrap_or_default();
-    let groups = body
+    let grouped = body
         .get("grouped_hits")
         .and_then(Value::as_array)
         .map(|groups| {
@@ -739,11 +747,39 @@ fn parse_page(body: &Value) -> SearchPage {
                 .collect()
         })
         .unwrap_or_default();
+    let facets = facet_groups(body);
     SearchPage {
         found,
         hits,
-        groups,
+        groups: if facets.is_empty() { grouped } else { facets },
     }
+}
+
+/// One group per facet value. A document in several groups is counted in each.
+fn facet_groups(body: &Value) -> Vec<SearchGroup> {
+    let Some(facets) = body.get("facet_counts").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut groups = Vec::new();
+    for facet in facets {
+        let Some(counts) = facet.get("counts").and_then(Value::as_array) else {
+            continue;
+        };
+        for count in counts {
+            let Some(key) = count.get("value").and_then(Value::as_str) else {
+                continue;
+            };
+            if key.is_empty() {
+                continue;
+            }
+            groups.push(SearchGroup {
+                key: key.to_owned(),
+                found: count.get("count").and_then(Value::as_u64).unwrap_or(0) as u32,
+                hits: Vec::new(),
+            });
+        }
+    }
+    groups
 }
 
 fn parse_hit(value: &Value) -> Option<SearchHit> {
@@ -1232,6 +1268,32 @@ mod tests {
         assert_eq!(page.groups[0].key, "food:cheese");
         assert_eq!(page.groups[0].found, 4);
         assert_eq!(page.groups[1].key, "food:bread");
+    }
+
+    #[test]
+    fn facet_counts_keep_each_membership_of_one_object() {
+        let page = parse_page(&json!({
+            "found": 1,
+            "facet_counts": [{
+                "field_name": "groups",
+                "counts": [
+                    { "value": "food:bread", "count": 17 },
+                    { "value": "food:cheese", "count": 16 }
+                ]
+            }],
+            "grouped_hits": [{
+                "found": 1,
+                "group_key": [["food:cheese", "food:bread"]],
+                "hits": [{ "document": { "id": "a" } }]
+            }]
+        }));
+        let counts: Vec<(&str, u32)> = page
+            .groups
+            .iter()
+            .map(|group| (group.key.as_str(), group.found))
+            .collect();
+        assert_eq!(counts, vec![("food:bread", 17), ("food:cheese", 16)]);
+        assert!(page.groups.iter().all(|group| group.hits.is_empty()));
     }
 
     #[test]

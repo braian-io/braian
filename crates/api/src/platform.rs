@@ -2993,12 +2993,17 @@ fn hide_link_hits(
     }
     let before_groups = page.groups.len() as u32;
     for group in &mut page.groups {
+        // Facet counts have no sampled hits. Dropping them would hide every tree count.
+        if group.hits.is_empty() {
+            continue;
+        }
         let before = group.hits.len() as u32;
         group.hits.retain(|hit| !link_hit(hit));
         let removed = before.saturating_sub(group.hits.len() as u32);
         group.found = group.found.saturating_sub(removed);
     }
-    page.groups.retain(|group| !group.hits.is_empty());
+    page.groups
+        .retain(|group| !group.hits.is_empty() || group.found > 0);
     let removed_groups = before_groups.saturating_sub(page.groups.len() as u32);
     page.found = page.found.saturating_sub(removed_groups);
     page
@@ -9026,6 +9031,41 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["a", "b"]
         );
+    }
+
+    #[test]
+    fn a_facet_count_without_hits_is_kept() {
+        let defs: braian_model::DefinitionSet = serde_json::from_value(json!({
+            "model_revision": 1,
+            "languages": ["en"],
+            "unit_families": [],
+            "attributes": [],
+            "types": [{
+                "id": "018f0000-0000-7000-8000-000000000201",
+                "key": "pairs_with",
+                "labels": {},
+                "key_attribute": "018f0000-0000-7000-8000-000000000100",
+                "attributes": [],
+                "kind": "link"
+            }],
+            "structures": []
+        }))
+        .expect("defs");
+        let page = hide_link_hits(
+            braian_search::SearchPage {
+                found: 1,
+                hits: vec![],
+                groups: vec![braian_search::SearchGroup {
+                    key: "food:cheese".into(),
+                    found: 4,
+                    hits: vec![],
+                }],
+            },
+            &defs,
+        );
+        assert_eq!(page.groups.len(), 1);
+        assert_eq!(page.groups[0].key, "food:cheese");
+        assert_eq!(page.groups[0].found, 4);
     }
 
     #[test]
