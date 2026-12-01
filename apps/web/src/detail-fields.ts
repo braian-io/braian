@@ -29,12 +29,21 @@ export function splitDetailKeys(defs: Json | undefined, keys: string[]): DetailF
   return { primaryKeys, moreKeys }
 }
 
-/** Object membership is `{ structureKey: groupKey }`. */
+/** One group key, or the full set when the object sits in several nodes. */
+function groupKeys(value: unknown): string[] {
+  if (typeof value === 'string' && value) return [value]
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string' && item !== '')
+}
+
+/** Object membership is `{ structureKey: groupKey | groupKey[] }`. */
 export function groupMemberships(groups: unknown): Array<{ structure: string; group: string }> {
   if (!groups || typeof groups !== 'object' || Array.isArray(groups)) return []
-  return Object.entries(groups as Record<string, unknown>)
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
-    .map(([structure, group]) => ({ structure, group }))
+  const memberships: Array<{ structure: string; group: string }> = []
+  for (const [structure, value] of Object.entries(groups as Record<string, unknown>)) {
+    for (const group of groupKeys(value)) memberships.push({ structure, group })
+  }
+  return memberships
 }
 
 /**

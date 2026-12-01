@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use braian_model::{DefinitionSet, Object, ObjectId};
+use braian_model::{DefinitionSet, Memberships, Object, ObjectId};
 use braian_rules::CompiledModel;
 use braian_search::{SearchQuery, Typesense};
 use braian_store::testing::TestDb;
@@ -73,7 +73,7 @@ async fn a_batch_of_objects_is_indexed_together() {
             id,
             type_id: model.type_id("item").unwrap(),
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values,
         }));
     }

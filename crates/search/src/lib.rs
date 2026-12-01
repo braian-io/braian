@@ -1263,7 +1263,7 @@ mod tests {
             id: braian_model::ObjectId::from_uuid(uuid::Uuid::now_v7()),
             type_id: model.type_id("item").expect("type"),
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: braian_model::Memberships::new(),
             values,
         };
         let doc = document(&model, &defs, &object, "SKU-1", "item", 1, 4, false);
@@ -1535,7 +1535,7 @@ mod tests {
             id: braian_model::ObjectId::from_uuid(uuid::Uuid::now_v7()),
             type_id: model.type_id("article").expect("type"),
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: braian_model::Memberships::new(),
             values,
         };
         document(model, defs, &object, "A-1", "article", 1, 1, false)

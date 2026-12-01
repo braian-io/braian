@@ -40,6 +40,7 @@ import { endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, readLinkDra
 import { applyObjectWrite } from './object-write'
 import {
   commitTreeDrop,
+  type GroupPatchValue,
   loadTreeDropTargets,
   treeDropDecision,
   treeDropFailureMessage,
@@ -3423,7 +3424,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
   const [dropError, setDropError] = useState('')
   const [pendingDrop, setPendingDrop] = useState<{
     ids: string[]
-    groups: Record<string, string | null>
+    groups: Record<string, GroupPatchValue>
     impact: string
     title: string
   } | null>(null)
@@ -3711,7 +3712,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     setDropMode(decision.mode)
     setDropId(row.id)
   }
-  const placeObjects = async (ids: string[], groups: Record<string, string | null>) => {
+  const placeObjects = async (ids: string[], groups: Record<string, GroupPatchValue>) => {
     if (dropWriteRef.current || ids.length === 0) return
     dropWriteRef.current = true
     setDropHint('')

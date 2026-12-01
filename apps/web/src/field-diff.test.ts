@@ -71,6 +71,20 @@ describe('diff lines', () => {
     ])
   })
 
+  it('names every group when a structure holds more than one', () => {
+    const lines = diffLines(
+      {
+        $groups: {
+          food: { before: 'g-cheese', after: ['g-cheese', 'g-juice'] },
+        },
+      },
+      defs,
+    )
+    expect(lines.map((line) => `${line.label}: ${line.before} -> ${line.after}`)).toEqual([
+      'Group: Cheese -> Cheese, Juice',
+    ])
+  })
+
   it('prints history times as YYYY-MM-DD HH:mm', () => {
     expect(relativeTime('2026-10-25T10:00:00Z')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   })

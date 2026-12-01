@@ -5319,13 +5319,15 @@ fn labeled_key_from<'a>(
 
 fn create_op(cached: &crate::state::CachedModel, body: &CreateObject) -> Result<ObjectOp, Problem> {
     let type_id = wire::resolve_type(&cached.model, &body.object_type)?;
-    let mut groups = BTreeMap::new();
+    let mut groups = braian_model::Memberships::new();
     for (structure, group) in &body.groups {
         let structure = wire::resolve_structure(&cached.model, &cached.defs, structure)?;
-        groups.insert(
-            structure,
-            wire::resolve_group(&cached.defs, structure, group)?,
-        );
+        for key in group.keys() {
+            groups.insert(
+                structure,
+                wire::resolve_group(&cached.defs, structure, &key)?,
+            );
+        }
     }
     let mut values = create_values(&cached.model, &body.values)?;
     braian_model::apply_defaults(&cached.defs, type_id, &mut values);
@@ -6427,7 +6429,7 @@ async fn apply_row(
     let cached = state.models.get(&state.store).await?;
     let patch_body = row.get("patch").cloned().unwrap_or(json!({}));
     let values = object_map(patch_body.get("values"));
-    let groups = optional_group_map(patch_body.get("groups"));
+    let groups = group_patch_map(patch_body.get("groups"))?;
     let type_key = row.get("type_key").and_then(Value::as_str).unwrap_or("");
     if let Some(object_id) = row.get("object_id").and_then(Value::as_str) {
         let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
@@ -6491,7 +6493,16 @@ async fn apply_row(
         object_type: type_key.to_owned(),
         groups: groups
             .into_iter()
-            .filter_map(|(key, value)| value.map(|group| (key, group)))
+            .filter_map(|(key, value)| match value {
+                crate::wire::WireGroupPatch::One(group) => {
+                    Some((key, crate::wire::WireGroupSet::One(group)))
+                }
+                crate::wire::WireGroupPatch::Many(groups) => {
+                    crate::wire::WireGroupSet::from_keys(groups).map(|set| (key, set))
+                }
+                crate::wire::WireGroupPatch::Change(change) => change.add.map(|set| (key, set)),
+                crate::wire::WireGroupPatch::Clear(_) => None,
+            })
             .collect(),
         values,
     };
@@ -6929,11 +6940,7 @@ fn apply_groups_diff(defs: &DefinitionSet, change: &Value, placed: &mut Map<Stri
     for (structure_id, placement) in map {
         let structure_key = wire_structure_key(defs, structure_id);
         let after = placement.get("after").cloned().unwrap_or(Value::Null);
-        let group = match after.as_str() {
-            Some(group_id) => Value::String(wire_group_key(defs, structure_id, group_id)),
-            _ => Value::Null,
-        };
-        placed.insert(structure_key, group);
+        placed.insert(structure_key, wire_membership(defs, structure_id, &after));
     }
 }
 
@@ -6970,8 +6977,29 @@ fn wire_group_key(defs: &DefinitionSet, structure_id: &str, group_id: &str) -> S
 }
 
 /// Groups to write so the object matches `past`. Missing past keys become null.
+fn wire_membership(defs: &DefinitionSet, structure_id: &str, value: &Value) -> Value {
+    match value {
+        Value::String(group_id) => Value::String(wire_group_key(defs, structure_id, group_id)),
+        Value::Array(items) => {
+            let mut keys: Vec<String> = items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|group_id| wire_group_key(defs, structure_id, group_id))
+                .collect();
+            keys.sort();
+            keys.dedup();
+            match keys.len() {
+                0 => Value::Null,
+                1 => Value::String(keys.remove(0)),
+                _ => Value::Array(keys.into_iter().map(Value::String).collect()),
+            }
+        }
+        _ => Value::Null,
+    }
+}
+
 fn groups_to_restore(
-    current: &BTreeMap<String, String>,
+    current: &BTreeMap<String, crate::wire::WireGroupSet>,
     past: &Map<String, Value>,
 ) -> Map<String, Value> {
     let mut keys = BTreeSet::new();
@@ -6982,8 +7010,7 @@ fn groups_to_restore(
         let past_value = past.get(&key).cloned().unwrap_or(Value::Null);
         let now_value = current
             .get(&key)
-            .cloned()
-            .map(Value::String)
+            .and_then(|set| serde_json::to_value(set).ok())
             .unwrap_or(Value::Null);
         if past_value != now_value {
             patch.insert(key, past_value);
@@ -7282,10 +7309,16 @@ fn push_group_source(
             .find(|group| group.key == group_key)
             .map(|group| group.id)
     });
-    let placed = structure.and_then(|item| object.groups.get(&item.id).copied());
-    let inherited = match (structure, defined_on, placed) {
-        (Some(structure), Some(defined_on), Some(placed)) => {
-            defined_on != placed && covers(structure, defined_on, placed)
+    let placed = structure
+        .and_then(|item| object.groups.get(&item.id))
+        .cloned()
+        .unwrap_or_default();
+    let inherited = match (structure, defined_on) {
+        (Some(structure), Some(defined_on)) => {
+            !placed.contains(&defined_on)
+                && placed
+                    .iter()
+                    .any(|group| covers(structure, defined_on, *group))
         }
         _ => false,
     };
@@ -7966,7 +7999,7 @@ pub(crate) async fn run_operation(
                 .map_err(store_status)?
                 .ok_or_else(|| store_status(braian_store::Error::NotFound(id)))?;
             let values = object_map(args.get("values"));
-            let groups = optional_group_map(args.get("groups"));
+            let groups = group_patch_map(args.get("groups"))?;
             let patch = patch_from_wire(&cached.model, &cached.defs, &values, &groups)?;
             let report = cached.model.validate_patch(&stored.object, &patch);
             if !report.errors.is_empty() {
@@ -8545,15 +8578,24 @@ fn object_map(value: Option<&Value>) -> BTreeMap<String, Value> {
         .unwrap_or_default()
 }
 
-fn optional_group_map(value: Option<&Value>) -> BTreeMap<String, Option<String>> {
-    value
-        .and_then(Value::as_object)
-        .map(|map| {
-            map.iter()
-                .map(|(key, value)| (key.clone(), value.as_str().map(str::to_owned)))
-                .collect()
-        })
-        .unwrap_or_default()
+fn group_patch_map(
+    value: Option<&Value>,
+) -> Result<BTreeMap<String, crate::wire::WireGroupPatch>, Problem> {
+    let Some(map) = value.and_then(Value::as_object) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut groups = BTreeMap::new();
+    for (key, value) in map {
+        let parsed = serde_json::from_value(value.clone()).map_err(|error| {
+            Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid_groups",
+                format!("group {key}: {error}"),
+            )
+        })?;
+        groups.insert(key.clone(), parsed);
+    }
+    Ok(groups)
 }
 
 fn cookie_from(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -8895,7 +8937,10 @@ mod tests {
         assert_eq!(at_create["groups"]["food"], "bread");
         let at_move = replay(&defs, &[created, moved], 2);
         assert_eq!(at_move["groups"]["food"], "cheese");
-        let current = BTreeMap::from([("food".to_owned(), "cheese".to_owned())]);
+        let current = BTreeMap::from([(
+            "food".to_owned(),
+            crate::wire::WireGroupSet::One("cheese".to_owned()),
+        )]);
         let past = at_create["groups"].as_object().cloned().unwrap_or_default();
         let patch = groups_to_restore(&current, &past);
         assert_eq!(patch.get("food").and_then(Value::as_str), Some("bread"));
@@ -9392,11 +9437,11 @@ mod tests {
             ),
             type_id,
             model_revision: 1,
-            groups: BTreeMap::from([(food, cheese)]),
+            groups: braian_model::Memberships::from([(food, cheese)]),
             values: BTreeMap::new(),
         };
         let in_dairy = Object {
-            groups: BTreeMap::from([(food, dairy)]),
+            groups: braian_model::Memberships::from([(food, dairy)]),
             ..in_cheese.clone()
         };
         let rows = |object: &Object, key: &str| {

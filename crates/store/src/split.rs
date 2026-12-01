@@ -581,7 +581,7 @@ pub const CREATED_MARKER: &str = "$created";
 ///
 /// `$groups` stays because a placement is small. The history API rebuilds
 /// attribute values from `object_values` version 1.
-pub fn create_marker(groups: &BTreeMap<braian_model::StructureId, braian_model::GroupId>) -> Value {
+pub fn create_marker(groups: &braian_model::Memberships) -> Value {
     let mut diff = Map::new();
     diff.insert(
         CREATED_MARKER.to_owned(),
@@ -589,10 +589,10 @@ pub fn create_marker(groups: &BTreeMap<braian_model::StructureId, braian_model::
     );
     if !groups.is_empty() {
         let mut placed = Map::new();
-        for (structure, group) in groups {
+        for (structure, set) in groups.by_structure() {
             placed.insert(
                 structure.as_uuid().to_string(),
-                serde_json::json!({ "after": group.as_uuid().to_string() }),
+                serde_json::json!({ "after": braian_model::group_ids_json(set) }),
             );
         }
         diff.insert("$groups".to_owned(), Value::Object(placed));

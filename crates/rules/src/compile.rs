@@ -128,7 +128,7 @@ impl CompiledModel {
     pub fn applicable_ids(
         &self,
         type_id: TypeId,
-        groups: &std::collections::BTreeMap<StructureId, GroupId>,
+        groups: &braian_model::Memberships,
     ) -> Option<Vec<AttributeId>> {
         let info = self.types.get(&type_id)?;
         let mut applicable = info.attributes.clone();
@@ -152,7 +152,7 @@ impl CompiledModel {
     pub fn effective_attributes(
         &self,
         type_id: TypeId,
-        membership: &std::collections::BTreeMap<StructureId, GroupId>,
+        membership: &braian_model::Memberships,
     ) -> Option<Vec<EffectiveAttribute>> {
         let object_type = self.defs.types.iter().find(|item| item.id == type_id)?;
         let mut order = Vec::new();
@@ -798,8 +798,8 @@ mod tests {
 
     use braian_model::{
         Attribute, AttributeId, AttributeKind, Class, ClassId, DefinitionSet, ErrorCode, Group,
-        GroupId, IndexFlags, LanguageTag, NumberValue, Object, ObjectId, ObjectType, Structure,
-        StructureId, TypeId, Unit, UnitFamily, UnitFamilyId, Uuid, ValueOption,
+        GroupId, IndexFlags, LanguageTag, Memberships, NumberValue, Object, ObjectId, ObjectType,
+        Structure, StructureId, TypeId, Unit, UnitFamily, UnitFamilyId, Uuid, ValueOption,
     };
     use rust_decimal::Decimal;
     use serde_json::json;
@@ -866,7 +866,7 @@ mod tests {
             id: ObjectId::from_uuid(id(9)),
             type_id: TypeId::from_uuid(id(2)),
             model_revision: 1,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values: BTreeMap::from([(AttributeId::from_uuid(id(1)), json!("SKU-1"))]),
         };
         assert!(model.validate(&object).is_empty());
@@ -904,7 +904,7 @@ mod tests {
             id: ObjectId::from_uuid(id(9)),
             type_id: TypeId::from_uuid(id(2)),
             model_revision: 1,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values: BTreeMap::from([(sku, json!("SKU-1")), (name.id, json!({"sv": "1234"}))]),
         };
         let mut languages = BTreeMap::new();
@@ -1105,7 +1105,7 @@ mod tests {
             id: ObjectId::from_uuid(id(9)),
             type_id: TypeId::from_uuid(id(2)),
             model_revision: 1,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values: BTreeMap::from([
                 (AttributeId::from_uuid(id(1)), json!("SKU-1")),
                 (weight, json!({"value": "15000", "unit": "g"})),
@@ -1377,7 +1377,7 @@ mod tests {
             id: ObjectId::from_uuid(id(9)),
             type_id: TypeId::from_uuid(id(2)),
             model_revision: 1,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values,
         };
         let codes: Vec<_> = model
@@ -1551,7 +1551,7 @@ mod tests {
         let effective = model
             .effective_attributes(
                 product,
-                &BTreeMap::from([(assortment, tents), (campaigns, summer)]),
+                &Memberships::from([(assortment, tents), (campaigns, summer)]),
             )
             .expect("known type and groups");
         let by_id = |needle: AttributeId| {
@@ -1590,12 +1590,120 @@ mod tests {
         let ids = model
             .applicable_ids(
                 product,
-                &BTreeMap::from([(assortment, tents), (campaigns, summer)]),
+                &Memberships::from([(assortment, tents), (campaigns, summer)]),
             )
             .expect("applicable");
         let mut from_effective: Vec<_> = effective.iter().map(|item| item.id).collect();
         from_effective.sort();
         assert_eq!(ids, from_effective);
+    }
+
+    #[test]
+    fn two_nodes_of_one_structure_both_apply_and_another_structure_stays() {
+        let name = text_attribute(1, "name");
+        let dairy_attr = text_attribute(2, "fat");
+        let fruit_attr = text_attribute(3, "ripeness");
+        let brand_attr = text_attribute(4, "brand_code");
+        let product = TypeId::from_uuid(id(10));
+        let food = StructureId::from_uuid(id(20));
+        let dairy = GroupId::from_uuid(id(21));
+        let fruit = GroupId::from_uuid(id(22));
+        let brand = StructureId::from_uuid(id(30));
+        let acme = GroupId::from_uuid(id(31));
+        let defs = DefinitionSet {
+            model_revision: 1,
+            languages: vec![tag("en")],
+            unit_families: vec![],
+            value_lists: vec![],
+            attributes: vec![
+                name.clone(),
+                dairy_attr.clone(),
+                fruit_attr.clone(),
+                brand_attr.clone(),
+            ],
+            types: vec![ObjectType {
+                id: product,
+                key: "product".into(),
+                labels: BTreeMap::new(),
+                singular: Default::default(),
+                plural: Default::default(),
+                key_attribute: name.id,
+                attributes: vec![name.id],
+                structures: None,
+                defaults: BTreeMap::new(),
+                kind: Default::default(),
+                link: None,
+            }],
+            structures: vec![
+                Structure {
+                    id: food,
+                    key: "food".into(),
+                    labels: BTreeMap::new(),
+                    groups: vec![
+                        Group {
+                            id: dairy,
+                            key: "dairy".into(),
+                            labels: BTreeMap::new(),
+                            parent: None,
+                            attributes: vec![dairy_attr.id],
+                        },
+                        Group {
+                            id: fruit,
+                            key: "fruit".into(),
+                            labels: BTreeMap::new(),
+                            parent: None,
+                            attributes: vec![fruit_attr.id],
+                        },
+                    ],
+                    classes: vec![],
+                },
+                Structure {
+                    id: brand,
+                    key: "brand".into(),
+                    labels: BTreeMap::new(),
+                    groups: vec![Group {
+                        id: acme,
+                        key: "acme".into(),
+                        labels: BTreeMap::new(),
+                        parent: None,
+                        attributes: vec![brand_attr.id],
+                    }],
+                    classes: vec![],
+                },
+            ],
+        };
+        let model = CompiledModel::compile(&defs).unwrap();
+        let groups = Memberships::from([(food, dairy), (food, fruit), (brand, acme)]);
+        let applicable = model.applicable_ids(product, &groups).unwrap();
+        assert!(applicable.contains(&dairy_attr.id));
+        assert!(applicable.contains(&fruit_attr.id));
+        assert!(applicable.contains(&brand_attr.id));
+        let object = Object {
+            id: ObjectId::from_uuid(id(90)),
+            type_id: product,
+            model_revision: 1,
+            groups: groups.clone(),
+            values: BTreeMap::from([(name.id, json!("SKU"))]),
+        };
+        assert!(model.validate(&object).is_empty());
+        let mut moved = object.clone();
+        braian_model::apply_object_patch(
+            &mut moved,
+            &braian_model::ObjectPatch {
+                values: braian_model::ValuePatch::default(),
+                groups: BTreeMap::from([(food, braian_model::GroupChange::replace(fruit))]),
+            },
+        );
+        assert_eq!(moved.groups.sole(&food), Some(fruit));
+        assert_eq!(moved.groups.sole(&brand), Some(acme));
+        let report = model.validate_patch(
+            &object,
+            &braian_model::ObjectPatch {
+                values: braian_model::ValuePatch::default(),
+                groups: BTreeMap::from([(food, braian_model::GroupChange::remove(dairy))]),
+            },
+        );
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
     }
 
     #[test]
@@ -1657,7 +1765,7 @@ mod tests {
         };
         let model = CompiledModel::compile(&defs).unwrap();
         let effective = model
-            .effective_attributes(product, &BTreeMap::from([(assortment, tents)]))
+            .effective_attributes(product, &Memberships::from([(assortment, tents)]))
             .expect("effective");
         let weight_row = effective
             .iter()
@@ -1682,7 +1790,7 @@ mod tests {
             id: ObjectId::from_uuid(id(90)),
             type_id,
             model_revision: 1,
-            groups: BTreeMap::from([(structure, group)]),
+            groups: Memberships::from([(structure, group)]),
             values: values.into_iter().collect(),
         }
     }

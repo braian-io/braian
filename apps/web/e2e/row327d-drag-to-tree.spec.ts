@@ -50,7 +50,7 @@ async function openProposalIds(page: Page) {
 async function objectGroups(page: Page, id: string) {
   const response = await page.request.get(`/v1/objects/${id}`)
   expect(response.ok(), await response.text()).toBeTruthy()
-  const body = await response.json() as { groups?: Record<string, string> }
+  const body = await response.json() as { groups?: Record<string, string | string[]> }
   return body.groups ?? {}
 }
 
@@ -124,7 +124,7 @@ test('one product drops onto a tree node immediately and can be undone', async (
   await page.mouse.up()
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
-  await expect.poll(async () => objectGroups(page, id)).toEqual({ food: 'cheese' })
+  await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
   await expect.poll(async () => openProposalIds(page)).toEqual(beforeProposals)
 
   await showWholeTree(page)
@@ -136,7 +136,7 @@ test('one product drops onto a tree node immediately and can be undone', async (
   const changed = history.locator('article').filter({ has: page.getByTestId('field-diff') }).first()
   await expect(changed).toBeVisible({ timeout: 60_000 })
   await expect(changed.getByTestId('field-diff')).toContainText('Group')
-  await expect(changed.locator('.diff-new')).toHaveText('Cheese')
+  await expect(changed.locator('.diff-new')).toHaveText('Bread, Cheese')
   await changed.getByTestId('rollback').click()
   await expect.poll(async () => objectGroups(page, id)).toEqual({ food: 'bread' })
 })
@@ -175,7 +175,7 @@ test('several selected products confirm before they are placed, and cancel write
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   for (const id of created) {
-    await expect.poll(async () => objectGroups(page, id)).toEqual({ food: 'cheese' })
+    await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
   }
 })
 
@@ -188,7 +188,7 @@ async function holdShift(page: Page) {
   if (box) await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 8) + 3, { steps: 2 })
 }
 
-test('shift shows Move and the default shows Add, and both write the same group', async ({ page }) => {
+test('shift shows Move and replaces the groups in that tree', async ({ page }) => {
   test.setTimeout(180_000)
   await openProducts(page)
   const stamp = Date.now().toString().slice(-7)

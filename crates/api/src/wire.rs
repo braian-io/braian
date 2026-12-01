@@ -1,10 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use braian_model::{
-    AttributeId, DefinitionSet, GroupId, ObjectId, ObjectPatch, StructureId, TypeId, ValuePatch,
+    AttributeId, DefinitionSet, GroupChange, GroupId, Memberships, ObjectId, ObjectPatch,
+    StructureId, TypeId, ValuePatch,
 };
 use braian_rules::CompiledModel;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::problem::Problem;
@@ -114,7 +117,7 @@ pub fn patch_from_wire(
     model: &CompiledModel,
     defs: &DefinitionSet,
     values: &BTreeMap<String, Value>,
-    groups: &BTreeMap<String, Option<String>>,
+    groups: &BTreeMap<String, WireGroupPatch>,
 ) -> Result<ObjectPatch, Problem> {
     let mut attributes = BTreeMap::new();
     let mut parts: BTreeMap<AttributeId, Map<String, Value>> = BTreeMap::new();
@@ -245,16 +248,42 @@ pub fn patch_from_wire(
     }
     let mut placed = BTreeMap::new();
     for (structure, group) in groups {
-        let structure = resolve_structure(model, defs, structure)?;
-        let group = match group {
-            Some(group) => Some(resolve_group(defs, structure, group)?),
-            None => None,
-        };
-        placed.insert(structure, group);
+        let structure_id = resolve_structure(model, defs, structure)?;
+        placed.insert(structure_id, group_change(defs, structure_id, group)?);
     }
     Ok(ObjectPatch {
         values: ValuePatch { attributes },
         groups: placed,
+    })
+}
+
+fn group_change(
+    defs: &DefinitionSet,
+    structure: StructureId,
+    group: &WireGroupPatch,
+) -> Result<GroupChange, Problem> {
+    let resolved = |keys: &[String]| -> Result<BTreeSet<GroupId>, Problem> {
+        let mut set = BTreeSet::new();
+        for key in keys {
+            set.insert(resolve_group(defs, structure, key)?);
+        }
+        Ok(set)
+    };
+    Ok(match group {
+        WireGroupPatch::One(key) => GroupChange::Set(resolved(std::slice::from_ref(key))?),
+        WireGroupPatch::Many(keys) => GroupChange::Set(resolved(keys)?),
+        WireGroupPatch::Clear(_) => GroupChange::Clear,
+        WireGroupPatch::Change(change) => match (&change.add, &change.remove) {
+            (Some(add), None) => GroupChange::Add(resolved(&add.keys())?),
+            (None, Some(remove)) => GroupChange::Remove(resolved(&remove.keys())?),
+            _ => {
+                return Err(Problem::new(
+                    axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalid_groups",
+                    "a group change names either add or remove",
+                ));
+            }
+        },
     })
 }
 
@@ -290,9 +319,9 @@ pub fn values_to_wire(
 
 pub fn groups_to_wire(
     defs: &DefinitionSet,
-    groups: &BTreeMap<StructureId, GroupId>,
-) -> BTreeMap<String, String> {
-    let mut wire = BTreeMap::new();
+    groups: &Memberships,
+) -> BTreeMap<String, WireGroupSet> {
+    let mut grouped: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (structure_id, group_id) in groups {
         let structure = defs.structures.iter().find(|item| item.id == *structure_id);
         let structure_key = structure
@@ -302,9 +331,86 @@ pub fn groups_to_wire(
             .and_then(|item| item.groups.iter().find(|group| group.id == *group_id))
             .map(|group| group.key.clone())
             .unwrap_or_else(|| group_id.as_uuid().to_string());
-        wire.insert(structure_key, group_key);
+        grouped.entry(structure_key).or_default().push(group_key);
     }
-    wire
+    grouped
+        .into_iter()
+        .filter_map(|(structure, keys)| WireGroupSet::from_keys(keys).map(|set| (structure, set)))
+        .collect()
+}
+
+/// Group keys for one structure. One key is a string. Several keys are a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(untagged)]
+pub enum WireGroupSet {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl WireGroupSet {
+    pub fn from_keys(mut keys: Vec<String>) -> Option<Self> {
+        keys.sort();
+        keys.dedup();
+        keys.retain(|key| !key.is_empty());
+        match keys.len() {
+            0 => None,
+            1 => keys.pop().map(Self::One),
+            _ => Some(Self::Many(keys)),
+        }
+    }
+
+    pub fn keys(&self) -> Vec<String> {
+        match self {
+            Self::One(key) => vec![key.clone()],
+            Self::Many(keys) => keys.clone(),
+        }
+    }
+}
+
+/// A placement patch. A string or a list replaces that structure's memberships.
+/// Null clears them. `add` and `remove` change one membership and keep the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum WireGroupPatch {
+    One(String),
+    Many(Vec<String>),
+    Change(WireGroupChange),
+    /// JSON null. `Option<()>` is null and nothing else, so untagged matching stays exact.
+    Clear(Option<()>),
+}
+
+impl utoipa::PartialSchema for WireGroupPatch {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        use utoipa::openapi::schema::{ArrayBuilder, ObjectBuilder, SchemaType, Type};
+        utoipa::openapi::schema::OneOfBuilder::new()
+            .item(ObjectBuilder::new().schema_type(SchemaType::new(Type::String)))
+            .item(ArrayBuilder::new().items(ObjectBuilder::new().schema_type(SchemaType::new(Type::String))))
+            .item(
+                ObjectBuilder::new()
+                    .property("add", WireGroupSet::schema())
+                    .property("remove", WireGroupSet::schema())
+                    .description(Some(
+                        "Add or remove memberships in one structure.".to_owned(),
+                    )),
+            )
+            .item(ObjectBuilder::new().schema_type(SchemaType::new(Type::Null)))
+            .description(Some(
+                "A placement patch. A string or a list replaces that structure's memberships. Null clears them. add and remove change one membership and keep the rest.".to_owned(),
+            ))
+            .into()
+    }
+}
+
+impl ToSchema for WireGroupPatch {}
+
+/// Add or remove memberships in one structure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WireGroupChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<WireGroupSet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<WireGroupSet>,
 }
 
 pub fn type_key(defs: &DefinitionSet, id: TypeId) -> String {
@@ -334,4 +440,38 @@ fn unknown(kind: &str, token: &str) -> Problem {
         "unknown_reference",
         format!("unknown {kind} {token}"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WireGroupPatch, WireGroupSet};
+
+    #[test]
+    fn a_group_patch_accepts_replace_add_remove_and_clear() {
+        let one: WireGroupPatch = serde_json::from_str("\"cheese\"").unwrap();
+        assert_eq!(one, WireGroupPatch::One("cheese".into()));
+        let many: WireGroupPatch = serde_json::from_str("[\"fruit\",\"dairy\"]").unwrap();
+        assert_eq!(
+            many,
+            WireGroupPatch::Many(vec!["fruit".into(), "dairy".into()])
+        );
+        let add: WireGroupPatch = serde_json::from_str("{\"add\":\"cheese\"}").unwrap();
+        assert_eq!(
+            add,
+            WireGroupPatch::Change(super::WireGroupChange {
+                add: Some(WireGroupSet::One("cheese".into())),
+                remove: None,
+            })
+        );
+        let remove: WireGroupPatch = serde_json::from_str("{\"remove\":[\"dairy\"]}").unwrap();
+        assert_eq!(
+            remove,
+            WireGroupPatch::Change(super::WireGroupChange {
+                add: None,
+                remove: Some(WireGroupSet::Many(vec!["dairy".into()])),
+            })
+        );
+        let clear: WireGroupPatch = serde_json::from_str("null").unwrap();
+        assert_eq!(clear, WireGroupPatch::Clear(None));
+    }
 }

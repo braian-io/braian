@@ -167,7 +167,7 @@ async fn seed_object_in_catalog(db: &TestDb, catalog: braian_store::CatalogId) {
             uuid::Uuid::parse_str("018f0000-0000-7000-8000-000000000200").unwrap(),
         ),
         model_revision: defs.model_revision,
-        groups: BTreeMap::from([(
+        groups: braian_model::Memberships::from([(
             braian_model::StructureId::from_uuid(
                 uuid::Uuid::parse_str("018f0000-0000-7000-8000-000000000300").unwrap(),
             ),

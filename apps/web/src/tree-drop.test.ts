@@ -70,7 +70,7 @@ describe('tree drop decision', () => {
       mode: 'add',
       hint: 'Add to Cheese',
       confirm: null,
-      groups: { food: 'cheese' },
+      groups: { food: { add: 'cheese' } },
     })
     expect(treeDropNeedsConfirm(1)).toBe(false)
     const many = treeDropDecision({ ...base, draggedTypes: ['product', 'product'], mode: 'add' })
@@ -78,21 +78,24 @@ describe('tree drop decision', () => {
     if (many.accept) {
       expect(many.hint).toBe('Add 2 products to Cheese')
       expect(many.confirm).toBe('Add 2 products to Cheese?')
-      expect(many.groups).toEqual({ food: 'cheese' })
+      expect(many.groups).toEqual({ food: { add: 'cheese' } })
     }
   })
 
-  it('shows Move when shift is held and writes the same group', () => {
+  it('shows Move when shift is held and replaces the group while add keeps the others', () => {
     const added = treeDropDecision({ ...base, draggedTypes: ['product'], mode: 'add' })
     const moved = treeDropDecision({ ...base, draggedTypes: ['product', 'product'], mode: 'move' })
     expect(added.accept && moved.accept).toBe(true)
     if (added.accept && moved.accept) {
       expect(moved.hint).toBe('Move 2 products to Cheese')
       expect(moved.confirm).toBe('Move 2 products to Cheese?')
-      expect(moved.groups).toEqual(added.groups)
-      expect(moved.groups).toEqual(treeDropGroups('food', 'cheese'))
+      expect(added.groups).toEqual(treeDropGroups('food', 'cheese', 'add'))
+      expect(moved.groups).toEqual(treeDropGroups('food', 'cheese', 'move'))
+      expect(moved.groups).toEqual({ food: 'cheese' })
+      expect(added.groups).toEqual({ food: { add: 'cheese' } })
     }
-    expect(treeDropGroups('food', 'unplaced')).toEqual({ food: null })
+    expect(treeDropGroups('food', 'unplaced', 'add')).toEqual({ food: null })
+    expect(treeDropGroups('food', 'unplaced', 'move')).toEqual({ food: null })
   })
 
   it('accepts a type by structure id or key, and a type with no structure limit', () => {
@@ -147,7 +150,7 @@ describe('tree drop write', () => {
     })
     const result = await commitTreeDrop({
       targets: [{ id: 'a', version: 1 }, { id: 'b', version: 1 }, { id: 'c', version: 2 }],
-      groups: treeDropGroups('food', 'cheese'),
+      groups: treeDropGroups('food', 'cheese', 'move'),
     })
     expect(mock.patch).toHaveBeenCalledTimes(3)
     expect(result.applied).toEqual(['a', 'c'])
@@ -162,7 +165,7 @@ describe('tree drop write', () => {
       groups: { food: 'cheese' },
     }))
     const saved: string[] = []
-    const groups = treeDropGroups('food', 'cheese')
+    const groups = treeDropGroups('food', 'cheese', 'move')
     const result = await commitTreeDrop({
       targets: [{ id: 'a', version: 2 }, { id: 'b', version: 4 }],
       groups,

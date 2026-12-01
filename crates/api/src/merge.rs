@@ -398,10 +398,7 @@ async fn load_wire(
     Ok(out)
 }
 
-fn placement(
-    defs: &DefinitionSet,
-    groups: &BTreeMap<braian_model::StructureId, braian_model::GroupId>,
-) -> BTreeMap<String, String> {
+fn placement(defs: &DefinitionSet, groups: &braian_model::Memberships) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (structure_id, group_id) in groups {
         let Some(structure) = defs.structures.iter().find(|item| item.id == *structure_id) else {
@@ -410,7 +407,9 @@ fn placement(
         let Some(group) = structure.groups.iter().find(|item| item.id == *group_id) else {
             continue;
         };
-        out.insert(structure.key.clone(), group.key.clone());
+        // A merge profile places a source in one group of the structure.
+        out.entry(structure.key.clone())
+            .or_insert(group.key.clone());
     }
     out
 }
@@ -491,7 +490,7 @@ async fn create_master(write: &MergeWrite<'_>) -> Result<(), String> {
     }
     let wire: BTreeMap<String, Value> = values.into_iter().collect();
     let stored_values = create_values(model, &wire).map_err(|error| error.detail.clone())?;
-    let mut groups = BTreeMap::new();
+    let mut groups = braian_model::Memberships::new();
     if let (Some(structure), Some(group)) = (&spec.structure, &planned.group) {
         let structure_id =
             resolve_structure(model, defs, structure).map_err(|error| error.detail.clone())?;
@@ -527,11 +526,15 @@ async fn create_master(write: &MergeWrite<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn mapped_groups(spec: &ProfileSpec, planned: &MergePlan) -> BTreeMap<String, Option<String>> {
+fn mapped_groups(
+    spec: &ProfileSpec,
+    planned: &MergePlan,
+) -> BTreeMap<String, crate::wire::WireGroupPatch> {
     match (&spec.structure, &planned.group) {
-        (Some(structure), Some(group)) => {
-            BTreeMap::from([(structure.clone(), Some(group.clone()))])
-        }
+        (Some(structure), Some(group)) => BTreeMap::from([(
+            structure.clone(),
+            crate::wire::WireGroupPatch::One(group.clone()),
+        )]),
         _ => BTreeMap::new(),
     }
 }
