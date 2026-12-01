@@ -200,7 +200,7 @@ fn template_name() -> String {
         include_str!("../migrations/V47__trash_view.sql"),
         include_str!("../migrations/V48__assortment_members.sql"),
         include_str!("../migrations/V49__view_updated_at.sql"),
-        include_str!("../migrations/V50__remove_merge.sql"),
+        include_str!("../migrations/V51__remove_merge.sql"),
     ];
     for sql in sqls {
         for byte in sql.as_bytes() {

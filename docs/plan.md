@@ -268,7 +268,7 @@ behavior.
   file does not contain. `just demo-8`.
 - **Phase 9.** `braian-merge` planned a match, a transform and an owner. `V34__merge.sql`
   stored profiles, revisions, ownership, links, run rows and a consumer cursor.
-  `just demo-9`. Removed from the core; `V50__remove_merge.sql` drops those tables.
+  `just demo-9`. Removed from the core; `V51__remove_merge.sql` drops those tables.
 - **Phase 10.** `POST /v1/merge/profiles/{key}/run` wrote the owned attributes,
   created a master object when the profile owned existence for that type, and
   stamped `changes.origin`. `braian all` and `braian merger` reconciled continuous

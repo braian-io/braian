@@ -95,14 +95,14 @@ demo-7:
 demo-8:
     cargo check -p braian-api --offline --tests
 
-# Fas 9–10: merge är borttagen ur kärnan (V50).
+# Fas 9–10: merge är borttagen ur kärnan (V51).
 demo-9:
     test ! -e crates/merge
-    test -f crates/store/migrations/V50__remove_merge.sql
+    test -f crates/store/migrations/V51__remove_merge.sql
 
 demo-10:
     test ! -e crates/merge
-    test -f crates/store/migrations/V50__remove_merge.sql
+    test -f crates/store/migrations/V51__remove_merge.sql
 
 # Fas 11: katalogetiketten och kommandopaletten ligger i webbklienten.
 demo-11:
