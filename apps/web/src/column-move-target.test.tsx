@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { dispatchColumnMove, resolveColumnMoveTarget } from './column-move'
 import { ObjectTable, type PanesSession } from './panes'
 import { SharedContextMenuHost } from './shared-context-menu'
@@ -107,7 +108,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/search')) {
+      if (matchesRoute(url, '/v1/search')) {
         return json({
           found: tableRows.length,
           hits: tableRows.map((name, index) => ({
@@ -122,7 +123,7 @@ beforeEach(() => {
           })),
         })
       }
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/definitions')) {
         return json({ types: [], attributes: [], unit_families: [], structures: [] })
       }
       if (url.includes('/v1/frecency')) return json({ entries: {} })

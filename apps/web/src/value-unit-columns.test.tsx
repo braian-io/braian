@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { ObjectTable, type PanesSession } from './panes'
 
 vi.mock('@tanstack/react-virtual', () => ({
@@ -116,7 +117,7 @@ describe('measured value and unit columns in the table', () => {
             system_columns: [],
           })
         }
-        if (url.includes('/v1/search')) {
+        if (matchesRoute(url, '/v1/search')) {
           return json({
             found: 1,
             page: 1,
@@ -134,7 +135,7 @@ describe('measured value and unit columns in the table', () => {
             ],
           })
         }
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             unit_families: [

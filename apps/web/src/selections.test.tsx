@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { requestDeleteSelection } from './assortment-filter'
 import { SelectionHost } from './assortments'
 import { ObjectTable, type PanesSession } from './panes'
@@ -83,7 +84,7 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = String(init?.method ?? 'GET').toUpperCase()
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/definitions')) {
         return Response.json({
           languages: ['en'],
           types: [
@@ -104,7 +105,7 @@ beforeEach(() => {
       if (url.includes('/v1/assortments')) {
         return Response.json({ assortments: selections })
       }
-      if (url.includes('/v1/search')) return Response.json({ found: 0, hits: [] })
+      if (matchesRoute(url, '/v1/search')) return Response.json({ found: 0, hits: [] })
       return Response.json({})
     }),
   )
@@ -146,7 +147,7 @@ describe('product selections', () => {
     await waitFor(() => expect(screen.queryByTestId('assortment')).toBeNull())
     await waitFor(() => expect(within(filters).getByRole('button', { name: 'All' }).classList.contains('on')).toBe(true))
     const lastSearch = vi.mocked(fetch).mock.calls
-      .filter(([input]) => String(input).includes('/v1/search'))
+      .filter(([input]) => matchesRoute(String(input), '/v1/search'))
       .at(-1)
     expect(lastSearch).toBeTruthy()
     expect(searchFilterOf(lastSearch![0])).not.toContain('groups:=')
@@ -159,7 +160,7 @@ describe('product selections', () => {
     fireEvent.click(chip)
     await waitFor(() => expect(chip.getAttribute('aria-pressed')).toBe('true'))
     await waitFor(() => {
-      const searches = vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/v1/search'))
+      const searches = vi.mocked(fetch).mock.calls.filter(([input]) => matchesRoute(String(input), '/v1/search'))
       expect(searches.some(([input]) => searchFilterOf(input).includes('id:=__braian_empty_manual__'))).toBe(true)
     })
     const filters = screen.getByTestId('standard-table-filters')

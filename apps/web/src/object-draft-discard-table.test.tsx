@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import type { Json } from './api'
 import { ObjectTable, type PanesSession } from './panes'
 
@@ -154,8 +155,8 @@ beforeEach(() => {
       if (method === 'POST' && url.includes('/discard')) return json({})
       if (/\/v1\/proposals\/[^/?]+$/.test(url)) return json(proposalBody)
       if (url.includes('/v1/proposals')) return json({ proposals: [{ id: 'p1', title: 'Agent proposal', status: 'open' }] })
-      if (url.includes('/v1/search')) return json(hits)
-      if (url.includes('/v1/definitions')) return json(definitions)
+      if (matchesRoute(url, '/v1/search')) return json(hits)
+      if (matchesRoute(url, '/v1/definitions')) return json(definitions)
       if (url.includes('/column-prefs')) return json({ document: null })
       if (url.includes('/attribute-paths')) return json({ paths: [], system_columns: [] })
       if (url.includes('/v1/assortments')) return json({ assortments: [] })

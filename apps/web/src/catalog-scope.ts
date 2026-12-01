@@ -39,6 +39,11 @@ type CatalogTypeRow = { id?: string; key?: string; type_key?: string | null }
  */
 const TYPE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Saved views store a type id in `type_key`. Catalogs are bound by the key. */
+export function isTypeId(value: string): boolean {
+  return TYPE_ID.test(value)
+}
+
 export function tableCatalogKey(
   state: unknown,
   workspaceCatalog: CatalogRef | null,
@@ -54,7 +59,7 @@ export function tableCatalogKey(
     ? (state as { type_key: string }).type_key
     : ''
   // Saved views store the type id in type_key. Catalogs are bound by the key.
-  const typeKey = resolvedTypeKey || (stored && !TYPE_ID.test(stored) ? stored : '')
+  const typeKey = resolvedTypeKey || (stored && !isTypeId(stored) ? stored : '')
   const workspaceId = workspaceCatalog?.catalogId ?? ''
   const workspaceType = (catalogs ?? []).find((row) => row.id === workspaceId)?.type_key ?? null
   if (typeKey && workspaceType && workspaceType !== typeKey) {

@@ -538,8 +538,15 @@ export function buildScene(input: {
     const record = input.known?.[otherId]
     const relKey = String(linkRow.key ?? otherId)
     const relationType = ((input.defs?.types as Json[]) ?? []).find((item) => String(item.id) === String(linkRow.type_id ?? ''))
-    const otherKey = record?.typeKey || String(relationType?.key ?? '')
-    const typeNameForOther = otherKey ? typeLabel(input.defs, otherKey, uiLanguage) || otherKey : ''
+    // `type_key` is the peer's own type. The link type id is a different row,
+    // and this catalog may not contain the peer's entity type at all.
+    const otherKey = record?.typeKey || String(linkRow.type_key ?? '') || String(relationType?.key ?? '')
+    const fromDefs = otherKey ? typeLabel(input.defs, otherKey, uiLanguage) : ''
+    // typeLabel falls back to the key when this catalog has no such type.
+    // The graph payload carries the peer catalog's label for that case.
+    const typeNameForOther = (fromDefs && fromDefs !== otherKey ? fromDefs : '')
+      || String(linkRow.type_label ?? '')
+      || otherKey
     const caption = record?.name || typeNameForOther || copy.nodeObject
     const edgeLabel = sentenceCaseLabel(String(linkRow.label ?? '')) || relationLabel(String(linkRow.link_type ?? ''))
     putNode(nodes, {

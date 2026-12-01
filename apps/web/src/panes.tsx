@@ -9,7 +9,7 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { catalogKeyOf, inCatalog, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -508,7 +508,29 @@ export function ObjectTable({
     queryFn: () => inCatalog(baseCatalogKey, () => api.get('/v1/definitions')),
     enabled: baseCatalogKey.length > 0,
   })
-  const resolvedTypeKey = typeOfView(view, typeNames(baseDefs.data, uiLanguage))?.key ?? ''
+  const storedTypeToken = view.state && typeof view.state === 'object' && typeof (view.state as { type_key?: unknown }).type_key === 'string'
+    ? (view.state as { type_key: string }).type_key
+    : ''
+  const baseResolved = typeOfView(view, typeNames(baseDefs.data, uiLanguage))?.key ?? ''
+  // A peer table's type id is not in the workspace catalog's projection.
+  // The type key lives on the catalog that is bound to that type.
+  const scanKeys = useMemo(
+    () => (!baseResolved && isTypeId(storedTypeToken)
+      ? (catalogs.data ?? []).flatMap((row) => (row.key && row.key !== baseCatalogKey ? [row.key] : []))
+      : []),
+    [baseResolved, storedTypeToken, catalogs.data, baseCatalogKey],
+  )
+  const scannedDefs = useQueries({
+    queries: scanKeys.map((key) => ({
+      queryKey: ['definitions', key],
+      queryFn: () => inCatalog(key, () => api.get('/v1/definitions')),
+      staleTime: 30_000,
+    })),
+  })
+  const scannedKey = scannedDefs
+    .map((query) => typeOfView(view, typeNames(query.data, uiLanguage))?.key ?? '')
+    .find((key) => key.length > 0) ?? ''
+  const resolvedTypeKey = baseResolved || scannedKey
   const catalogKey = tableCatalogKey(view.state, workspaceCatalog, catalogs.data, resolvedTypeKey)
   const catalogReady = catalogKey.length > 0
   const defs = useQuery({

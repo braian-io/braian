@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MASTER_CATALOG_ID } from './catalog-ref'
+import { isTypeId } from './catalog-scope'
 import { useCatalogsQuery, type CatalogListRow } from './catalog-list'
 import { listObjectsByIdSuffix, listObjectsWithKey } from './url-object'
 import {
@@ -210,35 +211,50 @@ export function useReadableUrl(input: {
     const typeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
-    const scope = catalogKey
+    // A saved view stores the type id. Catalogs are bound by the key, so an id
+    // is not a list filter and does not pick a catalog on its own.
+    const typeFilter = typeKey && !isTypeId(typeKey) ? typeKey : null
+    const scope = catalogKeyForType(catalogs.data, catalogKey, typeFilter)
+    const keys = [
+      scope,
+      ...(catalogs.data ?? []).flatMap((row) => (row.key && row.key !== scope ? [row.key] : [])),
+    ]
     const seq = lookupSeq.current + 1
     lookupSeq.current = seq
     let cancel = false
-    void lookupObjectToken(
-      listRef.current ?? listObjectsWithKey,
-      listByIdRef.current ?? listObjectsByIdSuffix,
-      scope,
-      token,
-      typeKey,
-    ).then((found) => {
+    void (async () => {
+      for (const key of keys) {
+        const found = await lookupObjectToken(
+          listRef.current ?? listObjectsWithKey,
+          listByIdRef.current ?? listObjectsByIdSuffix,
+          key,
+          token,
+          typeFilter,
+        )
+        if (cancel || seq !== lookupSeq.current) return
+        if (!found.definitive) {
+          resolving.current = false
+          return
+        }
+        if (found.id) {
+          resolving.current = false
+          appliedObject.current = found.id
+          applyObjectRef.current(found.id)
+          return
+        }
+      }
       if (cancel || seq !== lookupSeq.current) return
       resolving.current = false
-      if (!found.definitive) return
-      if (!found.id) {
-        failed.current.add(failureKey(scope, typeKey, token))
-        appliedObject.current = null
-        pinnedView.current = null
-        setPinned((current) => current === token ? null : current)
-        return
-      }
-      appliedObject.current = found.id
-      applyObjectRef.current(found.id)
-    }).catch(() => {
+      failed.current.add(failureKey(scope, typeFilter, token))
+      appliedObject.current = null
+      pinnedView.current = null
+      setPinned((current) => current === token ? null : current)
+    })().catch(() => {
       if (seq === lookupSeq.current) resolving.current = false
       // Leave the pin. A later catalog, type, or token change runs the lookup again.
     })
     return () => { cancel = true }
-  }, [pinned, input.ready, catalogs.isSuccess, contextSettled, catalogKey, input.objectTypeKey, urlViewTypeKey])
+  }, [pinned, input.ready, catalogs.isSuccess, catalogs.data, contextSettled, catalogKey, input.objectTypeKey, urlViewTypeKey])
 
   useEffect(() => {
     if (!input.objectId) return
@@ -338,6 +354,25 @@ export function catalogNames(rows: readonly CatalogListRow[] | undefined): Named
     named.push({ id: row.id, label })
   }
   return named
+}
+
+/**
+ * Catalog a URL object is stored in.
+ *
+ * The address names the workspace catalog. An object whose type is bound to
+ * one other catalog is looked up there. Two catalogs of the same type stay
+ * on the workspace catalog.
+ */
+export function catalogKeyForType(
+  rows: readonly CatalogListRow[] | undefined,
+  workspaceKey: string,
+  typeKey: string | null,
+): string {
+  if (!workspaceKey || !typeKey) return workspaceKey
+  const workspaceType = (rows ?? []).find((row) => row.key === workspaceKey)?.type_key ?? null
+  if (!workspaceType || workspaceType === typeKey) return workspaceKey
+  const matches = (rows ?? []).filter((row) => row.type_key === typeKey && row.key)
+  return matches.length === 1 ? (matches[0]?.key ?? workspaceKey) : workspaceKey
 }
 
 export function catalogApiKey(catalogId: string | null, rows: readonly CatalogListRow[] | undefined): string {

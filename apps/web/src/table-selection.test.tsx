@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useEffect, useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { ObjectDetail, ObjectTable, type PanesSession } from './panes'
 import { SharedContextMenuHost } from './shared-context-menu'
 import { OBJECTS_DELETED, OPEN_DELETE_OBJECTS } from './delete-objects'
@@ -125,7 +126,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/search')) {
+      if (matchesRoute(url, '/v1/search')) {
         const parsed = new URL(url, 'http://local')
         const page = Number(parsed.searchParams.get('page') ?? '1')
         const q = (parsed.searchParams.get('q') ?? '').toLowerCase()
@@ -146,7 +147,7 @@ beforeEach(() => {
           })),
         })
       }
-      if (url.includes('/v1/objects/')) {
+      if (matchesRoute(url, '/v1/objects/')) {
         const id = decodeURIComponent(url.split('/v1/objects/')[1]?.split('?')[0] ?? 'id-0')
         const index = Number(id.replace('id-', ''))
         const name = tableRows[index] ?? `Row ${index}`
@@ -161,7 +162,7 @@ beforeEach(() => {
           updated_at: '2026-01-01T00:00:00Z',
         })
       }
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/definitions')) {
         return json({
           languages: ['en'],
           types: [{ key: 'article', attributes: [] }],
