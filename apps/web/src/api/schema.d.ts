@@ -2820,8 +2820,6 @@ export interface components {
             links?: components["schemas"]["LinkSide"][];
             /** Format: int64 */
             model_revision: number;
-            origin?: null | components["schemas"]["FreeObject"];
-            owners?: null | components["schemas"]["FreeObject"];
             /** Format: int64 */
             seq: number;
             type: string;
@@ -7535,7 +7533,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link */
+                /** @description object, workspace, view, assortment, import_mapping, or catalog */
                 kind: string;
                 /** @description Item id */
                 id: string;
@@ -7567,7 +7565,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link */
+                /** @description object, workspace, view, assortment, import_mapping, or catalog */
                 kind: string;
                 /** @description Item id */
                 id: string;

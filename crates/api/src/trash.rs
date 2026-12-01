@@ -123,8 +123,6 @@ fn trash_kind_label(kind: &str) -> String {
         "assortment" => "Selection".into(),
         "import_mapping" => "Import mapping".into(),
         "catalog" => "Catalog".into(),
-        "merge_profile" => "Merge profile".into(),
-        "merge_link" => "Merge link".into(),
         other => other.into(),
     }
 }
@@ -171,7 +169,7 @@ fn display_name_text(value: &Value) -> String {
     path = "/v1/trash/{kind}/{id}/undelete",
     tag = "platform",
     params(
-        ("kind" = String, Path, description = "object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link"),
+        ("kind" = String, Path, description = "object, workspace, view, assortment, import_mapping, or catalog"),
         ("id" = Uuid, Path, description = "Item id")
     ),
     responses(
@@ -197,7 +195,7 @@ pub async fn undelete(
     path = "/v1/trash/{kind}/{id}/purge",
     tag = "platform",
     params(
-        ("kind" = String, Path, description = "object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link"),
+        ("kind" = String, Path, description = "object, workspace, view, assortment, import_mapping, or catalog"),
         ("id" = Uuid, Path, description = "Item id")
     ),
     responses(
@@ -321,20 +319,6 @@ async fn restore_trash(
             state
                 .store
                 .restore_catalog(id)
-                .await
-                .map_err(store_status)?;
-        }
-        "merge_profile" => {
-            state
-                .store
-                .restore_merge_profile(id)
-                .await
-                .map_err(store_status)?;
-        }
-        "merge_link" => {
-            state
-                .store
-                .restore_merge_link(id)
                 .await
                 .map_err(store_status)?;
         }

@@ -16,7 +16,7 @@ The common kinds are:
 - history
 - data model and model tables (types, attributes, groups, value lists, units, link types)
 - proposals, agents, batch log, job history
-- imports, catalogs, merge profiles and runs, ownership rules
+- imports, catalogs
 - embed
 
 The words on screen have specific meanings:

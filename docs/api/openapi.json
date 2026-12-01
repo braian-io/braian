@@ -5966,7 +5966,7 @@
           {
             "name": "kind",
             "in": "path",
-            "description": "object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link",
+            "description": "object, workspace, view, assortment, import_mapping, or catalog",
             "required": true,
             "schema": {
               "type": "string"
@@ -6015,7 +6015,7 @@
           {
             "name": "kind",
             "in": "path",
-            "description": "object, workspace, view, assortment, import_mapping, catalog, merge_profile, or merge_link",
+            "description": "object, workspace, view, assortment, import_mapping, or catalog",
             "required": true,
             "schema": {
               "type": "string"
@@ -11432,26 +11432,6 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
-          },
-          "origin": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FreeObject"
-              }
-            ]
-          },
-          "owners": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FreeObject"
-              }
-            ]
           },
           "seq": {
             "type": "integer",

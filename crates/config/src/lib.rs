@@ -41,9 +41,7 @@ pub enum ConfigDocument {
     ValueList(ValueListDocument),
     UnitFamily(UnitFamilyDocument),
     Catalog(CatalogDocument),
-    MergeProfile(MergeProfileDocument),
     WorkspaceTemplate(WorkspaceTemplateDocument),
-    Ownership(OwnershipDocument),
 }
 
 impl ConfigDocument {
@@ -54,9 +52,7 @@ impl ConfigDocument {
             Self::ValueList(_) => "ValueList",
             Self::UnitFamily(_) => "UnitFamily",
             Self::Catalog(_) => "Catalog",
-            Self::MergeProfile(_) => "MergeProfile",
             Self::WorkspaceTemplate(_) => "WorkspaceTemplate",
-            Self::Ownership(_) => "Ownership",
         }
     }
 
@@ -175,38 +171,31 @@ pub struct CatalogDocument {
     pub editable: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub enum MergeProfileKind {
-    MergeProfile,
+/// Detail returned when a document uses a kind Braian no longer applies.
+pub const REMOVED_MERGE_KIND_ERROR: &str = "Merge profiles and ownership rules were removed from Braian. This document is not applied, and nothing else in the batch is applied.";
+
+/// `MergeProfile` and `Ownership` used to be config documents.
+pub fn removed_config_kind(kind: &str) -> bool {
+    matches!(kind, "MergeProfile" | "Ownership")
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum MergeModeConfig {
-    Manual,
-    Continuous,
-}
-
-/// One merge profile. `source_catalog` names a catalog document by key and
-/// `spec` is the stored profile specification unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MergeProfileDocument {
-    #[serde(rename = "apiVersion")]
-    pub api_version: ApiVersion,
-    pub kind: MergeProfileKind,
-    pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub renamed_from: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<ConfigMode>,
-    pub name: String,
-    /// Key of the source catalog this profile reads.
-    pub source_catalog: String,
-    pub spec: serde_json::Value,
-    /// `mode` is the document mode, so the profile mode uses another name.
-    pub run_mode: MergeModeConfig,
+/// Reject a raw document, or an array of documents, that still uses a removed kind.
+///
+/// Call this before deserializing. A mixed batch that contains one of these
+/// kinds applies nothing.
+pub fn check_removed_kinds(value: &serde_json::Value) -> Result<(), ConfigError> {
+    let items = value
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(std::slice::from_ref(value));
+    for item in items {
+        if let Some(kind) = item.get("kind").and_then(|kind| kind.as_str())
+            && removed_config_kind(kind)
+        {
+            return Err(ConfigError::new(REMOVED_MERGE_KIND_ERROR));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -231,45 +220,12 @@ pub struct WorkspaceTemplateDocument {
     pub definition: serde_json::Value,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub enum OwnershipKind {
-    Ownership,
-}
-
-/// The ownership rule set. There is one set, so this document has no key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnershipDocument {
-    #[serde(rename = "apiVersion")]
-    pub api_version: ApiVersion,
-    pub kind: OwnershipKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<ConfigMode>,
-    #[serde(default)]
-    pub rules: Vec<OwnershipRuleConfig>,
-}
-
-/// Which profiles own one master attribute and language. References use keys.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OwnershipRuleConfig {
-    pub attribute: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
-    #[serde(default)]
-    pub profiles: Vec<String>,
-}
-
-/// Stored catalogs, merge profiles, workspace templates and ownership rules,
-/// which live outside the definition set. Exported after the model, value lists
-/// and unit families.
+/// Stored catalogs and workspace templates, which live outside the definition
+/// set. Exported after the model, value lists and unit families.
 #[derive(Debug, Clone, Default)]
 pub struct ConfigExtras {
     pub catalogs: Vec<CatalogDocument>,
-    pub merge_profiles: Vec<MergeProfileDocument>,
     pub workspace_templates: Vec<WorkspaceTemplateDocument>,
-    pub ownership: Option<OwnershipDocument>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

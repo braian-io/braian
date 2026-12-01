@@ -248,12 +248,17 @@ Spike 3 and Step 1.5 are the same thing: the whole chain under load.
 
 This closes the runnable core. Scale proof stays a later measurement, not a blocker.
 
-## Phases 7–12 – Catalogs and merge
+## Phases 7–12 – Catalogs
 
 A catalog is a dimension on the same tables. The master catalog keeps the
 unprefixed `/v1` routes. A source catalog is reached at `/v1/catalogs/{key}/...`.
 Each catalog has its own definition chain, object keys and Typesense alias.
 The master alias is unchanged. A source alias is `{base}_{key}`.
+
+Merge (the profile, ownership and merger work in phases 9–10, and the merge
+views in phases 11–12) was removed from the core on 2026-12-01. Catalogs stay.
+The phase notes below record what was built. `docs/catalogs.md` is the current
+behavior.
 
 - **Phase 7.** `V33__catalogs.sql`, store scope, catalog CRUD, indexer per catalog,
   view state `catalog`, catalog chip and Ctrl+K "Catalog". `just demo-7`.
@@ -261,21 +266,24 @@ The master alias is unchanged. A source alias is `{base}_{key}`.
   A catalog with `editable = false` rejects a person's edit. Import sessions can
   be marked `snapshot`. A snapshot save soft-deletes keys of that type that the
   file does not contain. `just demo-8`.
-- **Phase 9.** `braian-merge` plans a match, a transform and an owner. `V34__merge.sql`
-  stores profiles, revisions, ownership, links, run rows and a consumer cursor.
-  `just demo-9`.
-- **Phase 10.** `POST /v1/merge/profiles/{key}/run` writes the owned attributes,
-  creates a master object when the profile owns existence for that type, and
-  stamps `changes.origin`. `braian all` and `braian merger` reconcile continuous
+- **Phase 9.** `braian-merge` planned a match, a transform and an owner. `V34__merge.sql`
+  stored profiles, revisions, ownership, links, run rows and a consumer cursor.
+  `just demo-9`. Removed from the core; `V51__remove_merge.sql` drops those tables.
+- **Phase 10.** `POST /v1/merge/profiles/{key}/run` wrote the owned attributes,
+  created a master object when the profile owned existence for that type, and
+  stamped `changes.origin`. `braian all` and `braian merger` reconciled continuous
   profiles and due schedules. `just demo-10`. The in-memory plan cost is in
   `docs/measurements/2026-10-31-merge-plan.md`. A Postgres run of 100 000 objects
-  has not been measured.
+  has not been measured. Those routes and the merger are gone. `changes.origin`
+  stays as history.
 - **Phase 11.** The catalog chip and the command palette switch the view's catalog.
-  Sources has views for catalogs, profiles, ownership and merge runs. Owned fields
-  are locked on the object form. `just demo-11`.
+  Sources had views for catalogs, profiles, ownership and merge runs. Owned fields
+  were locked on the object form. `just demo-11`. The catalog chip and Switch
+  catalog stay. The merge views and owner locks are gone.
 - **Phase 12.** Seed creates `sap`, `supplier-nordic` and `supplier-alpine` from
-  `crates/server/demo/*.json`, the `sap-brand` profile, and merges that profile
-  once. `just demo-12`.
+  `crates/server/demo/*.json`. It used to add the `sap-brand` profile and merge
+  it once. `just demo-12`. The source catalogs stay; the profile and the merge
+  do not.
 
 See [catalogs.md](catalogs.md).
 

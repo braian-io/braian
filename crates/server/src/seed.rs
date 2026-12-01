@@ -191,7 +191,6 @@ async fn seed_sources(
             include_str!("../demo/supplier-alpine.json"),
         ),
     ];
-    let mut created = false;
     for (n, key, name, file) in sources {
         let id = CatalogId::from_uuid(Uuid::from_u128(
             0x018f_1000_0000_7000_8000_0000_0000_0000 + n,
@@ -217,53 +216,7 @@ async fn seed_sources(
                 1
             }
         };
-        if seed_source_file(&scoped, actor, model, source_revision, file).await? {
-            created = true;
-        }
-    }
-    let sap = store
-        .catalog_by_key("sap")
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("sap catalog is missing"))?;
-    if store.merge_profile_by_key("sap-brand").await?.is_none() {
-        let spec = json!({
-            "match_attributes": ["number"],
-            "master_key": "number",
-            "attributes": [{ "source": "brand", "target": "brand" }],
-            "on_no_match": "create",
-            "on_delete": "ignore",
-            "owns_existence_for": ["product"]
-        });
-        store
-            .put_merge_profile(
-                Uuid::now_v7(),
-                "sap-brand",
-                "SAP brand",
-                sap.id,
-                &spec,
-                "manual",
-            )
-            .await?;
-    }
-    if store
-        .ownership_rules()
-        .await?
-        .as_array()
-        .is_some_and(|rules| rules.is_empty())
-    {
-        store
-            .put_ownership_rules(&json!([{
-                "attribute": "brand",
-                "profiles": ["sap-brand"]
-            }]))
-            .await?;
-    }
-    if created {
-        let mut merge_actor = actor.clone();
-        merge_actor.source = "merge".into();
-        braian_api::merge::apply_profile(store, &merge_actor, "sap-brand", false)
-            .await
-            .map_err(|error| anyhow::anyhow!("merge sap-brand: {error:?}"))?;
+        let _ = seed_source_file(&scoped, actor, model, source_revision, file).await?;
     }
     Ok(())
 }
@@ -704,16 +657,7 @@ fn layout(workspace: &str) -> Value {
             "horizontal",
             0.22,
             tabs(&["018f2000-0000-7000-8000-000000000802"]),
-            split(
-                "horizontal",
-                0.62,
-                tabs(&[
-                    "018f2000-0000-7000-8000-000000000803",
-                    "018f2000-0000-7000-8000-000000000801",
-                    "018f2000-0000-7000-8000-000000000805",
-                ]),
-                tabs(&["018f2000-0000-7000-8000-000000000804"]),
-            ),
+            tabs(&["018f2000-0000-7000-8000-000000000801"]),
         ),
         "018f2000-0000-7000-8000-000000000004" => split(
             "horizontal",
@@ -1079,33 +1023,6 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             "Catalogs",
             "left",
             0,
-            json!({}),
-        ),
-        (
-            "018f2000-0000-7000-8000-000000000803",
-            "018f2000-0000-7000-8000-000000000008",
-            "merge_profiles",
-            "Merge profiles",
-            "center",
-            0,
-            json!({}),
-        ),
-        (
-            "018f2000-0000-7000-8000-000000000804",
-            "018f2000-0000-7000-8000-000000000008",
-            "ownership_rules",
-            "Ownership",
-            "right",
-            0,
-            json!({}),
-        ),
-        (
-            "018f2000-0000-7000-8000-000000000805",
-            "018f2000-0000-7000-8000-000000000008",
-            "merge_runs",
-            "Merge runs",
-            "center",
-            2,
             json!({}),
         ),
     ];

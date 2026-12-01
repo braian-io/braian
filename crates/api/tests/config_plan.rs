@@ -77,8 +77,7 @@ async fn call(
 }
 
 async fn seed_extras(db: &TestDb) {
-    let sap = db
-        .store()
+    db.store()
         .create_catalog(
             braian_store::CatalogId::new(),
             "sap",
@@ -86,31 +85,6 @@ async fn seed_extras(db: &TestDb) {
             braian_store::CatalogKind::Source,
             true,
         )
-        .await
-        .unwrap();
-    db.store()
-        .put_merge_profile(
-            uuid::Uuid::now_v7(),
-            "sap-brand",
-            "SAP brand",
-            sap.id,
-            &json!({
-                "match_attributes": ["number"],
-                "master_key": "number",
-                "attributes": [{ "source": "brand", "target": "brand" }],
-                "on_no_match": "create",
-                "on_delete": "ignore",
-                "owns_existence_for": ["product"]
-            }),
-            "manual",
-        )
-        .await
-        .unwrap();
-    db.store()
-        .put_ownership_rules(&json!([{
-            "attribute": "brand",
-            "profiles": ["sap-brand"]
-        }]))
         .await
         .unwrap();
 }
@@ -382,11 +356,6 @@ async fn new_kinds_roundtrip_and_plan_changes() {
     let sap = catalog(&mut desired, "sap");
     sap["renamedFrom"] = json!("sap");
     sap["key"] = json!("sap-erp");
-    let profile = desired
-        .iter_mut()
-        .find(|document| document["kind"] == "MergeProfile" && document["key"] == "sap-brand")
-        .expect("merge profile document");
-    profile["name"] = json!("SAP brand v2");
     desired.push(json!({
         "apiVersion": "braian.io/v1",
         "kind": "Catalog",
@@ -395,12 +364,6 @@ async fn new_kinds_roundtrip_and_plan_changes() {
         "catalogKind": "source",
         "editable": false
     }));
-    let ownership = desired
-        .iter_mut()
-        .find(|document| document["kind"] == "Ownership")
-        .expect("ownership document");
-    ownership["mode"] = json!("full");
-    ownership["rules"] = json!([]);
 
     let plan = run_plan(&app, &desired).await;
     let steps = plan["steps"].as_array().unwrap();
@@ -417,23 +380,6 @@ async fn new_kinds_roundtrip_and_plan_changes() {
             && step["key"] == "erp"),
         "{plan}"
     );
-    assert!(
-        steps.iter().any(|step| step["action"] == "update"
-            && step["kind"] == "merge_profile"
-            && step["key"] == "sap-brand"
-            && step["fields"]
-                .as_array()
-                .is_some_and(|fields| fields.iter().any(|field| field.as_str() == Some("name")))),
-        "{plan}"
-    );
-    let ownership = steps
-        .iter()
-        .find(|step| step["kind"] == "ownership")
-        .expect("ownership step");
-    assert_eq!(ownership["action"], "update", "{plan}");
-    assert_eq!(ownership["destructive"], true, "{plan}");
-    assert_eq!(ownership["blocked"], true, "{plan}");
-    assert_eq!(ownership["affected"]["objects"], 0, "{plan}");
 
     let mut delete_documents = desired.clone();
     let sap = catalog(&mut delete_documents, "sap-erp");

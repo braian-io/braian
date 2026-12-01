@@ -68,20 +68,6 @@ pub enum ProposalWrite {
         /// The proposal accepting this delete. It is open, so it must survive.
         accepting: Uuid,
     },
-    MergeProfile {
-        id: Uuid,
-        key: String,
-        name: String,
-        source_catalog_id: Uuid,
-        spec: Value,
-        mode: String,
-    },
-    MergeProfileDelete {
-        id: Uuid,
-    },
-    OwnershipRules {
-        rules: Value,
-    },
     WorkspaceTemplate {
         key: String,
         previous_key: Option<String>,
@@ -1141,89 +1127,10 @@ impl Store {
                         detail: usage.detail(),
                     });
                 }
-                // History stays until the retention cleanup. Merge profiles of
-                // this source disappear with the catalog and come back with it
-                // when their deleted_at matches.
-                tx.execute(
-                    "UPDATE merge_profiles SET deleted_at = now()
-                     WHERE source_catalog_id = $1 AND deleted_at IS NULL",
-                    &[&id],
-                )
-                .await?;
+                // History stays until the retention cleanup.
                 tx.execute(
                     "UPDATE catalogs SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
                     &[&id],
-                )
-                .await?;
-                WriteReceipt {
-                    batch_id: BatchId::from_uuid(Uuid::nil()),
-                    last_seq: 0,
-                    versions: Vec::new(),
-                }
-            }
-            ProposalWrite::MergeProfile {
-                id,
-                key,
-                name,
-                source_catalog_id,
-                spec,
-                mode,
-            } => {
-                let updated = tx
-                    .execute(
-                        "UPDATE merge_profiles SET key = $2, name = $3, source_catalog_id = $4, spec = $5, mode = $6 WHERE id = $1",
-                        &[&id, &key, &name, &source_catalog_id, &spec, &mode],
-                    )
-                    .await?;
-                if updated == 0 {
-                    tx.execute(
-                        "INSERT INTO merge_profiles (id, key, name, source_catalog_id, spec, mode)
-                         VALUES ($1, $2, $3, $4, $5, $6)",
-                        &[&id, &key, &name, &source_catalog_id, &spec, &mode],
-                    )
-                    .await?;
-                }
-                let revision: i64 = tx
-                    .query_one(
-                        "SELECT COALESCE(MAX(revision), 0) + 1 FROM merge_profile_revisions WHERE profile_id = $1",
-                        &[&id],
-                    )
-                    .await?
-                    .get(0);
-                tx.execute(
-                    "INSERT INTO merge_profile_revisions (profile_id, revision, spec) VALUES ($1, $2, $3)",
-                    &[&id, &revision, &spec],
-                )
-                .await?;
-                WriteReceipt {
-                    batch_id: BatchId::from_uuid(Uuid::nil()),
-                    last_seq: 0,
-                    versions: Vec::new(),
-                }
-            }
-            ProposalWrite::MergeProfileDelete { id } => {
-                tx.execute(
-                    "UPDATE merge_profiles SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
-                    &[&id],
-                )
-                .await?;
-                WriteReceipt {
-                    batch_id: BatchId::from_uuid(Uuid::nil()),
-                    last_seq: 0,
-                    versions: Vec::new(),
-                }
-            }
-            ProposalWrite::OwnershipRules { rules } => {
-                let revision: i64 = tx
-                    .query_one(
-                        "SELECT COALESCE(MAX(revision), 0) + 1 FROM ownership_revisions",
-                        &[],
-                    )
-                    .await?
-                    .get(0);
-                tx.execute(
-                    "INSERT INTO ownership_revisions (revision, rules) VALUES ($1, $2)",
-                    &[&revision, &rules],
                 )
                 .await?;
                 WriteReceipt {
@@ -1447,12 +1354,6 @@ impl Store {
                         detail: usage.detail(),
                     });
                 }
-                tx.execute(
-                    "UPDATE merge_profiles SET deleted_at = now()
-                     WHERE source_catalog_id = $1 AND deleted_at IS NULL",
-                    &[&id],
-                )
-                .await?;
                 tx.execute(
                     "UPDATE catalogs SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
                     &[&id],

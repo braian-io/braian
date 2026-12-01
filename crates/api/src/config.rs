@@ -9,9 +9,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use braian_config::{
     ApiVersion, CatalogDocument, CatalogKind as CatalogDocumentKind, CatalogSourceKind,
-    ConfigDocument, ConfigExtras, ConfigPlan, MergeModeConfig, MergeProfileDocument,
-    MergeProfileKind, OwnershipDocument, OwnershipKind, OwnershipRuleConfig, PlanAction,
-    PlanAffected, PlanKind, WorkspaceTemplateDocument, WorkspaceTemplateKind, apply_documents_with,
+    ConfigDocument, ConfigExtras, ConfigPlan, PlanAction, PlanAffected, PlanKind,
+    WorkspaceTemplateDocument, WorkspaceTemplateKind, apply_documents_with, check_removed_kinds,
     export_documents_with, plan_documents_with,
 };
 use braian_store::CatalogKind as StoreCatalogKind;
@@ -200,14 +199,11 @@ async fn current_definitions(state: &AppState) -> Result<braian_model::Definitio
     }
 }
 
-/// Catalogs, merge profiles and ownership rules that live beside the
-/// definition set. References use catalog keys, never ids.
+/// Catalogs and workspace templates that live beside the definition set.
 async fn config_extras(state: &AppState) -> Result<ConfigExtras, Problem> {
     let catalogs = state.store.catalogs().await.map_err(store_status)?;
-    let mut catalog_keys = std::collections::HashMap::new();
     let mut catalog_documents = Vec::with_capacity(catalogs.len());
     for catalog in &catalogs {
-        catalog_keys.insert(catalog.id, catalog.key.clone());
         catalog_documents.push(CatalogDocument {
             api_version: ApiVersion::BraianIoV1,
             kind: CatalogDocumentKind::Catalog,
@@ -222,50 +218,6 @@ async fn config_extras(state: &AppState) -> Result<ConfigExtras, Problem> {
             editable: catalog.editable,
         });
     }
-
-    let profiles = state.store.merge_profiles().await.map_err(store_status)?;
-    let mut merge_profiles = Vec::with_capacity(profiles.len());
-    for profile in profiles {
-        let Some(source_catalog) = catalog_keys.get(&profile.source_catalog_id).cloned() else {
-            return Err(Problem::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "missing_catalog",
-                format!(
-                    "merge profile {} references missing catalog {}",
-                    profile.key, profile.source_catalog_id
-                ),
-            ));
-        };
-        merge_profiles.push(MergeProfileDocument {
-            api_version: ApiVersion::BraianIoV1,
-            kind: MergeProfileKind::MergeProfile,
-            key: profile.key,
-            renamed_from: None,
-            mode: None,
-            name: profile.name,
-            source_catalog,
-            spec: profile.spec,
-            run_mode: match profile.mode.as_str() {
-                "continuous" => MergeModeConfig::Continuous,
-                _ => MergeModeConfig::Manual,
-            },
-        });
-    }
-
-    let rules = state.store.ownership_rules().await.map_err(store_status)?;
-    let rules: Vec<OwnershipRuleConfig> = serde_json::from_value(rules).map_err(|error| {
-        Problem::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            format!("stored ownership rules are invalid: {error}"),
-        )
-    })?;
-    let ownership = Some(OwnershipDocument {
-        api_version: ApiVersion::BraianIoV1,
-        kind: OwnershipKind::Ownership,
-        mode: None,
-        rules,
-    });
 
     let workspace_templates = state
         .store
@@ -286,9 +238,7 @@ async fn config_extras(state: &AppState) -> Result<ConfigExtras, Problem> {
 
     Ok(ConfigExtras {
         catalogs: catalog_documents,
-        merge_profiles,
         workspace_templates,
-        ownership,
     })
 }
 
@@ -347,18 +297,14 @@ fn groups_for(plan: &ConfigPlan) -> serde_json::Value {
         "ValueList": { "keys": Vec::<String>::new(), "steps": 0 },
         "UnitFamily": { "keys": Vec::<String>::new(), "steps": 0 },
         "Catalog": { "keys": Vec::<String>::new(), "steps": 0 },
-        "MergeProfile": { "keys": Vec::<String>::new(), "steps": 0 },
         "WorkspaceTemplate": { "keys": Vec::<String>::new(), "steps": 0 },
-        "Ownership": { "keys": Vec::<String>::new(), "steps": 0 },
     });
     for step in &plan.steps {
         let group = match step.kind {
             PlanKind::ValueList => "ValueList",
             PlanKind::UnitFamily => "UnitFamily",
             PlanKind::Catalog => "Catalog",
-            PlanKind::MergeProfile => "MergeProfile",
             PlanKind::WorkspaceTemplate => "WorkspaceTemplate",
-            PlanKind::Ownership => "Ownership",
             _ => "Model",
         };
         let entry = &mut groups[group];
@@ -384,6 +330,7 @@ fn parse_documents(
 ) -> Result<(Vec<ConfigDocument>, bool), Problem> {
     if body_is_json(headers, body) {
         let value: serde_json::Value = serde_json::from_slice(body).map_err(bad_body)?;
+        check_removed_kinds(&value).map_err(invalid_config)?;
         if let Some(object) = value.as_object()
             && let Some(documents) = object.get("documents")
         {
@@ -395,8 +342,16 @@ fn parse_documents(
         }
         Ok((parse_json_documents(value)?, false))
     } else {
-        let documents = serde_norway::Deserializer::from_slice(body)
-            .map(ConfigDocument::deserialize)
+        let values: Vec<serde_json::Value> = serde_norway::Deserializer::from_slice(body)
+            .map(serde_json::Value::deserialize)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(bad_body)?;
+        for value in &values {
+            check_removed_kinds(value).map_err(invalid_config)?;
+        }
+        let documents = values
+            .into_iter()
+            .map(serde_json::from_value)
             .collect::<Result<Vec<_>, _>>()
             .map_err(bad_body)?;
         Ok((documents, false))
@@ -404,6 +359,7 @@ fn parse_documents(
 }
 
 fn parse_json_documents(value: serde_json::Value) -> Result<Vec<ConfigDocument>, Problem> {
+    check_removed_kinds(&value).map_err(invalid_config)?;
     if value.is_array() {
         serde_json::from_value(value).map_err(bad_body)
     } else {
@@ -449,13 +405,9 @@ fn zip_documents(documents: &[ConfigDocument]) -> Result<Response, Problem> {
             ConfigDocument::Catalog(catalog) => {
                 format!("catalogs/{}.yaml", file_stem(&catalog.key))
             }
-            ConfigDocument::MergeProfile(profile) => {
-                format!("merge-profiles/{}.yaml", file_stem(&profile.key))
-            }
             ConfigDocument::WorkspaceTemplate(template) => {
                 format!("workspace-templates/{}.yaml", file_stem(&template.key))
             }
-            ConfigDocument::Ownership(_) => "ownership/ownership.yaml".to_owned(),
         };
         writer.start_file(path, options).map_err(internal)?;
         let yaml = serde_norway::to_string(document).map_err(internal)?;

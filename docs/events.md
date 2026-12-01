@@ -57,11 +57,10 @@ Interactive commits still write through to Typesense via `index_after_commit`. T
 
 ## Origin
 
-A merge write sets the session value `braian.origin` before it inserts. The
+A write can set the session value `braian.origin` before it inserts. The
 `braian_stamp_origin` trigger copies that JSON onto `changes.origin` when the
-column is still null. Other writes leave the column null. The indexer does not
-read it. `braian merger` stores how far it has reconciled in `consumer_cursor`,
-separate from `index_lane`.
+column is still null. The column and the trigger stay as history. Nothing in
+the core sets `braian.origin` now. The indexer does not read the column.
 
 ## Deploying over a host that still has the relay slot
 

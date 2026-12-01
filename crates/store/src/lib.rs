@@ -14,7 +14,6 @@ mod ids;
 mod imports;
 mod links;
 mod log;
-mod merge;
 mod ops;
 mod pressure;
 mod product;
@@ -45,7 +44,6 @@ pub use ids::{
 };
 pub use imports::{ImportRowIn, ImportRowOut, ImportSession, SavedMapping};
 pub use log::{ChangeListener, LogClaim, LogEvent};
-pub use merge::MergeProfile;
 pub use ops::{ProposalLock, ProposalWrite};
 pub use pressure::InteractiveGuard;
 pub use product::{

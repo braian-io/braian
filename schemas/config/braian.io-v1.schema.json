@@ -16,13 +16,7 @@
       "$ref": "#/$defs/CatalogDocument"
     },
     {
-      "$ref": "#/$defs/MergeProfileDocument"
-    },
-    {
       "$ref": "#/$defs/WorkspaceTemplateDocument"
-    },
-    {
-      "$ref": "#/$defs/OwnershipDocument"
     }
   ],
   "$defs": {
@@ -499,72 +493,6 @@
         "toCardinality"
       ]
     },
-    "MergeModeConfig": {
-      "type": "string",
-      "enum": [
-        "manual",
-        "continuous"
-      ]
-    },
-    "MergeProfileDocument": {
-      "description": "One merge profile. `source_catalog` names a catalog document by key and\n`spec` is the stored profile specification unchanged.",
-      "type": "object",
-      "properties": {
-        "apiVersion": {
-          "$ref": "#/$defs/ApiVersion"
-        },
-        "key": {
-          "type": "string"
-        },
-        "kind": {
-          "$ref": "#/$defs/MergeProfileKind"
-        },
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ConfigMode"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "name": {
-          "type": "string"
-        },
-        "renamedFrom": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "runMode": {
-          "description": "`mode` is the document mode, so the profile mode uses another name.",
-          "$ref": "#/$defs/MergeModeConfig"
-        },
-        "sourceCatalog": {
-          "description": "Key of the source catalog this profile reads.",
-          "type": "string"
-        },
-        "spec": true
-      },
-      "additionalProperties": false,
-      "required": [
-        "apiVersion",
-        "kind",
-        "key",
-        "name",
-        "sourceCatalog",
-        "spec",
-        "runMode"
-      ]
-    },
-    "MergeProfileKind": {
-      "type": "string",
-      "enum": [
-        "MergeProfile"
-      ]
-    },
     "ModelDocument": {
       "description": "The model: languages, attributes, object types (including link types) and\nstructures.",
       "type": "object",
@@ -643,72 +571,6 @@
       "additionalProperties": false,
       "required": [
         "code"
-      ]
-    },
-    "OwnershipDocument": {
-      "description": "The ownership rule set. There is one set, so this document has no key.",
-      "type": "object",
-      "properties": {
-        "apiVersion": {
-          "$ref": "#/$defs/ApiVersion"
-        },
-        "kind": {
-          "$ref": "#/$defs/OwnershipKind"
-        },
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ConfigMode"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "rules": {
-          "type": "array",
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/OwnershipRuleConfig"
-          }
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "apiVersion",
-        "kind"
-      ]
-    },
-    "OwnershipKind": {
-      "type": "string",
-      "enum": [
-        "Ownership"
-      ]
-    },
-    "OwnershipRuleConfig": {
-      "description": "Which profiles own one master attribute and language. References use keys.",
-      "type": "object",
-      "properties": {
-        "attribute": {
-          "type": "string"
-        },
-        "language": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "profiles": {
-          "type": "array",
-          "default": [],
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "attribute"
       ]
     },
     "StructureConfig": {

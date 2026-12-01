@@ -240,41 +240,14 @@ test('pane-source differs label; override survives a global switch', async ({ pa
   await expect(label).not.toContainText('·')
 })
 
-test('sources workspace, merge profile and a locked brand', async ({ page }) => {
+test('sources workspace lists the source catalogs', async ({ page }) => {
   await login(page)
   await page.locator('nav.tabs').getByRole('button', { name: 'Sources' }).click()
   // The pane-source spec above activates the center "Products" (SAP) tab and that
-  // active tab persists in the shared e2e DB. Open Catalogs, then Merge profiles.
+  // active tab persists in the shared e2e DB. Open Catalogs.
   await page.locator('.pane-tab-list').getByRole('button', { name: 'Catalogs', exact: true }).click()
   const catalogsTable = page.getByTestId('catalogs-table-chrome')
   await expect(catalogsTable).toBeVisible()
   await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="sap"]')).toContainText('SAP ERP')
   await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="supplier-nordic"]')).toContainText('Supplier Nordic')
-  await page.locator('.pane-tab-list').getByRole('button', { name: 'Merge profiles', exact: true }).click()
-  await expect(page.getByTestId('merge-profiles-view')).toContainText('SAP brand')
-  await expect(page.getByTestId('ownership-view')).toBeVisible()
-  await expect(page.getByTestId('merge-runs-view')).toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Merge runs' }).click()
-  await expect(page.getByTestId('merge-runs-view')).toBeVisible()
-
-  // Earlier specs may leave Products on SAP and/or a sticky quick-filter.
-  await restoreProductsMaster(page)
-  await ensureProductsViewNoOverride(page)
-  await page.locator('nav.tabs').getByRole('button', { name: /Products/ }).click()
-  await expect(page.getByTestId('catalog-selector')).toContainText(/Master catalog/i)
-  const table = mainTable(page)
-  await expect(table).toBeVisible({ timeout: 30_000 })
-  const filter = table.getByTestId('quick-filter')
-  if (await filter.count()) {
-    await filter.fill('PROD-OAT')
-  }
-  const row = table.getByTestId('object-row').filter({ hasText: 'PROD-OAT' }).first()
-  await expect(row).toBeVisible({ timeout: 60_000 })
-  await row.click()
-  await expect(page.getByTestId('locked-field')).toContainText('Owned by sap-brand')
-  await expect(page.getByTestId('field-origin')).toContainText('PROD-OAT')
-  const brand = page.getByTestId('locked-field').locator('input')
-  await expect(brand).toHaveValue('Nordic Oat Mill')
-  await expect(brand).toHaveAttribute('readonly', '')
 })

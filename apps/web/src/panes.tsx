@@ -492,16 +492,6 @@ export function ObjectTable({
   const idToKey = useCatalogIdToKey()
   const catalogKey = catalogKeyOf(view.state, workspaceCatalogRef(workspace), idToKey)
   const catalogReady = catalogKey.length > 0
-  const selectedOwners = useQuery({
-    queryKey: ['object-origin', session.objectId],
-    queryFn: async () => {
-      const response = await fetch(`/v1/objects/${session.objectId}?include=owners,origin`, { credentials: 'include' })
-      if (!response.ok) return { owners: {} as Record<string, string> }
-      return response.json() as Promise<{ owners?: Record<string, string> }>
-    },
-    enabled: Boolean(session.objectId),
-  })
-  const ownersForRow = selectedOwners.data?.owners ?? {}
   const defs = useQuery({
     queryKey: ['definitions', catalogKey],
     queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
@@ -1831,8 +1821,7 @@ export function ObjectTable({
         return
       }
       if (event.key === 'Enter') {
-        const owned = row.id === session.objectId ? new Set(Object.keys(ownersForRow)) : undefined
-        if (isEditableColumn(cellColumn, owned)) beginCellEdit(row, cellColumn)
+        if (isEditableColumn(cellColumn)) beginCellEdit(row, cellColumn)
         return
       }
       applySelection(row, active, active, false)
@@ -2111,8 +2100,7 @@ export function ObjectTable({
 
   /** Open the inline editor from row / path-values data — never from a loading placeholder. */
   const beginCellEdit = (row: ObjRow, column: string) => {
-    const owned = row.id === session.objectId ? new Set(Object.keys(ownersForRow)) : undefined
-    if (!isEditableColumn(column, owned)) return
+    if (!isEditableColumn(column)) return
     // Reopen from the draft that is on screen, not from a read that has not
     // caught up with it. Held committed values win the same way.
     const attribute = columnBaseKey(column)
@@ -3693,25 +3681,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     ...objectFetchQueryOptions(),
     staleTime: objectQueryStaleTime(previewCached),
   })
-  const provenance = useQuery({
-    queryKey: allowDeleted
-      ? ['object-origin', session.objectId, 'deleted']
-      : ['object-origin', session.objectId],
-    queryFn: async ({ signal }) => {
-      const allowQuery = allowDeleted ? '&allow_deleted=true' : ''
-      const response = await fetch(`/v1/objects/${session.objectId}?include=owners,origin${allowQuery}`, {
-        credentials: 'include',
-        signal,
-      })
-      if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        throw new Error(typeof body?.detail === 'string' ? body.detail : `HTTP ${response.status}`)
-      }
-      return response.json() as Promise<{ owners?: Record<string, string>; origin?: Json | null }>
-    },
-    enabled: Boolean(session.objectId) && !objectGoneState && objectFetchSettled,
-    ...objectFetchQueryOptions(),
-  })
   const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
   const suggestions = useQuery({
     queryKey: ['proposals', 'detail', session.objectId],
@@ -3769,10 +3738,8 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
   const detailLoadFailed = Boolean(
     session.objectId
     && objectFetchSettled
-    && (
-      provenance.isError
-      || (object.isError && (!object.data || isListPreview(object.data)))
-    ),
+    && object.isError
+    && (!object.data || isListPreview(object.data)),
   )
   useEffect(() => {
     if (detailLoadFailed && session.objectId) clearObjectNavReplace(session.objectId)
@@ -3815,10 +3782,9 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
   }
   const refetchDetail = () => {
     void queryClient.invalidateQueries({ queryKey: objectQueryKey })
-    void queryClient.invalidateQueries({ queryKey: ['object-origin', session.objectId] })
     void queryClient.invalidateQueries({ queryKey: ['proposals', 'detail', session.objectId] })
   }
-  const detailRetrying = object.isFetching || provenance.isFetching
+  const detailRetrying = object.isFetching
   const detailFetchRetry = (
     <Button
       type="button"
@@ -3831,17 +3797,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
       {detailRetrying ? copy.loading : copy.agentRetry}
     </Button>
   )
-  if (provenance.isError && objectFetchSettled) {
-    return (
-      <StateNote
-        tone="error"
-        title={copy.detailLoadFailed}
-        detail={provenance.error instanceof Error ? provenance.error.message : copy.validation}
-        testId="detail-error"
-        action={detailFetchRetry}
-      />
-    )
-  }
   if (object.isError && objectFetchSettled && (!object.data || isListPreview(object.data))) {
     return (
       <StateNote
@@ -4108,8 +4063,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
   ])]
   const { primaryKeys, moreKeys } = splitDetailKeys(defs.data, valueKeys)
   const visibleKeys = showMoreFields ? [...primaryKeys, ...moreKeys] : primaryKeys
-  const owners = provenance.data?.owners ?? {}
-  const origin = provenance.data?.origin
   const previewValues = (object.data.values as Json) ?? {}
   const fieldKnownInPreview = (key: string) => {
     if (!objectPreview) return true
@@ -4121,7 +4074,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     const kind = (attribute?.kind as Json) ?? {}
     const fieldLabel = textValue((attribute?.labels as Json) ?? key, uiLanguage) || key
     const fieldDescription = typeof attribute?.description === 'string' ? attribute.description.trim() : ''
-    const owner = owners[key]
     const localKeyCells = localCells.filter((cell) => cell.attribute === key)
     const proposalKeyCells = proposalCells.filter((cell) => cell.attribute === key)
     const controlClass = localKeyCells.length > 0
@@ -4130,10 +4082,10 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
         ? 'control draft-agent'
         : 'control'
     return (
-      <div key={key} className={owner ? 'field locked' : 'field'} data-testid={owner ? 'locked-field' : undefined}>
+      <div key={key} className="field">
         <div className="field-label-line">
           <AttributeFieldLabel description={fieldDescription} descTestId={`detail-field-desc-${key}`}>
-            {fieldLabel}{owner ? ` · ${copy.ownedBy} ${owner}` : ''}
+            {fieldLabel}
           </AttributeFieldLabel>
         </div>
         <div className={controlClass} data-testid={`detail-field-control-${key}`}>
@@ -4150,7 +4102,7 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
             value={fieldDisplayValue(key)}
             options={optionsFor(lists, String(kind.list ?? ''))}
             units={unitsFor(families, String(kind.unit_family ?? ''))}
-            readOnly={Boolean(owner) || !editingReady}
+            readOnly={!editingReady}
             revertValue={savedOverlayValues(objectId, serverValues, serverVersion)[key]}
             onCommit={(next) => commitField(key, next)}
             onRevert={() => {
@@ -4182,11 +4134,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
             </div>
           ))}
         </div>
-        {owner && origin && typeof origin === 'object' ? (
-          <p className="hint" data-testid="field-origin">
-            {copy.sourceObject} {String((origin as Json).source_key ?? '')}
-          </p>
-        ) : null}
       </div>
     )
   }
@@ -5334,9 +5281,6 @@ export function ProposalListView({ session }: { session: PanesSession }) {
 const MODEL_OP_LABELS: Record<string, string> = {
   upsert_catalog: 'Catalog',
   delete_catalog: 'Catalog',
-  upsert_merge_profile: 'Merge profile',
-  delete_merge_profile: 'Merge profile',
-  set_ownership_rules: 'Ownership',
   add_members: 'Add to selection',
   remove_members: 'Remove from selection',
 }

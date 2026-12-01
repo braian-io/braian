@@ -15,8 +15,11 @@ stored model changes only when the proposal is accepted.
 ## Documents
 
 The only supported version is `apiVersion: braian.io/v1`. The known kinds are
-`Model`, `ValueList`, `UnitFamily`, `Catalog`, `MergeProfile`, `WorkspaceTemplate`, and `Ownership`.
-A missing or unknown header is rejected. The committed JSON Schema is
+`Model`, `ValueList`, `UnitFamily`, `Catalog`, and `WorkspaceTemplate`.
+A missing or unknown header is rejected. `MergeProfile` and `Ownership` used
+to be documents. Applying either kind, including in a batch with other
+documents, returns `422` `invalid_config` and applies nothing. The detail says
+merge profiles and ownership rules were removed from Braian. The committed JSON Schema is
 `schemas/config/braian.io-v1.schema.json`; the API serves the same schema from
 `GET /v1/config/schema`.
 
@@ -162,31 +165,6 @@ catalogKind: source
 editable: true
 ```
 
-### MergeProfile
-
-A profile reads one source catalog, named by key in `sourceCatalog`. `spec` is
-stored unchanged. `runMode` is `manual` or `continuous`.
-
-```yaml
-apiVersion: braian.io/v1
-kind: MergeProfile
-key: sap-brand
-name: SAP brand
-sourceCatalog: sap
-spec:
-  match_attributes:
-    - number
-  master_key: number
-  attributes:
-    - source: brand
-      target: brand
-  on_no_match: create
-  on_delete: ignore
-  owns_existence_for:
-    - product
-runMode: manual
-```
-
 ### WorkspaceTemplate
 
 A workspace template is named by `key`. `definition` is one JSON object with
@@ -205,20 +183,6 @@ definition:
       typeKey: supplier
 ```
 
-### Ownership
-
-There is one ownership rule set. The document has no key. Each rule names an
-attribute and the profiles that own it; `language` is optional.
-
-```yaml
-apiVersion: braian.io/v1
-kind: Ownership
-rules:
-  - attribute: brand
-    profiles:
-      - sap-brand
-```
-
 ## Export layout
 
 `GET /v1/config/export` returns YAML by default. Plain YAML is a multi-document
@@ -230,9 +194,7 @@ model/model.yaml
 value-lists/<key>.yaml
 units/<key>.yaml
 catalogs/<key>.yaml
-merge-profiles/<key>.yaml
 workspace-templates/<key>.yaml
-ownership/ownership.yaml
 ```
 
 In zip paths, characters other than ASCII letters, digits, `-`, and `_` become
@@ -260,7 +222,7 @@ YAML has no wrapper, so `allowDestructive` can only be sent as JSON.
 
 `POST /v1/config/apply` returns `202` with `proposal_id`, `needs_approval: true`,
 and `groups`. The groups count steps by `Model`, `ValueList`, `UnitFamily`,
-`Catalog`, `MergeProfile`, `WorkspaceTemplate`, and `Ownership`. A destructive
+`Catalog`, and `WorkspaceTemplate`. A destructive
 plan without `allowDestructive` returns `422` with the blocked plan. Documents that match the
 stored model return `409` with code `no_changes`. Malformed documents return
 `400`; documents that do not compile return `422` with `invalid_config`.
@@ -310,13 +272,11 @@ are stored but missing from the document become delete steps. Full applies per
 section: a full `Model` controls languages, attributes, types, structures,
 groups, and classes; a full `ValueList` controls value lists; a full `UnitFamily`
 controls unit families; a full `Catalog` controls catalogs; a full
-`MergeProfile` controls merge profiles; a full `WorkspaceTemplate` controls
-workspace templates; a full `Ownership` controls the rule set.
+`WorkspaceTemplate` controls workspace templates.
 
 Rename instead of delete and create by setting `renamedFrom` to the old key. The
 document then uses the new `key`, and the plan gets a `rename` step. `renamedFrom`
-exists on value lists, unit families, catalogs, merge profiles, workspace
-templates, and nested
+exists on value lists, unit families, catalogs, workspace templates, and nested
 attributes, types, structures, groups, and classes. A `Model` document itself has
 no `renamedFrom`.
 
@@ -372,11 +332,7 @@ finished import sessions (`saved`, `cancelled`, `failed`), non-open proposals
 other than the one being accepted, and batches. The delete also removes the
 catalog's definition revisions and attribute parts.
 
-Deleting a merge profile that ownership rules still reference returns `422`
-with code `ownership_references_profile`. The same applies to a source catalog
-whose profiles are referenced. To delete it, include an `Ownership` document in
-the same apply that removes those references, so the proposal also contains a
-`SetOwnershipRules` change. The master catalog cannot be deleted.
+The master catalog cannot be deleted.
 
 ## Proposals and Review
 

@@ -34,8 +34,6 @@ enum Command {
     Seed,
     /// API, indexer and seed.
     All,
-    /// Reconciles continuous merge profiles onto the master catalog.
-    Merger,
     /// Permanently remove soft-deleted rows older than 30 days.
     PurgeDeleted,
     /// Print the OpenAPI document as JSON.
@@ -93,19 +91,16 @@ async fn main() -> anyhow::Result<()> {
             let store = connect().await?;
             seed::run(&store, typesense().as_ref()).await
         }
-        Command::Merger => merger().await,
         Command::PurgeDeleted => {
             let store = connect().await?;
             let counts = store.purge_expired_soft_deletes().await?;
             println!(
-                "purged objects={objects} views={views} workspaces={workspaces} assortments={assortments} import_mappings={import_mappings} merge_links={merge_links} merge_profiles={merge_profiles} catalogs={catalogs}",
+                "purged objects={objects} views={views} workspaces={workspaces} assortments={assortments} import_mappings={import_mappings} catalogs={catalogs}",
                 objects = counts.objects,
                 views = counts.views,
                 workspaces = counts.workspaces,
                 assortments = counts.assortments,
                 import_mappings = counts.import_mappings,
-                merge_links = counts.merge_links,
-                merge_profiles = counts.merge_profiles,
                 catalogs = counts.catalogs,
             );
             Ok(())
@@ -119,9 +114,8 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::All => {
             let (state, addr) = prepare(true).await?;
-            let store = state.store.clone();
             if typesense().is_some() {
-                let index_store = store.clone();
+                let index_store = state.store.clone();
                 tokio::spawn(async move {
                     if let Err(error) = run_indexer(index_store).await {
                         tracing::error!(%error, "indexer stopped");
@@ -130,12 +124,6 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 tracing::warn!("TYPESENSE_URL is not set; indexer is off");
             }
-            let merge_store = store.clone();
-            tokio::spawn(async move {
-                if let Err(error) = run_merger(merge_store).await {
-                    tracing::error!(%error, "merger stopped");
-                }
-            });
             serve(state, addr).await
         }
         Command::Openapi { .. } => unreachable!("handled above"),
@@ -218,41 +206,6 @@ fn typesense() -> Option<Typesense> {
             }
         }
         _ => None,
-    }
-}
-
-async fn merger() -> anyhow::Result<()> {
-    run_merger(connect().await?).await
-}
-
-async fn run_merger(store: braian_store::Store) -> anyhow::Result<()> {
-    let actor = braian_store::Actor {
-        actor: braian_store::SYSTEM_PRINCIPAL,
-        on_behalf_of: None,
-        kind: braian_store::BatchKind::Bulk,
-        source: "merge".into(),
-    };
-    loop {
-        let seq = store.safe_change_seq().await?;
-        let seen = store.consumer_seq("merger").await?;
-        if seq > seen {
-            for profile in store.merge_profiles().await? {
-                if profile.mode != "continuous" {
-                    continue;
-                }
-                braian_api::merge::apply_profile(&store, &actor, &profile.key, false)
-                    .await
-                    .map_err(|error| anyhow::anyhow!("merge {}: {error:?}", profile.key))?;
-            }
-            store.set_consumer_seq("merger", seq).await?;
-        }
-        for key in store.due_profiles().await? {
-            braian_api::merge::apply_profile(&store, &actor, &key, false)
-                .await
-                .map_err(|error| anyhow::anyhow!("scheduled merge {key}: {error:?}"))?;
-            store.mark_profile_ran(&key).await?;
-        }
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
 }
 

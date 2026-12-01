@@ -40,9 +40,6 @@ export const KNOWN_VIEW_TYPES = new Set([
   'job_history',
   'embed',
   'catalogs',
-  'merge_profiles',
-  'ownership_rules',
-  'merge_runs',
   'trash',
 ])
 
