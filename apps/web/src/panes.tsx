@@ -9,8 +9,8 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { catalogKeyOf, inCatalog, peerLinkCatalog, workspaceCatalogRef } from './catalog-scope'
-import { useCatalogIdToKey } from './catalog-list'
+import { inCatalog, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
 import { newObjectBody } from './new-object'
@@ -489,8 +489,8 @@ export function ObjectTable({
   })
   const hasColumnOverride = columnPrefsHasOverride(prefs.data)
 
-  const idToKey = useCatalogIdToKey()
-  const catalogKey = catalogKeyOf(view.state, workspaceCatalogRef(workspace), idToKey)
+  const catalogs = useCatalogsQuery()
+  const catalogKey = tableCatalogKey(view.state, workspaceCatalogRef(workspace), catalogs.data)
   const catalogReady = catalogKey.length > 0
   const defs = useQuery({
     queryKey: ['definitions', catalogKey],
@@ -606,7 +606,7 @@ export function ObjectTable({
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
     : peerRows
   const sourceCatalogKey = peerSourceView
-    ? catalogKeyOf(peerSourceView.state, workspaceCatalogRef(workspace), idToKey)
+    ? tableCatalogKey(peerSourceView.state, workspaceCatalogRef(workspace), catalogs.data)
     : ''
   const peerIds = useQuery({
     queryKey: [

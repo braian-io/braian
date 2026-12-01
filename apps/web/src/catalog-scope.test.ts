@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MASTER_CATALOG_ID, SAP_CATALOG_ID } from './catalog-ref'
-import { bindCatalog, catalogKeyOf, linkSearchCatalogs, peerLinkCatalog, scopePath, workspaceCatalogRef } from './catalog-scope'
+import { bindCatalog, catalogKeyOf, linkSearchCatalogs, peerLinkCatalog, scopePath, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 
 const keys = {
   [MASTER_CATALOG_ID]: 'product',
@@ -31,6 +31,47 @@ describe('catalogKeyOf via shared resolver', () => {
 
   it('does not fall back to master for an unmapped non-master id', () => {
     expect(catalogKeyOf({}, { catalogId: SAP_CATALOG_ID }, {})).toBe('')
+  })
+})
+
+describe('tableCatalogKey', () => {
+  const catalogs = [
+    { id: MASTER_CATALOG_ID, key: 'product', type_key: 'product' },
+    { id: '018f1000-0000-7000-8000-00000000c011', key: 'item', type_key: 'article' },
+    { id: SAP_CATALOG_ID, key: 'sap', type_key: 'article' },
+  ]
+
+  it('keeps an explicit override', () => {
+    expect(tableCatalogKey(
+      { type_key: 'article', catalogOverride: { catalogId: SAP_CATALOG_ID } },
+      { catalogId: MASTER_CATALOG_ID },
+      catalogs,
+    )).toBe('sap')
+  })
+
+  it('reads the only catalog bound to a type the workspace does not store', () => {
+    const one = catalogs.filter((row) => row.key !== 'sap')
+    expect(tableCatalogKey(
+      { type_key: 'article' },
+      { catalogId: MASTER_CATALOG_ID },
+      one,
+    )).toBe('item')
+  })
+
+  it('stays on the workspace when two catalogs share the view type', () => {
+    expect(tableCatalogKey(
+      { type_key: 'article' },
+      { catalogId: MASTER_CATALOG_ID },
+      catalogs,
+    )).toBe('product')
+  })
+
+  it('stays on the workspace when the view type matches', () => {
+    expect(tableCatalogKey(
+      { type_key: 'product' },
+      { catalogId: MASTER_CATALOG_ID },
+      catalogs,
+    )).toBe('product')
   })
 })
 

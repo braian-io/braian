@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
-import { paneWithTab } from './ui'
+import { demoWorkspaceName, paneWithTab } from './ui'
 
 const PRODUCT = { key: 'PROD-CHOC', id: '018f1000-0000-7000-8000-000000000014' }
 const ARTICLE = { title: 'Articles', key: 'ART-CHOC-100', id: '018f1000-0000-7000-8000-000000000025' }
@@ -89,7 +89,10 @@ async function waitGraph(page: Page) {
 }
 
 async function openGraph(page: Page, title: string, key: string) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${title}`) }).click()
+  const workspace = demoWorkspaceName(title)
+  if (workspace === title || (await paneWithTab(page, title).count()) === 0) {
+    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  }
   const pane = paneWithTab(page, title)
   await pane.getByTestId('quick-filter').fill(key)
   const row = pane.getByTestId('object-row').filter({ hasText: key }).first()

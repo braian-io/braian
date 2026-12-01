@@ -439,8 +439,8 @@ test('Articles search box stays clear of the toolbar and rings the field itself'
   await login(page)
   const listed = await page.request.get('/v1/workspaces')
   const body = (await listed.json()) as { workspaces: Array<{ id: string; name: string }> }
-  const articles = body.workspaces.find((item) => item.name === 'Articles')
-  if (!articles) throw new Error('missing workspace Articles')
+  const articles = body.workspaces.find((item) => item.name === 'Items')
+  if (!articles) throw new Error('missing workspace Items')
   await clearPersonal(page, articles.id)
   await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
   await expect(page.locator('nav.tabs button.tab.active')).toHaveText(/^Items/)

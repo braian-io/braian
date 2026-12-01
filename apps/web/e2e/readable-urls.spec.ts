@@ -24,7 +24,8 @@ async function detailNumber(page: Page) {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string) {
-  const response = await page.request.post('/v1/catalogs/product/objects', {
+  const catalog = type === 'article' ? 'item' : 'product'
+  const response = await page.request.post(`/v1/catalogs/${catalog}/objects`, {
     data: {
       type,
       groups: { food: 'bread' },
@@ -43,7 +44,7 @@ test('direct object link reloads on the key, and navigation slugs are not uuids'
   const url = `/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: key,
   })}`
 
@@ -54,7 +55,7 @@ test('direct object link reloads on the key, and navigation slugs are not uuids'
   await expect.poll(() => param(page, 'object')).toBe(key)
   await expect.poll(() => param(page, 'ws')).toBe('products')
   await expect.poll(() => param(page, 'view')).not.toMatch(uuidPattern)
-  await expect.poll(() => param(page, 'catalog')).toBe('master_catalog')
+  await expect.poll(() => param(page, 'catalog')).toBe('product')
   expect(param(page, 'object')).not.toBe(created.id)
   expect(page.url()).not.toContain(created.id)
   const names = [...new URL(page.url()).searchParams.keys()]
@@ -76,7 +77,7 @@ test('a typed SKU with a literal tilde roundtrips through the URL', async ({ pag
   const url = `/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: token,
   })}`
 
@@ -102,7 +103,7 @@ test('renaming the key changes the URL and the old link does not open it', async
   const oldUrl = `/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: key,
   })}`
   await page.goto(oldUrl)
@@ -153,12 +154,12 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   expect(userId).toBeTruthy()
   const active = async () => page.evaluate((key) => localStorage.getItem(key), `braian.activeWorkspace.${userId}`)
 
-  await page.goto(`/?ws=${encodeURIComponent(suffixed!)}&catalog=master_catalog`)
+  await page.goto(`/?ws=${encodeURIComponent(suffixed!)}&catalog=product`)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await expect.poll(active, { timeout: 20_000 }).toBe(JSON.stringify(second))
   await expect.poll(() => param(page, 'ws')).toBe(suffixed)
 
-  await page.goto(`/?ws=${encodeURIComponent(bare!)}&catalog=master_catalog`)
+  await page.goto(`/?ws=${encodeURIComponent(bare!)}&catalog=product`)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await expect.poll(active, { timeout: 20_000 }).toBe(JSON.stringify(first))
 
@@ -182,7 +183,7 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   await page.goto(`/?${new URLSearchParams({
     ws: productWs.ws,
     view: productWs.view,
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: key,
   })}`)
   await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
@@ -192,7 +193,7 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   await page.goto(`/?${new URLSearchParams({
     ws: articleWs.ws,
     view: articleWs.view,
-    catalog: 'master_catalog',
+    catalog: 'item',
     object: key,
   })}`)
   await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
@@ -204,7 +205,7 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   const detailUrl = `/?${new URLSearchParams({
     ws: detailWs.ws,
     view: detailWs.view,
-    catalog: 'master_catalog',
+    catalog: loser.id === article.id ? 'item' : 'product',
     object: token!,
   })}`
   await page.goto(detailUrl)
@@ -257,7 +258,7 @@ test('back and forward restore the object, and bad targets do not open a row', a
   await page.goto(`/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: 'no-such-key-zz',
   })}`)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
@@ -356,7 +357,7 @@ test('keyless relationship deep link survives a reload', async ({ page }) => {
   const url = `/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: token,
   })}`
 
@@ -409,7 +410,7 @@ test('keyless links with a shared short suffix get distinct, reloadable tokens',
     const url = `/?${new URLSearchParams({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: token,
     })}`
     await page.goto(url)
@@ -425,7 +426,7 @@ test('keyless links with a shared short suffix get distinct, reloadable tokens',
   await page.goto(`/?${new URLSearchParams({
     ws: 'products',
     view: 'products',
-    catalog: 'master_catalog',
+    catalog: 'product',
     object: shared,
   })}`)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })

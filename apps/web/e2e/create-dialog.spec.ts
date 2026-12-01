@@ -301,7 +301,7 @@ test('Articles create dialog', async ({ page }) => {
     firstField: 'new-number',
     failure: { 'new-number': 'DUP-ARTICLE', 'new-name': 'Duplicate article' },
     success: { 'new-number': number, 'new-name': `Article ${number}` },
-    route: '**/v1/catalogs/product/objects',
+    route: '**/v1/catalogs/item/objects',
     selected: table.getByTestId('object-row').filter({ hasText: number }),
   })
   await expect(table.getByTestId('object-row').filter({ hasText: number })).toHaveAttribute('aria-selected', 'true')
@@ -321,7 +321,7 @@ test('Suppliers create dialog', async ({ page }) => {
     firstField: 'new-number',
     failure: { 'new-number': 'DUP-SUPPLIER', 'new-name': 'Duplicate supplier' },
     success: { 'new-number': number, 'new-name': `Supplier ${number}` },
-    route: '**/v1/catalogs/product/objects',
+    route: '**/v1/catalogs/supplier/objects',
     selected: table.getByTestId('object-row').filter({ hasText: number }),
   })
   await expect(table.getByTestId('object-row').filter({ hasText: number })).toHaveAttribute('aria-selected', 'true')

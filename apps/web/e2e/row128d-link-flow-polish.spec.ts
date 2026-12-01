@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { demoCredentials } from './demo'
-import { mainTable, paneWithTab, waitDetailReady } from './ui'
+import { demoWorkspaceName, mainTable, paneWithTab, waitDetailReady } from './ui'
 
 const shots = process.env.BRAIAN_ROW128D_SHOTS
   ? resolve(process.env.BRAIAN_ROW128D_SHOTS)
@@ -26,7 +26,10 @@ async function login(page: Page) {
 }
 
 async function openObjectGraph(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  const workspace = demoWorkspaceName(item.title)
+  if (workspace === item.title || (await paneWithTab(page, item.title).count()) === 0) {
+    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  }
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -39,7 +42,10 @@ async function openObjectGraph(page: Page, item: { title: string; key: string })
 }
 
 async function openObjectDetail(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  const workspace = demoWorkspaceName(item.title)
+  if (workspace === item.title || (await paneWithTab(page, item.title).count()) === 0) {
+    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  }
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()

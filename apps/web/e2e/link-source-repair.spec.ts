@@ -21,7 +21,7 @@ test('Products pane in the Articles workspace lists rows after link repair', asy
   const listed = await page.request.get('/v1/workspaces')
   expect(listed.ok()).toBeTruthy()
   const { workspaces } = (await listed.json()) as { workspaces: Array<{ id: string; name: string }> }
-  const articles = workspaces.find((item) => item.name === 'Articles')
+  const articles = workspaces.find((item) => item.name === 'Items')
   expect(articles?.id).toBeTruthy()
 
   const workspace = await page.request.get(`/v1/workspaces/${articles!.id}`)

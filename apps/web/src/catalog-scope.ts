@@ -28,6 +28,37 @@ export function catalogKeyOf(
   return ''
 }
 
+type CatalogTypeRow = { id?: string; key?: string; type_key?: string | null }
+
+/**
+ * Catalog a table should read.
+ *
+ * An explicit catalogOverride wins. Otherwise a table whose type is not the
+ * workspace catalog's type reads the single catalog bound to that type. Two
+ * catalogs of the same type stay on the workspace catalog.
+ */
+export function tableCatalogKey(
+  state: unknown,
+  workspaceCatalog: CatalogRef | null,
+  catalogs: readonly CatalogTypeRow[] | undefined,
+): string {
+  const idToKey: Record<string, string> = {}
+  for (const row of catalogs ?? []) {
+    if (row.id && row.key) idToKey[row.id] = row.key
+  }
+  if (viewCatalogOverrideRef(state)) return catalogKeyOf(state, workspaceCatalog, idToKey)
+  const typeKey = state && typeof state === 'object' && typeof (state as { type_key?: unknown }).type_key === 'string'
+    ? (state as { type_key: string }).type_key
+    : ''
+  const workspaceId = workspaceCatalog?.catalogId ?? ''
+  const workspaceType = (catalogs ?? []).find((row) => row.id === workspaceId)?.type_key ?? null
+  if (typeKey && workspaceType && workspaceType !== typeKey) {
+    const matches = (catalogs ?? []).filter((row) => row.type_key === typeKey && row.key)
+    if (matches.length === 1) return matches[0].key ?? ''
+  }
+  return catalogKeyOf(state, workspaceCatalog, idToKey)
+}
+
 export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
   if (!workspace || typeof workspace !== "object") return null
   return catalogRefOf((workspace as { catalog?: unknown }).catalog)
