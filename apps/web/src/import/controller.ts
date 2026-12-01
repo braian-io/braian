@@ -1,4 +1,5 @@
 import { ApiError, api, jsonRecord, type Schemas } from '../api'
+import { scopePath } from '../catalog-scope'
 import { acceptProposal } from '../object-draft-save'
 import { reportWriteError, writeErrorMessage } from '../write-error'
 import {
@@ -657,7 +658,7 @@ function beginUpload(file: File) {
 function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ id: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', '/v1/imports')
+    xhr.open('POST', scopePath('/v1/imports'))
     xhr.withCredentials = true
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name))
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')

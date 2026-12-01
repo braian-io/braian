@@ -65,19 +65,38 @@ function objectById(pathname: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 }
 
+/** Same list as `data_route_needs_catalog` in the API. */
+const DATA_PREFIXES = [
+  '/v1/objects',
+  '/v1/definitions',
+  '/v1/attributes',
+  '/v1/types',
+  '/v1/structures',
+  '/v1/unit-families',
+  '/v1/languages',
+  '/v1/value-lists',
+  '/v1/links',
+  '/v1/link-types',
+  '/v1/imports',
+  '/v1/import-mappings',
+  '/v1/search',
+  '/v1/infer',
+  '/v1/export',
+  '/v1/exports',
+  '/v1/bulk',
+  '/v1/model',
+]
+
+function needsCatalog(pathname: string): boolean {
+  if (pathname.startsWith('/v1/catalogs')) return false
+  if (objectById(pathname)) return false
+  return DATA_PREFIXES.some((prefix) =>
+    pathname === prefix || pathname.startsWith(`${prefix}/`) || pathname.startsWith(`${prefix}:`),
+  )
+}
+
 /** Prefixes a data path with the active catalog, including `master`. */
 export function scopePath(pathname: string): string {
-  if (!active) return pathname
-  if (!pathname.startsWith('/v1/')) return pathname
-  if (pathname.startsWith('/v1/catalogs')) return pathname
-  if (
-    pathname === '/v1/me'
-    || pathname === '/v1/openapi.json'
-    || pathname.startsWith('/v1/login')
-    || pathname.startsWith('/v1/logout')
-  ) {
-    return pathname
-  }
-  if (objectById(pathname)) return pathname
+  if (!active || !needsCatalog(pathname)) return pathname
   return `/v1/catalogs/${active}${pathname.slice(3)}`
 }

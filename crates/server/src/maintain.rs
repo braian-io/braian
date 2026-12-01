@@ -369,6 +369,13 @@ mod tests {
             let _ = connection.await;
         });
         client
+            .execute(
+                "SELECT set_config('braian.catalog', $1, false)",
+                &[&braian_store::MASTER_CATALOG_ID.as_uuid().to_string()],
+            )
+            .await
+            .unwrap();
+        client
     }
 
     async fn principal_rows(client: &tokio_postgres::Client) -> Vec<PrincipalRow> {
