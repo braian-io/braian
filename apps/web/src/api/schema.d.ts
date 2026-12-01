@@ -2683,6 +2683,8 @@ export interface components {
             has_values: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Catalog key of the peer. A reference does not copy the peer into this catalog. */
+            peer_catalog: string;
             /** Format: uuid */
             peer_id: string;
             peer_key: string;
@@ -2708,9 +2710,20 @@ export interface components {
         LinkSpec: {
             from_cardinality: components["schemas"]["Cardinality"];
             from_label: components["schemas"]["LinkLabel"];
+            /**
+             * @description Stable type keys for the source end, such as `product`.
+             *
+             *     A link type names an end by this key. The key stays when the entity type
+             *     is not copied into a catalog that only stores the other end. Empty on
+             *     sets saved before keys were stored; those ids still resolve inside the
+             *     definition set that contains the entity type.
+             */
+            from_type_keys?: string[];
             from_types: components["schemas"]["TypeId"][];
             to_cardinality: components["schemas"]["Cardinality"];
             to_label: components["schemas"]["LinkLabel"];
+            /** @description Stable type keys for the target end, such as `article`. See `from_type_keys`. */
+            to_type_keys?: string[];
             to_types: components["schemas"]["TypeId"][];
         };
         LinkTypeBody: {
@@ -2811,6 +2824,8 @@ export interface components {
             objects: components["schemas"]["ObjectHead"][];
         };
         ObjectResponse: {
+            /** @description Catalog key of this object. A peer is opened by id, then read in this catalog. */
+            catalog?: string | null;
             created_at?: string | null;
             groups: {
                 [key: string]: components["schemas"]["WireGroupSet"];

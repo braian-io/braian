@@ -220,6 +220,8 @@ async fn a_link_is_absent_from_search_and_lists_after_indexing_and_reindex() {
         link: Some(LinkSpec {
             from_types: vec![item_type],
             to_types: vec![item_type],
+            from_type_keys: vec!["item".into()],
+            to_type_keys: vec!["item".into()],
             from_label: LinkLabel {
                 key: "pairs_with".into(),
                 labels: BTreeMap::new(),

@@ -3,7 +3,7 @@
 //! A person saves a link type through the same model step as Review and save.
 //! An agent files a proposal for a link, and cannot save or delete a link type.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -105,30 +105,42 @@ pub struct LinkItem {
     pub peer_id: Uuid,
     pub peer_key: String,
     pub peer_type: String,
+    /// Catalog key of the peer. A reference does not copy the peer into this catalog.
+    pub peer_catalog: String,
     pub has_values: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_order: Option<String>,
     pub version: u64,
 }
 
-pub fn sides(
+fn sides_in(
     defs: &braian_model::DefinitionSet,
+    catalog_defs: &HashMap<Uuid, braian_model::DefinitionSet>,
     views: &[LinkView],
     objects: &BTreeMap<ObjectId, StoredObject>,
 ) -> Vec<LinkSide> {
-    let sort_id = defs
-        .attributes
-        .iter()
-        .find(|item| item.key == "sort_order")
-        .map(|item| item.id);
     let mut order = Vec::new();
     let mut grouped: BTreeMap<(String, bool), Vec<LinkItem>> = BTreeMap::new();
+    let mut labels: BTreeMap<(String, bool), String> = BTreeMap::new();
     for view in views {
-        let key = type_key(defs, view.link_type_id);
+        let link_defs = catalog_defs.get(&view.link_catalog_id).unwrap_or(defs);
+        let peer_defs = catalog_defs.get(&view.peer_catalog_id).unwrap_or(defs);
+        let key = type_key_of(link_defs, defs, view.link_type_id);
         let entry = grouped.entry((key.clone(), view.outgoing)).or_default();
         if entry.is_empty() {
-            order.push((key, view.outgoing, view.link_type_id));
+            order.push((key.clone(), view.outgoing));
+            labels.insert(
+                (key.clone(), view.outgoing),
+                side_label(link_defs, defs, view.link_type_id, view.outgoing)
+                    .unwrap_or_else(|| key.clone()),
+            );
         }
+        let sort_id = link_defs
+            .attributes
+            .iter()
+            .chain(defs.attributes.iter())
+            .find(|item| item.key == "sort_order")
+            .map(|item| item.id);
         let stored = objects.get(&view.id);
         let sort_order = stored.and_then(|item| {
             sort_id
@@ -139,7 +151,8 @@ pub fn sides(
             id: view.id.as_uuid(),
             peer_id: view.peer_id.as_uuid(),
             peer_key: view.peer_key.clone(),
-            peer_type: type_key(defs, view.peer_type_id),
+            peer_type: type_key_of(peer_defs, defs, view.peer_type_id),
+            peer_catalog: view.peer_catalog_key.clone(),
             has_values: view.has_values,
             sort_order,
             version: stored.map(|item| item.version).unwrap_or(0),
@@ -147,30 +160,53 @@ pub fn sides(
     }
     order
         .into_iter()
-        .map(|(key, outgoing, type_id)| {
-            let label = defs
-                .types
-                .iter()
-                .find(|item| item.id == type_id)
-                .and_then(|item| item.link.as_ref())
-                .map(|spec| {
-                    if outgoing {
-                        spec.to_label.text("en")
-                    } else {
-                        spec.from_label.text("en")
-                    }
-                })
-                .unwrap_or_else(|| key.clone());
-            LinkSide {
-                link_type: key,
-                label,
-                direction: if outgoing { "out" } else { "in" }.to_owned(),
-                links: grouped
-                    .remove(&(type_key(defs, type_id), outgoing))
-                    .unwrap_or_default(),
-            }
+        .map(|(key, outgoing)| LinkSide {
+            link_type: key.clone(),
+            label: labels
+                .remove(&(key.clone(), outgoing))
+                .unwrap_or_else(|| key.clone()),
+            direction: if outgoing { "out" } else { "in" }.to_owned(),
+            links: grouped.remove(&(key, outgoing)).unwrap_or_default(),
         })
         .collect()
+}
+
+fn type_key_of(
+    primary: &braian_model::DefinitionSet,
+    fallback: &braian_model::DefinitionSet,
+    id: braian_model::TypeId,
+) -> String {
+    let resolved = type_key(primary, id);
+    if resolved != id.as_uuid().to_string() {
+        return resolved;
+    }
+    type_key(fallback, id)
+}
+
+fn side_label(
+    primary: &braian_model::DefinitionSet,
+    fallback: &braian_model::DefinitionSet,
+    id: braian_model::TypeId,
+    outgoing: bool,
+) -> Option<String> {
+    for defs in [primary, fallback] {
+        if let Some(label) = defs
+            .types
+            .iter()
+            .find(|item| item.id == id)
+            .and_then(|item| item.link.as_ref())
+            .map(|spec| {
+                if outgoing {
+                    spec.to_label.text("en")
+                } else {
+                    spec.from_label.text("en")
+                }
+            })
+        {
+            return Some(label);
+        }
+    }
+    None
 }
 
 pub async fn load_sides(
@@ -179,6 +215,18 @@ pub async fn load_sides(
     id: ObjectId,
 ) -> Result<Vec<LinkSide>, Problem> {
     let views = state.store.links_for(id).await.map_err(store_status)?;
+    let mut catalog_defs = HashMap::new();
+    for view in &views {
+        for catalog in [view.link_catalog_id, view.peer_catalog_id] {
+            if catalog_defs.contains_key(&catalog) {
+                continue;
+            }
+            let catalog_id = braian_store::CatalogId::from_uuid(catalog);
+            if let Ok(set) = state.store.definition_set_of(catalog_id).await {
+                catalog_defs.insert(catalog, set);
+            }
+        }
+    }
     let ids: Vec<ObjectId> = views.iter().map(|view| view.id).collect();
     let objects = if ids.is_empty() {
         BTreeMap::new()
@@ -197,7 +245,7 @@ pub async fn load_sides(
             .map(|item| (item.object.id, item))
             .collect()
     };
-    Ok(sides(defs, &views, &objects))
+    Ok(sides_in(defs, &catalog_defs, &views, &objects))
 }
 
 fn link_scalar(value: &Value) -> Option<String> {

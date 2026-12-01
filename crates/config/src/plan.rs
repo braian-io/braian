@@ -1358,6 +1358,8 @@ fn type_from_config(
                         .iter()
                         .map(|key| type_id(key, type_ids, current))
                         .collect::<Result<_, ConfigError>>()?,
+                    from_type_keys: link.from_types.clone(),
+                    to_type_keys: link.to_types.clone(),
                     from_label: LinkLabel {
                         key: link.from_label.key.clone(),
                         labels: language_labels(&link.from_label.labels)?,

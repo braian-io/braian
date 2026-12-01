@@ -95,6 +95,16 @@ function needsCatalog(pathname: string): boolean {
   )
 }
 
+/**
+ * Catalog for a peer-link read.
+ *
+ * The source view's catalog owns the selected objects. The linked table
+ * searches its own catalog. One key is not forced onto both ends.
+ */
+export function peerLinkCatalog(sourceCatalog: string, viewCatalog: string): string {
+  return sourceCatalog || viewCatalog
+}
+
 /** Prefixes a data path with the active catalog, including `master`. */
 export function scopePath(pathname: string): string {
   if (!active || !needsCatalog(pathname)) return pathname

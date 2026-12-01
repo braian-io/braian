@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MASTER_CATALOG_ID, SAP_CATALOG_ID } from './catalog-ref'
-import { bindCatalog, catalogKeyOf, scopePath, workspaceCatalogRef } from './catalog-scope'
+import { bindCatalog, catalogKeyOf, peerLinkCatalog, scopePath, workspaceCatalogRef } from './catalog-scope'
 
 const keys = {
   [MASTER_CATALOG_ID]: 'master',
@@ -31,6 +31,13 @@ describe('catalogKeyOf via shared resolver', () => {
 
   it('does not fall back to master for an unmapped non-master id', () => {
     expect(catalogKeyOf({}, { catalogId: SAP_CATALOG_ID }, {})).toBe('')
+  })
+})
+
+describe('peerLinkCatalog', () => {
+  it('reads links in the source catalog and leaves the view catalog for search', () => {
+    expect(peerLinkCatalog('products', 'articles')).toBe('products')
+    expect(peerLinkCatalog('', 'articles')).toBe('articles')
   })
 })
 

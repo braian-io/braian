@@ -72,6 +72,7 @@ const specs = [
   'e2e/row327d-drag-to-tree.spec.ts',
   'e2e/row327e-group-link.spec.ts',
   'e2e/row339-multi-membership.spec.ts',
+  'e2e/row342-catalog-references.spec.ts',
   'e2e/row327f-union.spec.ts',
   'e2e/row327g-ask-agent.spec.ts',
   'e2e/row269-instant-detail-arrow.spec.ts',

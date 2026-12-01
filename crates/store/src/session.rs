@@ -383,6 +383,31 @@ impl Store {
         self.form
     }
 
+    /// Definitions for `catalog`, including a catalog other than the request.
+    ///
+    /// `with_catalog` does not change `braian.catalog()` while a request scope
+    /// is active, so a peer's type key is loaded by catalog id.
+    pub async fn definition_set_of(
+        &self,
+        catalog: CatalogId,
+    ) -> Result<braian_model::DefinitionSet, Error> {
+        if let Some(cached) = self.definitions.read().await.get(&catalog).cloned() {
+            return Ok(cached.set.clone());
+        }
+        let client = self.checkout().await?;
+        let id = catalog.as_uuid();
+        let row = client
+            .query_opt(
+                "SELECT definitions FROM definition_revisions WHERE catalog_id = $1 ORDER BY model_revision DESC LIMIT 1",
+                &[&id],
+            )
+            .await?;
+        let Some(row) = row else {
+            return Err(Error::NoDefinitions);
+        };
+        serde_json::from_value(row.get(0)).map_err(|error| Error::Definitions(error.to_string()))
+    }
+
     pub(crate) async fn defs(&self) -> Result<Arc<CachedDefs>, Error> {
         if let Some(cached) = self
             .definitions

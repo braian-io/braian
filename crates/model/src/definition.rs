@@ -384,10 +384,61 @@ impl LinkLabel {
 pub struct LinkSpec {
     pub from_types: Vec<TypeId>,
     pub to_types: Vec<TypeId>,
+    /// Stable type keys for the source end, such as `product`.
+    ///
+    /// A link type names an end by this key. The key stays when the entity type
+    /// is not copied into a catalog that only stores the other end. Empty on
+    /// sets saved before keys were stored; those ids still resolve inside the
+    /// definition set that contains the entity type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_type_keys: Vec<String>,
+    /// Stable type keys for the target end, such as `article`. See `from_type_keys`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub to_type_keys: Vec<String>,
     pub from_label: LinkLabel,
     pub to_label: LinkLabel,
     pub from_cardinality: Cardinality,
     pub to_cardinality: Cardinality,
+}
+
+impl LinkSpec {
+    /// Type keys this side may connect.
+    ///
+    /// Stored keys are the names that travel across catalogs. When they are
+    /// missing, ids resolve to keys only for types present in `defs`.
+    pub fn end_keys(&self, defs: &DefinitionSet, from_side: bool) -> Vec<String> {
+        let stored = if from_side {
+            &self.from_type_keys
+        } else {
+            &self.to_type_keys
+        };
+        if !stored.is_empty() {
+            return stored.clone();
+        }
+        let ids = if from_side {
+            &self.from_types
+        } else {
+            &self.to_types
+        };
+        ids.iter()
+            .filter_map(|id| {
+                defs.types
+                    .iter()
+                    .find(|object_type| object_type.id == *id)
+                    .map(|object_type| object_type.key.clone())
+            })
+            .collect()
+    }
+}
+
+/// Fills empty end-key lists from type ids that exist in `defs`.
+pub fn fill_link_type_keys(defs: &DefinitionSet, spec: &mut LinkSpec) {
+    if spec.from_type_keys.is_empty() {
+        spec.from_type_keys = spec.end_keys(defs, true);
+    }
+    if spec.to_type_keys.is_empty() {
+        spec.to_type_keys = spec.end_keys(defs, false);
+    }
 }
 
 /// An object type. There are no built-in types such as article or product.

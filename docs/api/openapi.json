@@ -10856,6 +10856,7 @@
           "peer_id",
           "peer_key",
           "peer_type",
+          "peer_catalog",
           "has_values",
           "version"
         ],
@@ -10866,6 +10867,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "peer_catalog": {
+            "type": "string",
+            "description": "Catalog key of the peer. A reference does not copy the peer into this catalog."
           },
           "peer_id": {
             "type": "string",
@@ -10957,6 +10962,13 @@
           "from_label": {
             "$ref": "#/components/schemas/LinkLabel"
           },
+          "from_type_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stable type keys for the source end, such as `product`.\n\nA link type names an end by this key. The key stays when the entity type\nis not copied into a catalog that only stores the other end. Empty on\nsets saved before keys were stored; those ids still resolve inside the\ndefinition set that contains the entity type."
+          },
           "from_types": {
             "type": "array",
             "items": {
@@ -10968,6 +10980,13 @@
           },
           "to_label": {
             "$ref": "#/components/schemas/LinkLabel"
+          },
+          "to_type_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stable type keys for the target end, such as `article`. See `from_type_keys`."
           },
           "to_types": {
             "type": "array",
@@ -11403,6 +11422,13 @@
           "warnings"
         ],
         "properties": {
+          "catalog": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Catalog key of this object. A peer is opened by id, then read in this catalog."
+          },
           "created_at": {
             "type": [
               "string",

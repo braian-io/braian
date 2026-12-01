@@ -143,8 +143,10 @@ base unit for filters and sorting.
 
 ## Relations
 
-A link type is itself an object type, with `kind: link`. It describes a directed
-relation:
+A link type is itself an object type, with `kind: link`. It names each end by
+a stable type key (the object type's key, such as `article`). A product in
+one catalog can reference an article in another. The link is stored with the
+source object. The target is not copied. It describes a directed relation:
 
 - allowed types on each end
 - a label for each direction (what the source shows and what the target shows)
