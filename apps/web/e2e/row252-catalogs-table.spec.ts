@@ -45,7 +45,7 @@ async function fillCell(page: Page, table: Locator, row: Locator, columnId: 'key
 
 async function editCell(page: Page, table: Locator, row: Locator, columnId: 'key' | 'name' | 'type', value: string) {
   const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/model/commit') && response.request().method() === 'POST')
   await fillCell(page, table, row, columnId, value)
   expect((await saved).ok()).toBeTruthy()
   await expect(table.getByTestId('review-and-save')).toHaveCount(0)
