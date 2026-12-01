@@ -29,7 +29,7 @@ export function useCatalogsQuery(enabled = true) {
 
 export function useCatalogIdToKey(enabled = true): Record<string, string> {
   const catalogs = useCatalogsQuery(enabled)
-  const map: Record<string, string> = { [MASTER_CATALOG_ID]: 'master' }
+  const map: Record<string, string> = { [MASTER_CATALOG_ID]: 'product' }
   for (const row of catalogs.data ?? []) {
     if (row.id && row.key) map[row.id] = row.key
   }

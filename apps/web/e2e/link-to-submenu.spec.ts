@@ -14,7 +14,7 @@ async function login(page: Page) {
 test('row menu nests Link to destinations in a submenu', async ({ page }) => {
   test.setTimeout(90_000)
   await login(page)
-  await page.locator('nav.tabs').getByRole('button', { name: /^Articles/ }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
   const table = mainTable(page, 'Articles')
   const row = table.getByTestId('object-row').first()
   await expect(row).toBeVisible()

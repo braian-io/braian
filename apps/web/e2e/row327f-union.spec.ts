@@ -18,7 +18,7 @@ function pane(page: Page, viewId: string): Locator {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string) {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type,
       groups: { food: 'bread' },
@@ -30,7 +30,7 @@ async function createObject(page: Page, type: 'product' | 'article', number: str
 }
 
 async function linkProductArticle(page: Page, productId: string, articleId: string) {
-  const response = await page.request.post('/v1/catalogs/master/links', {
+  const response = await page.request.post('/v1/catalogs/product/links', {
     data: { type: 'product_articles', from_id: productId, to_id: articleId },
   })
   expect(response.ok(), `link ${response.status()} ${await response.text()}`).toBeTruthy()

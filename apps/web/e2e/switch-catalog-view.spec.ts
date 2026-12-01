@@ -3,7 +3,7 @@ import {
   MASTER_CATALOG_ID,
   PRODUCTS_VIEW_ID,
   PRODUCTS_WORKSPACE_ID,
-  SAP_CATALOG_ID,
+  ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
   storedProductsViewOverride,
   waitForViewCatalogOverridePost,
@@ -29,7 +29,7 @@ async function waitForCatalogs(page: Page) {
         if (!res.ok) return [] as { key?: string }[]
         return (await res.json()) as { key?: string }[]
       })
-      return Array.isArray(response) && response.some((row) => row.key === 'sap')
+      return Array.isArray(response) && response.some((row) => row.key === 'item')
     }, { timeout: 30_000 })
     .toBe(true)
 }
@@ -58,27 +58,27 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   const label = page.locator('.pane.focused').getByTestId('view-source-label')
   const selector = page.getByTestId('catalog-selector')
   await expect(label).toHaveText('All Products · Food')
-  await expect(selector).toContainText(/Master catalog/i)
+  await expect(selector).toContainText(/Product/i)
   await waitForCatalogs(page)
 
-  const overrideSave = waitForViewCatalogOverridePost(page, SAP_CATALOG_ID)
+  const overrideSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(page.getByTestId('palette-input')).toBeVisible()
   await page.getByTestId('palette-input').fill('Switch catalog')
   await expect(palette.getByRole('option', { name: /^Switch catalog/ })).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(palette.getByRole('option', { name: /SAP ERP/ })).toBeVisible()
-  await palette.getByRole('option', { name: /SAP ERP/ }).click()
+  await expect(palette.getByRole('option', { name: /^Item$/ })).toBeVisible()
+  await palette.getByRole('option', { name: /^Item$/ }).click()
   await overrideSave
 
-  await expect(label).toHaveText('All Products · Food · SAP ERP')
-  await expect(selector).toContainText(/Master catalog/i)
+  await expect(label).toHaveText('All Products · Food · Item')
+  await expect(selector).toContainText(/Product/i)
   await page.screenshot({ path: 'test-results/117-switch-catalog-view.png' })
 
   await expect
     .poll(async () => (await storedProductsViewOverride(page)).override, { timeout: 30_000 })
-    .toBe(SAP_CATALOG_ID)
+    .toBe(ITEM_CATALOG_ID)
 
   const stored = await page.evaluate(async ({ workspaceId, viewId }) => {
     const res = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
@@ -98,6 +98,6 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   expect(stored).toEqual({
     ok: true,
     workspaceCatalog: MASTER_CATALOG_ID,
-    override: SAP_CATALOG_ID,
+    override: ITEM_CATALOG_ID,
   })
 })

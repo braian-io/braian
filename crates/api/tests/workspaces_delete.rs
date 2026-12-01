@@ -135,7 +135,7 @@ async fn delete_workspace_ok_leaves_objects() {
     // Object not tied to workspace layout
     let builder = Request::builder()
         .method("POST")
-        .uri("/v1/catalogs/master/objects")
+        .uri("/v1/catalogs/product/objects")
         .header("cookie", &cookie)
         .header("content-type", "application/json");
     let request = builder

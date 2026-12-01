@@ -11,8 +11,8 @@ import {
 describe('palette switch catalog', () => {
   it('builds submenu rows keyed by catalogId', () => {
     const rows = switchCatalogSubmenuRows([
-      { id: '018f1000-0000-7000-8000-000000000001', key: 'master', name: 'Master catalog' },
-      { id: SAP_CATALOG_ID, key: 'sap', name: 'SAP ERP' },
+      { id: '018f1000-0000-7000-8000-000000000001', key: 'product', name: 'Product' },
+      { id: SAP_CATALOG_ID, key: 'item', name: 'Item' },
     ])
     expect(rows.map((row) => row.id)).toEqual([
       'catalog:018f1000-0000-7000-8000-000000000001',

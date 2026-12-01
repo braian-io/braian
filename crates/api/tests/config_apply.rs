@@ -303,14 +303,14 @@ fn model(documents: &mut [Value]) -> &mut Value {
 
 fn delete_catalog_documents(mut documents: Vec<Value>, key: &str) -> Vec<Value> {
     documents.retain(|document| {
-        !(document["kind"] == "Catalog" && (document["key"] == key || document["key"] == "master"))
+        !(document["kind"] == "Catalog" && (document["key"] == key || document["key"] == "product"))
     });
     documents.push(json!({
         "apiVersion": "braian.io/v1",
         "kind": "Catalog",
-        "key": "master",
+        "key": "product",
         "mode": "full",
-        "name": "Master catalog",
+        "name": "Product",
         "editable": true
     }));
     documents
@@ -870,14 +870,14 @@ async fn apply_delete_catalog_is_blocked_until_allowed() {
     let mut documents = exported(&app).await;
     documents.retain(|document| {
         !(document["kind"] == "Catalog"
-            && (document["key"] == "temp" || document["key"] == "master"))
+            && (document["key"] == "temp" || document["key"] == "product"))
     });
     documents.push(json!({
         "apiVersion": "braian.io/v1",
         "kind": "Catalog",
-        "key": "master",
+        "key": "product",
         "mode": "full",
-        "name": "Master catalog",
+        "name": "Product",
         "editable": true
     }));
 

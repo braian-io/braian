@@ -86,7 +86,7 @@ async function openModelGraph(page: Page) {
 }
 
 async function openArticleGraph(page: Page) {
-  const workspace = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const workspace = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await workspace.click()
   await expect(workspace).toHaveClass(/active/)
   const table = paneWithTab(page, 'Articles')

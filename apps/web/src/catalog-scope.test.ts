@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MASTER_CATALOG_ID, SAP_CATALOG_ID } from './catalog-ref'
-import { bindCatalog, catalogKeyOf, peerLinkCatalog, scopePath, workspaceCatalogRef } from './catalog-scope'
+import { bindCatalog, catalogKeyOf, linkSearchCatalogs, peerLinkCatalog, scopePath, workspaceCatalogRef } from './catalog-scope'
 
 const keys = {
-  [MASTER_CATALOG_ID]: 'master',
+  [MASTER_CATALOG_ID]: 'product',
   [SAP_CATALOG_ID]: 'sap',
 }
 
@@ -21,7 +21,7 @@ describe('catalogKeyOf via shared resolver', () => {
   })
 
   it('ignores legacy state.catalog strings', () => {
-    expect(catalogKeyOf({ catalog: 'sap' }, { catalogId: MASTER_CATALOG_ID }, keys)).toBe('master')
+    expect(catalogKeyOf({ catalog: 'sap' }, { catalogId: MASTER_CATALOG_ID }, keys)).toBe('product')
   })
 
   it('is empty when workspace.catalog is missing', () => {
@@ -41,17 +41,38 @@ describe('peerLinkCatalog', () => {
   })
 })
 
+describe('linkSearchCatalogs', () => {
+  const rows = [
+    { key: 'product', type_key: 'product' },
+    { key: 'item', type_key: 'article' },
+    { key: 'supplier', type_key: 'supplier' },
+  ]
+
+  it('stays on the active catalog when that catalog stores the target type', () => {
+    expect(linkSearchCatalogs(rows, 'item', ['article'])).toEqual(['item'])
+  })
+
+  it('searches the catalogs bound to the target type', () => {
+    expect(linkSearchCatalogs(rows, 'product', ['article'])).toEqual(['item'])
+    expect(linkSearchCatalogs(rows, 'item', ['product', 'supplier'])).toEqual(['product', 'supplier'])
+  })
+
+  it('keeps the active catalog when the relation names no type', () => {
+    expect(linkSearchCatalogs(rows, 'product', undefined)).toEqual(['product'])
+  })
+})
+
 describe('scopePath', () => {
   it('leaves a data route unscoped when no catalog is bound', () => {
     expect(scopePath('/v1/search')).toBe('/v1/search')
   })
 
-  it('prefixes data routes, including master, and leaves the rest alone', () => {
-    bindCatalog('master')
-    expect(scopePath('/v1/search')).toBe('/v1/catalogs/master/search')
-    expect(scopePath('/v1/definitions')).toBe('/v1/catalogs/master/definitions')
-    expect(scopePath('/v1/imports')).toBe('/v1/catalogs/master/imports')
-    expect(scopePath('/v1/objects:batchGet')).toBe('/v1/catalogs/master/objects:batchGet')
+  it('prefixes data routes, including the installation catalog, and leaves the rest alone', () => {
+    bindCatalog('product')
+    expect(scopePath('/v1/search')).toBe('/v1/catalogs/product/search')
+    expect(scopePath('/v1/definitions')).toBe('/v1/catalogs/product/definitions')
+    expect(scopePath('/v1/imports')).toBe('/v1/catalogs/product/imports')
+    expect(scopePath('/v1/objects:batchGet')).toBe('/v1/catalogs/product/objects:batchGet')
     expect(scopePath('/v1/objects/018f0000-0000-7000-8000-0000000000a1')).toBe(
       '/v1/objects/018f0000-0000-7000-8000-0000000000a1',
     )

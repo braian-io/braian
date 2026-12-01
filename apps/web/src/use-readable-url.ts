@@ -344,7 +344,7 @@ export function catalogApiKey(catalogId: string | null, rows: readonly CatalogLi
   if (!catalogId) return ''
   const found = (rows ?? []).find((row) => row.id === catalogId)
   if (found?.key?.trim()) return found.key.trim()
-  if (catalogId === MASTER_CATALOG_ID) return 'master'
+  if (catalogId === MASTER_CATALOG_ID) return 'product'
   return ''
 }
 

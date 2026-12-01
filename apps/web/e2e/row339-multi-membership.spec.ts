@@ -46,7 +46,7 @@ async function objectGroups(page: Page, id: string) {
 }
 
 async function createProduct(page: Page, number: string) {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -59,7 +59,7 @@ async function createProduct(page: Page, number: string) {
 }
 
 async function facetCounts(page: Page, seq: number) {
-  const response = await page.request.get(`/v1/catalogs/master/search?group=groups&per_page=250&wait_seq=${seq}`)
+  const response = await page.request.get(`/v1/catalogs/product/search?group=groups&per_page=250&wait_seq=${seq}`)
   expect(response.ok(), await response.text()).toBeTruthy()
   const body = await response.json() as { groups?: Array<{ key?: string; found?: number }> }
   const found = (token: string) => body.groups?.find((group) => group.key === token)?.found ?? 0
@@ -72,7 +72,7 @@ async function facetCounts(page: Page, seq: number) {
 
 async function searchFinds(page: Page, id: string, number: string, token: string, seq: number) {
   const filter = encodeURIComponent(`groups:=${token}`)
-  const response = await page.request.get(`/v1/catalogs/master/search?q=${encodeURIComponent(number)}&filter=${filter}&per_page=10&wait_seq=${seq}`)
+  const response = await page.request.get(`/v1/catalogs/product/search?q=${encodeURIComponent(number)}&filter=${filter}&per_page=10&wait_seq=${seq}`)
   expect(response.ok(), await response.text()).toBeTruthy()
   const body = await response.json() as { hits?: Array<{ id?: string }> }
   return (body.hits ?? []).some((hit) => hit.id === id)

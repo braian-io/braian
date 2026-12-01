@@ -253,7 +253,7 @@ async fn export_includes_catalogs() {
     assert!(yaml.contains("kind: Catalog"), "{yaml}");
     assert!(!yaml.contains("kind: MergeProfile"), "{yaml}");
     assert!(!yaml.contains("kind: Ownership"), "{yaml}");
-    assert!(yaml.contains("key: master"), "{yaml}");
+    assert!(yaml.contains("key: product"), "{yaml}");
     assert!(yaml.contains("typeKey: item"), "{yaml}");
     assert!(!yaml.contains("018f1000-"), "ids leaked into YAML: {yaml}");
 
@@ -295,7 +295,7 @@ async fn export_includes_catalogs() {
         .map(|index| archive.by_index(index).unwrap().name().to_owned())
         .collect();
     assert!(
-        names.contains(&"catalogs/master.yaml".to_owned()),
+        names.contains(&"catalogs/product.yaml".to_owned()),
         "{names:?}"
     );
     assert!(names.contains(&"catalogs/sap.yaml".to_owned()), "{names:?}");

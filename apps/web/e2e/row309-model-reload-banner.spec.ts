@@ -31,7 +31,7 @@ async function openTypeAttributes(page: Page, typeKey: string) {
 }
 
 async function stageAndSaveUi(page: Page, operation: string, args: Record<string, unknown>) {
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { operation, args } })
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', { data: { operation, args } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
   // API staging does not update the in-memory draft query; reload to paint the bar.
   await page.reload()
@@ -39,7 +39,7 @@ async function stageAndSaveUi(page: Page, operation: string, args: Record<string
   await openDataModel(page)
   await expect(page.getByTestId('unsaved-changes')).toBeVisible({ timeout: 30_000 })
   const saved = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/model/draft/save') && response.request().method() === 'POST',
   )
   await page.getByTestId('review-save').click()
   const response = await saved
@@ -68,7 +68,7 @@ test.describe('model reload banner (row 309)', () => {
       const before = await searchable.isChecked()
       searchableBefore = before
       const committed = pageB.waitForResponse((response) =>
-        response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+        response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
       await searchable.click()
       expect((await committed).ok()).toBeTruthy()
       await expect(tableB.getByTestId('review-and-save')).toHaveCount(0)
@@ -84,7 +84,7 @@ test.describe('model reload banner (row 309)', () => {
       await pageB.getByTestId('model-reload-button').click()
       await expect(pageB.getByTestId('model-reload-banner')).toHaveCount(0, { timeout: 30_000 })
 
-      const defs = (await (await pageB.request.get('/v1/catalogs/master/definitions')).json()) as {
+      const defs = (await (await pageB.request.get('/v1/catalogs/product/definitions')).json()) as {
         types?: Array<{ key?: string; plural?: Record<string, string> }>
       }
       const product = defs.types?.find((item) => item.key === 'product')
@@ -100,15 +100,15 @@ test.describe('model reload banner (row 309)', () => {
         const cleanup = await browser.newContext()
         const page = await cleanup.newPage()
         await login(page)
-        await page.request.delete('/v1/catalogs/master/model/draft').catch(() => {})
-        await page.request.post('/v1/catalogs/master/model/draft/steps', {
+        await page.request.delete('/v1/catalogs/product/model/draft').catch(() => {})
+        await page.request.post('/v1/catalogs/product/model/draft/steps', {
           data: { operation: 'model.update_type', args: { key: 'product', language: 'en', plural: 'Products' } },
         }).catch(() => {})
-        await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} }).catch(() => {})
-        await page.request.post('/v1/catalogs/master/model/draft/steps', {
+        await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => {})
+        await page.request.post('/v1/catalogs/product/model/draft/steps', {
           data: { steps: [{ op: 'update_attribute', key: 'description', searchable: searchableBefore }] },
         }).catch(() => {})
-        await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} }).catch(() => {})
+        await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => {})
         await cleanup.close()
       } catch {
         // Best-effort cleanup.

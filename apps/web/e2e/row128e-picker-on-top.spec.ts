@@ -151,13 +151,13 @@ async function createAndCleanup(page: Page) {
   const dialog = page.getByTestId('link-create-dialog')
   await expect(dialog).toBeVisible()
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
   await expect(dialog).toHaveCount(0)
   expect(body.id, 'created link id').toBeTruthy()
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
   return body.id!
 }
@@ -360,7 +360,7 @@ test('edge labels are visible at rest, never stack, and existing nodes stay put 
   const dialog = page.getByTestId('link-create-dialog')
   await expect(dialog).toBeVisible()
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const link = (await (await created).json()) as { id?: string }
@@ -426,7 +426,7 @@ test('edge labels are visible at rest, never stack, and existing nodes stay put 
   ).toBeGreaterThan(8)
   expectClearLabelSet(await edgeRects(page), await nodeLabelRects(page))
 
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${link.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${link.id}`)
   expect(removed.ok()).toBe(true)
 })
 

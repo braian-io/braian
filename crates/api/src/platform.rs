@@ -2725,7 +2725,7 @@ async fn run_search(
         .await
         .map_err(store_status)?
         .map(|catalog| catalog.key)
-        .unwrap_or_else(|| "master".to_owned());
+        .unwrap_or_else(|| "product".to_owned());
     let search = search.for_catalog(&catalog_key);
     let mut page = search
         .search(&SearchQuery {

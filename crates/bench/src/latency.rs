@@ -49,7 +49,7 @@ pub async fn run(database_url: &str, samples: usize, seed: u64) -> anyhow::Resul
     for object in warmup {
         let body = create_body(&object);
         let (status, response) = http
-            .call("POST", "/v1/catalogs/master/objects", Some(&body))
+            .call("POST", "/v1/catalogs/product/objects", Some(&body))
             .await?;
         if status != 200 {
             anyhow::bail!(
@@ -64,7 +64,7 @@ pub async fn run(database_url: &str, samples: usize, seed: u64) -> anyhow::Resul
         let body = create_body(&object);
         let started = Instant::now();
         let (status, response) = http
-            .call("POST", "/v1/catalogs/master/objects", Some(&body))
+            .call("POST", "/v1/catalogs/product/objects", Some(&body))
             .await?;
         let elapsed = started.elapsed();
         if status != 200 {

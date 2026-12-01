@@ -24,7 +24,7 @@ async function detailNumber(page: Page) {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string) {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type,
       groups: { food: 'bread' },
@@ -331,12 +331,12 @@ async function singleViewWorkspace(
 test('keyless relationship deep link survives a reload', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
-  const listed = await page.request.get('/v1/catalogs/master/objects?limit=100')
+  const listed = await page.request.get('/v1/catalogs/product/objects?limit=100')
   expect(listed.ok()).toBeTruthy()
   const objects = ((await listed.json()) as { objects?: Array<{ id: string }> }).objects ?? []
   let linkId = ''
   for (const object of objects) {
-    const response = await page.request.get(`/v1/catalogs/master/links?object=${object.id}`)
+    const response = await page.request.get(`/v1/catalogs/product/links?object=${object.id}`)
     if (!response.ok()) continue
     const sides = await response.json() as Array<{ links?: Array<{ id: string }> }>
     const link = sides.flatMap((side) => side.links ?? [])[0]
@@ -347,7 +347,7 @@ test('keyless relationship deep link survives a reload', async ({ page }) => {
   }
   expect(linkId).not.toBe('')
   const base = (linkId.replace(/-/g, '')).slice(-8).toLowerCase()
-  const peersResponse = await page.request.get(`/v1/catalogs/master/objects?id_suffix=${base}`)
+  const peersResponse = await page.request.get(`/v1/catalogs/product/objects?id_suffix=${base}`)
   expect(peersResponse.ok()).toBeTruthy()
   const keyless = ((await peersResponse.json()) as { objects?: Array<{ id: string; key?: string }> }).objects ?? []
   const peers = keyless.filter((row) => !row.key).map((row) => ({ id: row.id, key: null }))
@@ -390,7 +390,7 @@ test('keyless links with a shared short suffix get distinct, reloadable tokens',
     [idA, productA, articleA],
     [idB, productB, articleB],
   ] as const) {
-    const response = await page.request.post('/v1/catalogs/master/links', {
+    const response = await page.request.post('/v1/catalogs/product/links', {
       data: { id, type: 'product_articles', from_id: product.id, to_id: article.id },
     })
     expect(response.ok(), `link ${response.status()} ${await response.text()}`).toBeTruthy()

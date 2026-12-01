@@ -308,7 +308,10 @@ pub fn scoped_data_path(path: &str) -> String {
         None => (path, None),
     };
     let scoped = if data_route_needs_catalog(path_only) {
-        format!("/v1/catalogs/master{}", path_only.trim_start_matches("/v1"))
+        format!(
+            "/v1/catalogs/product{}",
+            path_only.trim_start_matches("/v1")
+        )
     } else {
         path_only.to_owned()
     };

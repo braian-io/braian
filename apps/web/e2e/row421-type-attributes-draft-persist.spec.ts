@@ -37,15 +37,15 @@ type Definitions = {
 }
 
 async function readDefinitions(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/definitions')
+  const response = await page.request.get('/v1/catalogs/product/definitions')
   expect(response.ok()).toBeTruthy()
   return (await response.json()) as Definitions
 }
 
 async function stageAndSave(page: Page, steps: Array<Record<string, unknown>>) {
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { steps } })
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', { data: { steps } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -70,7 +70,7 @@ async function readDraftStorage(page: Page, selectionKey: string) {
 test.describe('type attributes draft persist (row 421)', () => {
   test.afterEach(async ({ page }) => {
     try {
-      await page.request.delete('/v1/catalogs/master/model/draft')
+      await page.request.delete('/v1/catalogs/product/model/draft')
     } catch {
       // Login may have failed.
     }
@@ -86,14 +86,14 @@ test.describe('type attributes draft persist (row 421)', () => {
     await expect(create).toBeVisible()
     await create.getByTestId('new-name').fill(key)
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await create.getByTestId('create-object').click()
     expect((await saved).ok()).toBeTruthy()
     await expect(table.locator(`[data-key="${key}"]`)).toBeVisible()
     await expect(table.locator(`[data-key="${key}"]`)).not.toHaveAttribute('data-draft', 'true')
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
     await expect(page.getByTestId('review-dialog')).toHaveCount(0)
-    const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+    const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
       attributes?: Array<{ key?: string }>
     }
     expect(body.attributes?.some((item) => item.key === key)).toBe(true)
@@ -113,7 +113,7 @@ test.describe('type attributes draft persist (row 421)', () => {
     const checkbox = table.locator('[data-key="description"]').getByRole('checkbox', { name: 'Searchable' })
     const before = await checkbox.isChecked()
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await checkbox.click()
     expect((await saved).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -139,7 +139,7 @@ test.describe('type attributes draft persist (row 421)', () => {
     const searchableBefore = Boolean(before.attributes?.find((item) => item.key === 'description')?.index?.searchable)
 
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await table.locator('[data-key="description"]').getByRole('checkbox', { name: 'Searchable' }).click()
     expect((await saved).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -165,7 +165,7 @@ test.describe('type attributes draft persist (row 421)', () => {
     const checkbox = table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' })
     const before = await checkbox.isChecked()
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await checkbox.click()
     expect((await saved).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -194,7 +194,7 @@ test.describe('type attributes draft persist (row 421)', () => {
     await expect(create).toBeVisible()
     await create.getByTestId('new-name').fill(key)
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await create.getByTestId('create-object').click()
     expect((await saved).ok()).toBeTruthy()
     await expect(table.locator(`[data-key="${key}"]`)).not.toHaveAttribute('data-draft', 'true')
@@ -221,7 +221,7 @@ test.describe('type attributes draft persist (row 421)', () => {
       return event.defaultPrevented
     })
     expect(await warns()).toBe(false)
-    await page.route('**/v1/catalogs/master/model/commit', async (route) => {
+    await page.route('**/v1/catalogs/product/model/commit', async (route) => {
       await route.fulfill({
         status: 409,
         contentType: 'application/problem+json',
@@ -235,7 +235,7 @@ test.describe('type attributes draft persist (row 421)', () => {
     await expect(brand.getByTestId('cell-save-state')).toHaveCount(1)
     await expect(brand.locator('[data-column="searchable"]').getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
     await expect(brand.locator('[data-column="searchable"]').getByTestId('cell-save-state')).toContainText('the model moved')
-    await page.unroute('**/v1/catalogs/master/model/commit')
+    await page.unroute('**/v1/catalogs/product/model/commit')
     await table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' }).click()
     await expect.poll(warns).toBe(false)
   })

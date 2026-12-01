@@ -70,7 +70,7 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   await expect(editor).toBeVisible()
   await editor.fill(renamed)
   const patch = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/import-mappings/') && response.request().method() === 'PATCH',
+    (response) => response.url().includes('/v1/catalogs/product/import-mappings/') && response.request().method() === 'PATCH',
   )
   await editor.press('Enter')
   expect((await patch).ok()).toBeTruthy()

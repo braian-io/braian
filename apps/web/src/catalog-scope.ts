@@ -23,10 +23,9 @@ export function catalogKeyOf(
   const id = effectiveCatalogId(viewCatalogOverrideRef(state), workspaceCatalog ?? null)
   if (!id) return ''
   if (idToKey?.[id]) return idToKey[id]
-  if (id === MASTER_CATALOG_ID) return 'master'
-  // Non-master id without a key map: do not pretend master (that mixed SAP rows
-  // into Master e2e). Empty string means "catalogs list not ready yet".
-  return idToKey?.[id] ?? ''
+  if (id === MASTER_CATALOG_ID) return 'product'
+  // Another id without a key map stays unresolved until the catalogs list loads.
+  return ''
 }
 
 export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
@@ -105,7 +104,28 @@ export function peerLinkCatalog(sourceCatalog: string, viewCatalog: string): str
   return sourceCatalog || viewCatalog
 }
 
-/** Prefixes a data path with the active catalog, including `master`. */
+/**
+ * Catalog keys a link picker should search.
+ *
+ * The active catalog is enough when it already stores the target type, or when
+ * the relation does not name a type. Otherwise search the catalogs bound to
+ * the target type. Names are not special; only `type_key` is.
+ */
+export function linkSearchCatalogs(
+  rows: readonly { key?: string; type_key?: string | null }[] | undefined,
+  active: string,
+  targetTypes: readonly string[] | undefined,
+): string[] {
+  if (!targetTypes || targetTypes.length === 0) return [active]
+  const activeType = rows?.find((row) => row.key === active)?.type_key
+  if (activeType && targetTypes.includes(activeType)) return [active]
+  const matched = (rows ?? [])
+    .filter((row) => row.key && row.type_key && targetTypes.includes(row.type_key))
+    .map((row) => row.key as string)
+  return matched.length > 0 ? matched : [active]
+}
+
+/** Prefixes a data path with the active catalog key. */
 export function scopePath(pathname: string): string {
   if (!active || !needsCatalog(pathname)) return pathname
   return `/v1/catalogs/${active}${pathname.slice(3)}`

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { activeCatalog, inCatalog, linkSearchCatalogs } from './catalog-scope'
+import { useCatalogsQuery } from './catalog-list'
 import { Command, CommandInput, CommandItem, CommandList } from './components/ui/command'
 import { Kbd } from './components/ui/kbd'
 import { Portal } from './components/ui/portal'
@@ -11,6 +13,17 @@ import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteIte
 import { pushLinkUi } from './link-ui'
 import { paletteKeyEffect, type PaletteKeyEffect } from './palette-core'
 import { groupTitle, readPaletteMemory, rememberPaletteItem, resultAnnouncement, type PaletteItem } from './palette-model'
+
+async function searchLinkCandidates(query: string, catalogKeys: string[]) {
+  const search = (key: string) => {
+    const run = () => api.get('/v1/search', { params: { query: { q: query, per_page: 8, lang: uiLanguage } } })
+    return key ? inCatalog(key, run) : run()
+  }
+  if (catalogKeys.length <= 1) return search(catalogKeys[0] ?? '')
+  const pages = await Promise.all(catalogKeys.map(search))
+  const hits = pages.flatMap((page) => ((page as { hits?: Json[] }).hits ?? []))
+  return { ...pages[0], hits }
+}
 
 export function LinkObjectPicker({
   sourceId,
@@ -43,9 +56,14 @@ export function LinkObjectPicker({
     const timer = window.setTimeout(() => setDebounced(query), 120)
     return () => window.clearTimeout(timer)
   }, [query])
+  const catalogs = useCatalogsQuery()
+  const searchCatalogs = useMemo(
+    () => linkSearchCatalogs(catalogs.data, activeCatalog(), relation?.targetTypes),
+    [catalogs.data, relation?.targetTypes],
+  )
   const found = useQuery({
-    queryKey: ['link-search', debounced],
-    queryFn: () => api.get('/v1/search', { params: { query: { q: debounced, per_page: 8, lang: uiLanguage } } }),
+    queryKey: ['link-search', debounced, searchCatalogs],
+    queryFn: () => searchLinkCandidates(debounced, searchCatalogs),
     enabled: debounced.trim().length > 0,
   })
   const excluded = useMemo(() => new Set(excludeIds && excludeIds.length > 0 ? excludeIds : [sourceId]), [excludeIds, sourceId])

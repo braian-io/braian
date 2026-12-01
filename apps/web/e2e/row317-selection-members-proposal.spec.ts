@@ -13,7 +13,7 @@ async function login(page: Page) {
 }
 
 async function createProduct(page: Page, key: string, name: string) {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type: PRODUCT_TYPE,
       groups: { food: 'bread' },

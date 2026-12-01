@@ -174,13 +174,13 @@ async function expectWideDialog(page: Page, dialog: Locator) {
 
 async function confirmAndCleanup(page: Page, dialog: Locator) {
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
   await expect(dialog).toHaveCount(0)
   expect(body.id, 'created link id').toBeTruthy()
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 }
 
@@ -297,7 +297,7 @@ test('a newly created link shows its relation label on a readable graph', async 
   await menu.getByRole('menuitem', { name: 'Link Suppliers…', exact: true }).click()
   const dialog = await chooseSupplier(page)
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
@@ -332,7 +332,7 @@ test('a newly created link shows its relation label on a readable graph', async 
   expect(label).toMatch(/^[A-Z]/)
   await shot(page, 'edge-label-visible')
 
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 })
 

@@ -29,7 +29,7 @@ async function openProductAttributes(page: Page) {
 }
 
 async function brandDescription(page: Page) {
-  const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+  const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
     attributes?: Array<{ key?: string; description?: string }>
   }
   return body.attributes?.find((item) => item.key === 'brand')?.description ?? ''
@@ -57,7 +57,7 @@ test('a type attribute cell saves when it closes, and a new category attribute s
     await expect(editor).toBeVisible()
     await editor.fill(help)
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await editor.press('Enter')
     expect((await saved).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -83,7 +83,7 @@ test('a type attribute cell saves when it closes, and a new category attribute s
     await linkDialog.getByTestId('link-type-to').click()
     await page.getByRole('option', { name: 'supplier' }).click()
     const linkSaved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await linkDialog.getByTestId('create-object').click()
     expect((await linkSaved).ok()).toBeTruthy()
     await expect(linkDialog).toHaveCount(0)
@@ -103,13 +103,13 @@ test('a type attribute cell saves when it closes, and a new category attribute s
     await create.getByTestId('new-type').click()
     await page.getByRole('option', { name: 'Number' }).click()
     const created = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await create.getByTestId('create-object').click()
     expect((await created).ok()).toBeTruthy()
     await expect(groupTable.locator(`[data-key="${attributeKey}"]`)).toBeVisible()
     await expect(groupTable.getByTestId('review-and-save')).toHaveCount(0)
 
-    const product = await page.request.post('/v1/catalogs/master/objects', {
+    const product = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'milk' },
@@ -128,7 +128,7 @@ test('a type attribute cell saves when it closes, and a new category attribute s
     await waitDetailReady(page)
     await expect(page.getByTestId('object-detail').getByText(attributeLabel)).toBeVisible()
   } finally {
-    await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: {
         steps: [
           original.trim()
@@ -137,10 +137,10 @@ test('a type attribute cell saves when it closes, and a new category attribute s
         ],
       },
     }).catch(() => {})
-    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} }).catch(() => {})
-    await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => {})
+    await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { steps: [{ op: 'delete_attribute', key: attributeKey }, { op: 'delete_link_type', key: linkKey }] },
     }).catch(() => {})
-    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} }).catch(() => {})
+    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => {})
   }
 })

@@ -19,7 +19,7 @@ async function openProducts(page: Page) {
 }
 
 async function createProduct(page: Page, number: string): Promise<Created> {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -135,9 +135,9 @@ test.describe('row 216 delete object', () => {
     const a = await createProduct(page, `${prefix}-A`)
     const b = await createProduct(page, `${prefix}-B`)
     try {
-      const madeType = await page.request.post('/v1/catalogs/master/link-types', { data: linkTypeBody })
+      const madeType = await page.request.post('/v1/catalogs/product/link-types', { data: linkTypeBody })
       expect(madeType.status(), await madeType.text()).toBe(204)
-      const linked = await page.request.post('/v1/catalogs/master/links', {
+      const linked = await page.request.post('/v1/catalogs/product/links', {
         data: { type: linkType, from_id: a.id, to_id: b.id },
       })
       expect(linked.ok(), await linked.text()).toBeTruthy()
@@ -165,7 +165,7 @@ test.describe('row 216 delete object', () => {
       await expect(rowA).toHaveCount(0)
       await expect(rowB).toHaveCount(0)
       await expect.poll(async () => {
-        const response = await page.request.get(`/v1/catalogs/master/search?q=${encodeURIComponent(prefix)}&per_page=10`)
+        const response = await page.request.get(`/v1/catalogs/product/search?q=${encodeURIComponent(prefix)}&per_page=10`)
         if (!response.ok()) return -1
         const body = await response.json() as { hits?: unknown[] }
         return body.hits?.length ?? 0
@@ -190,7 +190,7 @@ test.describe('row 216 delete object', () => {
     } finally {
       await page.request.delete(`/v1/objects/${a.id}`).catch(() => undefined)
       await page.request.delete(`/v1/objects/${b.id}`).catch(() => undefined)
-      await page.request.delete(`/v1/catalogs/master/link-types/${linkType}`, { timeout: 30_000 }).catch(() => undefined)
+      await page.request.delete(`/v1/catalogs/product/link-types/${linkType}`, { timeout: 30_000 }).catch(() => undefined)
     }
   })
 })

@@ -989,7 +989,7 @@ async fn call_cookie(
 async fn upload_csv_cookie(app: &axum::Router, cookie: &str, name: &str, body: &str) -> String {
     let request = Request::builder()
         .method("POST")
-        .uri("/v1/catalogs/master/imports")
+        .uri("/v1/catalogs/product/imports")
         .header("cookie", cookie)
         .header("content-type", "application/octet-stream")
         .header("x-file-name", name)

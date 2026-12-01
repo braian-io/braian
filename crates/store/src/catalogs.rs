@@ -421,6 +421,180 @@ impl Store {
     ///
     /// The type is taken from the model of the catalog this store is already
     /// scoped to. The new catalog gets its own indexer cursor at sequence 0.
+    /// Sets `type_key` without going through the catalog-key lock.
+    ///
+    /// The demo split uses this after objects of other types have moved out.
+    pub async fn set_catalog_type_key(&self, id: CatalogId, type_key: &str) -> Result<(), Error> {
+        let client = self.checkout().await?;
+        client
+            .execute(
+                "UPDATE catalogs SET type_key = $2 WHERE id = $1 AND deleted_at IS NULL",
+                &[&id.as_uuid(), &type_key],
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Moves live objects of `type_ids` into `to`, with their change rows.
+    ///
+    /// A proposal moves only when every object it names now lives in `to`.
+    pub async fn move_objects(
+        &self,
+        from: CatalogId,
+        to: CatalogId,
+        type_ids: &[Uuid],
+    ) -> Result<u64, Error> {
+        if type_ids.is_empty() || from == to {
+            return Ok(0);
+        }
+        let mut client = self.checkout().await?;
+        let tx = client.transaction().await?;
+        let from_id = from.as_uuid();
+        let to_id = to.as_uuid();
+        let moved: i64 = tx
+            .query_one(
+                "WITH moved AS (
+                    UPDATE objects SET catalog_id = $2
+                    WHERE catalog_id = $1 AND type_id = ANY($3::uuid[]) AND deleted_at IS NULL
+                    RETURNING id
+                )
+                SELECT count(*)::bigint FROM moved",
+                &[&from_id, &to_id, &type_ids],
+            )
+            .await?
+            .get(0);
+        tx.execute(
+            "UPDATE changes c SET catalog_id = o.catalog_id
+             FROM objects o
+             WHERE c.object_id = o.id
+               AND o.catalog_id = $2
+               AND c.catalog_id = $1
+               AND o.type_id = ANY($3::uuid[])",
+            &[&from_id, &to_id, &type_ids],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE proposals p SET catalog_id = $2
+             WHERE p.catalog_id = $1
+               AND EXISTS (
+                   SELECT 1 FROM proposal_rows r
+                   WHERE r.proposal_id = p.id AND r.object_id IS NOT NULL
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM proposal_rows r
+                   JOIN objects o ON o.id = r.object_id
+                   WHERE r.proposal_id = p.id
+                     AND r.object_id IS NOT NULL
+                     AND o.catalog_id <> $2
+               )",
+            &[&from_id, &to_id],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(u64::try_from(moved).unwrap_or(0))
+    }
+
+    /// Soft-deletes a catalog and the objects that still belong to it.
+    ///
+    /// Workspaces that pointed here fall back to the installation catalog.
+    /// Returns false when the catalog is already gone.
+    pub async fn retire_catalog(&self, id: CatalogId) -> Result<bool, Error> {
+        let mut client = self.checkout().await?;
+        let tx = client.transaction().await?;
+        let catalog = id.as_uuid();
+        let live: i64 = tx
+            .query_one(
+                "SELECT count(*)::bigint FROM catalogs WHERE id = $1 AND deleted_at IS NULL",
+                &[&catalog],
+            )
+            .await?
+            .get(0);
+        if live == 0 {
+            tx.commit().await?;
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE objects SET deleted_at = COALESCE(deleted_at, now()) WHERE catalog_id = $1",
+            &[&catalog],
+        )
+        .await?;
+        tx.execute(
+            "DELETE FROM model_drafts WHERE catalog_id = $1",
+            &[&catalog],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE import_sessions SET status = 'cancelled'
+             WHERE catalog_id = $1 AND status NOT IN ('saved', 'cancelled', 'failed')",
+            &[&catalog],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE workspaces SET catalog_id = $2 WHERE catalog_id = $1 AND deleted_at IS NULL",
+            &[&catalog, &crate::ids::MASTER_CATALOG_ID.as_uuid()],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE proposals SET status = 'discarded'
+             WHERE catalog_id = $1 AND status = 'open'",
+            &[&catalog],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE catalogs SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL",
+            &[&catalog],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Updates catalog, name, and layout when the workspace still exists.
+    pub async fn touch_workspace(
+        &self,
+        id: Uuid,
+        catalog: Option<CatalogId>,
+        name: Option<&str>,
+        layout: Option<&serde_json::Value>,
+    ) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let live: i64 = client
+            .query_one(
+                "SELECT count(*)::bigint FROM workspaces WHERE id = $1 AND deleted_at IS NULL",
+                &[&id],
+            )
+            .await?
+            .get(0);
+        if live == 0 {
+            return Ok(false);
+        }
+        if let Some(catalog) = catalog {
+            client
+                .execute(
+                    "UPDATE workspaces SET catalog_id = $2 WHERE id = $1",
+                    &[&id, &catalog.as_uuid()],
+                )
+                .await?;
+        }
+        if let Some(name) = name {
+            client
+                .execute(
+                    "UPDATE workspaces SET name = $2 WHERE id = $1",
+                    &[&id, &name],
+                )
+                .await?;
+        }
+        if let Some(layout) = layout {
+            client
+                .execute(
+                    "UPDATE workspaces SET layout = $2 WHERE id = $1",
+                    &[&id, layout],
+                )
+                .await?;
+        }
+        Ok(true)
+    }
+
     pub async fn create_catalog(
         &self,
         actor: &Actor,

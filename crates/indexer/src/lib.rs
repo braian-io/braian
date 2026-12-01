@@ -235,7 +235,7 @@ impl Shared {
         let catalog = store.catalog_id();
         let key = match store.catalog_by_id(catalog).await? {
             Some(record) => record.key,
-            None => "master".to_owned(),
+            None => "product".to_owned(),
         };
         let search = self.search.for_catalog(&key);
         let Some(revision) = store.model_revision().await? else {

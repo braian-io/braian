@@ -23,7 +23,7 @@ function catalogs() {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (String(url).includes('/v1/catalogs')) {
       return new Response(JSON.stringify([
-        { id: MASTER_CATALOG_ID, key: 'master', name: 'Master catalog' },
+        { id: MASTER_CATALOG_ID, key: 'product', name: 'Product' },
       ]))
     }
     return new Response('not found', { status: 404 })
@@ -96,7 +96,7 @@ describe('readable URL sync', () => {
     const hook = setup({}, list)
     await waitFor(() => expect(hook.navigate).toHaveBeenCalled())
     expect(hook.navigate).toHaveBeenCalledWith({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       replace: true,
     })
     const written = JSON.stringify(hook.navigate.mock.calls)
@@ -105,7 +105,7 @@ describe('readable URL sync', () => {
     expect(written).not.toContain(MASTER_CATALOG_ID)
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       objectId: product,
       objectKey: key,
       objectLoaded: true,
@@ -123,7 +123,7 @@ describe('readable URL sync', () => {
     hook.navigate.mockClear()
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       objectId: product,
       objectKey: 'A~deadbeef',
       objectLoaded: true,
@@ -143,11 +143,11 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'A~~deadbeef',
     }, list)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(product))
-    expect(list).toHaveBeenCalledWith('master', tildeKey, 'product')
+    expect(list).toHaveBeenCalledWith('product', tildeKey, 'product')
   })
 
   it('opens a direct key link and ignores a uuid', async () => {
@@ -158,25 +158,25 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'ART-1',
     }, list)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(product))
-    expect(list).toHaveBeenCalledWith('master', 'ART-1', 'product')
+    expect(list).toHaveBeenCalledWith('product', 'ART-1', 'product')
 
     hook.applyObject.mockClear()
     hook.rerender({
       search: {
         ws: 'products',
         view: 'products',
-        catalog: 'master_catalog',
+        catalog: 'product',
         object: product,
       },
       objectId: null,
       objectKey: null,
       objectLoaded: false,
     })
-    await waitFor(() => expect(list).toHaveBeenCalledWith('master', product, 'product'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith('product', product, 'product'))
     expect(hook.applyObject).not.toHaveBeenCalled()
   })
 
@@ -188,7 +188,7 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'SAME',
     }, list)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(product))
@@ -203,11 +203,11 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: token,
     }, list, listById)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(link))
-    expect(listById).toHaveBeenCalledWith('master', shortId(link), null)
+    expect(listById).toHaveBeenCalledWith('product', shortId(link), null)
     expect(list).not.toHaveBeenCalled()
   })
 
@@ -220,10 +220,10 @@ describe('readable URL sync', () => {
     expect(token.slice(1)).toHaveLength(12)
     const list = vi.fn(async () => page([]))
     const listById = vi.fn(async () => page(rows))
-    const hook = setup({ ws: 'products', view: 'products', catalog: 'master_catalog' }, list, listById)
+    const hook = setup({ ws: 'products', view: 'products', catalog: 'product' }, list, listById)
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       objectId: first,
       objectKey: null,
       objectLoaded: true,
@@ -232,7 +232,7 @@ describe('readable URL sync', () => {
       const last = hook.navigate.mock.calls.at(-1)?.[0] as { search: { object?: string } }
       expect(last.search.object).toBe(token)
     })
-    expect(listById).toHaveBeenCalledWith('master', shortId(first), null)
+    expect(listById).toHaveBeenCalledWith('product', shortId(first), null)
   })
 
   it('opens a colliding keyless row from its emitted extended token', async () => {
@@ -245,11 +245,11 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: token,
     }, list, listById)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(second))
-    expect(listById).toHaveBeenCalledWith('master', shortId(first), null)
+    expect(listById).toHaveBeenCalledWith('product', shortId(first), null)
     expect(list).not.toHaveBeenCalled()
   })
 
@@ -262,10 +262,10 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: `~${shortId(first)}`,
     }, list, listById)
-    await waitFor(() => expect(listById).toHaveBeenCalledWith('master', shortId(first), null))
+    await waitFor(() => expect(listById).toHaveBeenCalledWith('product', shortId(first), null))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(hook.applyObject).not.toHaveBeenCalled()
   })
@@ -278,13 +278,13 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'OLD',
     }, list)
     await waitFor(() => expect(pending.OLD).toBeTruthy())
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'NEW' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'NEW' },
       objectId: null,
       objectKey: null,
       objectLoaded: false,
@@ -320,7 +320,7 @@ describe('readable URL sync', () => {
       objectTypeKey: string | null
       objectId: string | null
     }
-    const search = { ws: 'products', view: 'products', catalog: 'master_catalog', object: key }
+    const search = { ws: 'products', view: 'products', catalog: 'product', object: key }
     const hook = renderHook(
       (props: Props) => useReadableUrl({
         search,
@@ -359,7 +359,7 @@ describe('readable URL sync', () => {
     hook.rerender({ ready: true, workspaceId: null, viewId: null, objectTypeKey: null, objectId: null })
     hook.rerender({ ready: true, workspaceId: workspace, viewId: null, objectTypeKey: null, objectId: null })
     hook.rerender({ ready: true, workspaceId: workspace, viewId: view, objectTypeKey: 'product', objectId: null })
-    await waitFor(() => expect(list).toHaveBeenCalledWith('master', key, 'product'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith('product', key, 'product'))
 
     const other = '018f0000-0000-7000-8000-0000000000ff'
     hook.rerender({ ready: true, workspaceId: workspace, viewId: view, objectTypeKey: 'product', objectId: other })
@@ -378,11 +378,11 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'FIRST',
     }, list)
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'FIRST' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'FIRST' },
       objectId: second,
       objectKey: 'SECOND',
       objectLoaded: true,
@@ -399,7 +399,7 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'SAME',
     }, list, async () => page([]), {
       // The persisted focus (and so the detail list) may be another type.
@@ -407,20 +407,20 @@ describe('readable URL sync', () => {
       viewTypeKey: (viewId) => viewId === view ? 'product' : null,
     })
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(product))
-    expect(list).toHaveBeenCalledWith('master', 'SAME', 'product')
-    expect(list).not.toHaveBeenCalledWith('master', 'SAME', 'article')
+    expect(list).toHaveBeenCalledWith('product', 'SAME', 'product')
+    expect(list).not.toHaveBeenCalledWith('product', 'SAME', 'article')
   })
 
   it('keeps the current object token while the next object loads, so Back has no empty step', async () => {
     const list = vi.fn(async () => page([]))
     const first = '018f0000-0000-7000-8000-0000000000cc'
     const second = '018f0000-0000-7000-8000-0000000000dd'
-    const hook = setup({ ws: 'products', view: 'products', catalog: 'master_catalog' }, list)
+    const hook = setup({ ws: 'products', view: 'products', catalog: 'product' }, list)
     await new Promise((resolve) => setTimeout(resolve, 20))
     hook.navigate.mockClear()
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       objectId: first,
       objectKey: 'FIRST',
       objectLoaded: true,
@@ -432,7 +432,7 @@ describe('readable URL sync', () => {
 
     hook.navigate.mockClear()
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'FIRST' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'FIRST' },
       objectId: second,
       objectKey: null,
       objectLoaded: false,
@@ -441,7 +441,7 @@ describe('readable URL sync', () => {
     expect(hook.navigate).not.toHaveBeenCalled()
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'FIRST' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'FIRST' },
       objectId: second,
       objectKey: 'SECOND',
       objectLoaded: true,
@@ -458,11 +458,11 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
       object: 'OLD',
     }, list)
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'OLD' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'OLD' },
       objectId: product,
       objectKey: 'OLD',
       objectLoaded: true,
@@ -470,7 +470,7 @@ describe('readable URL sync', () => {
     hook.navigate.mockClear()
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'OLD' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'OLD' },
       objectId: product,
       objectKey: 'NEW',
       objectLoaded: true,
@@ -491,15 +491,15 @@ describe('readable URL sync', () => {
     const hook = setup({
       ws: 'products',
       view: 'products',
-      catalog: 'master_catalog',
+      catalog: 'product',
     }, list, async () => page([]), { objectTypeKey: null })
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog' },
+      search: { ws: 'products', view: 'products', catalog: 'product' },
       objectId: product,
       objectKey: 'OLD',
       objectLoaded: true,
     })
-    await waitFor(() => expect(list).toHaveBeenCalledWith('master', 'OLD'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith('product', 'OLD'))
     await waitFor(() => {
       const last = hook.navigate.mock.calls.at(-1)?.[0] as { search: { object?: string } }
       expect(last.search.object).toBe('OLD')
@@ -507,12 +507,12 @@ describe('readable URL sync', () => {
     hook.navigate.mockClear()
 
     hook.rerender({
-      search: { ws: 'products', view: 'products', catalog: 'master_catalog', object: 'OLD' },
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'OLD' },
       objectId: product,
       objectKey: 'NEW',
       objectLoaded: true,
     })
-    await waitFor(() => expect(list).toHaveBeenCalledWith('master', 'NEW'))
+    await waitFor(() => expect(list).toHaveBeenCalledWith('product', 'NEW'))
     expect(hook.navigate).not.toHaveBeenCalled()
 
     resolveNew(page([{ id: product, key: 'NEW' }]))

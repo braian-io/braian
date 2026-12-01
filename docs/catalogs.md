@@ -7,9 +7,9 @@ catalog is a catalog whose type is `supplier`. Which catalogs exist is
 configuration and demo data. There is no default catalog.
 
 `type_key` may be null on a catalog that already existed when the column was
-added. That includes the installation row
-`018f1000-0000-7000-8000-000000000001` (key `master`), which still holds more
-than one type. A null type is not enforced. New catalogs require a type. A
+added. A null type is not enforced. The installation row
+`018f1000-0000-7000-8000-000000000001` keeps a null type until a demo split
+moves the other types out and sets `product`. New catalogs require a type. A
 new catalog receives a definition revision for that type, taken from the
 model of the catalog the caller is already in. Link types that start from
 the bound type are included so a link object can be stored here. They are
@@ -22,8 +22,9 @@ object route that names an id stays unscoped and uses the catalog stored on
 that object. An unscoped data route returns `catalog_required`. It does not
 pick a reserved catalog.
 
-Search keeps one collection per catalog. A catalog other than the one whose
-key is `master` is indexed at `{alias}_{key}`.
+Search keeps one collection per catalog. The installation catalog (key
+`product`; it was `master`) keeps the unprefixed alias. Every other catalog
+is indexed at `{alias}_{key}`.
 
 Merge profiles, matching, survivorship, per-attribute ownership and merge runs
 are not part of the core. Several catalogs stay. `changes.origin` and the
@@ -82,10 +83,16 @@ already in the catalog. Nothing is added until the proposal is approved.
 
 ## Demo
 
-Seed creates `sap` (SAP ERP), `supplier-nordic` and `supplier-alpine`, each
-bound to `product` because the demo files are products, copies the full model
-into each so existing screens keep every type, and loads
-`crates/server/demo/sap.json`, `supplier-nordic.json` and
-`supplier-alpine.json`. Values stay in the catalog the file belongs to. The
-Sources workspace opens Catalogs and the SAP table. Splitting the mixed
-installation catalog is a later change.
+The food demo is three ordinary catalogs. Product reuses the installation row
+and stores products. Item stores articles (the type key stays `article`).
+Supplier stores suppliers. Link objects stay in the from-catalog:
+`product_articles` and `product_suppliers` in Product, `supplier_articles` in
+Supplier, `replaces` in Item. The Product catalog keeps the full demo model so
+another catalog can still be projected from it. Nothing in the core treats
+these names or type keys as special.
+
+Workspaces follow the object's catalog: Products, Items and Suppliers. The
+old Sources workspace is the Catalogs table. `sap`, `supplier-nordic` and
+`supplier-alpine` are not seeded. A process start moves an existing food demo
+and retires those catalogs. A database that does not contain the product,
+article and supplier types is left alone.

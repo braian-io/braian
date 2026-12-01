@@ -26,7 +26,7 @@ test('trash table restore and purge', async ({ page }) => {
   await login(page)
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   await expect(mainTable(page)).toBeVisible()
-  const created = await page.request.post('/v1/catalogs/master/objects', {
+  const created = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -78,7 +78,7 @@ test('trash table restore and purge', async ({ page }) => {
 
     const palette = page.getByTestId('palette-input')
     const numberPalette = `${number}-K-RESTORE`
-    const paletteRestore = await page.request.post('/v1/catalogs/master/objects', {
+    const paletteRestore = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },
@@ -106,7 +106,7 @@ test('trash table restore and purge', async ({ page }) => {
     await page.request.delete(`/v1/objects/${idPaletteRestore}`).catch(() => undefined)
 
     const numberPalettePurge = `${number}-K-PURGE`
-    const palettePurge = await page.request.post('/v1/catalogs/master/objects', {
+    const palettePurge = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },

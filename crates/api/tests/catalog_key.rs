@@ -148,7 +148,7 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
     let (_db, app) = app().await;
     let (status, body) = stage_and_save(
         &app,
-        &catalog_step("renamed", Some("master"), "Master catalog", None),
+        &catalog_step("renamed", Some("product"), "Product", None),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -160,17 +160,17 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
             .contains("cannot be changed after creation"),
         "{body}"
     );
-    let (status, master) = call(&app, "GET", "/v1/catalogs/master", Some(HUMAN), None).await;
+    let (status, master) = call(&app, "GET", "/v1/catalogs/product", Some(HUMAN), None).await;
     assert_eq!(status, StatusCode::OK, "{master}");
-    assert_eq!(master["key"], "master");
+    assert_eq!(master["key"], "product");
     let (status, missing) = call(&app, "GET", "/v1/catalogs/renamed", Some(HUMAN), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
 
     let proposal = json!({
-        "title": "Rename the master catalog",
+        "title": "Rename the product catalog",
         "rows": [{
             "type_key": "model",
-            "patch": catalog_step("renamed", Some("master"), "Master catalog", None),
+            "patch": catalog_step("renamed", Some("product"), "Product", None),
         }]
     });
     let (status, filed) = call(
@@ -204,9 +204,9 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
             .contains("cannot be changed after creation"),
         "{denied}"
     );
-    let (status, master) = call(&app, "GET", "/v1/catalogs/master", Some(HUMAN), None).await;
+    let (status, master) = call(&app, "GET", "/v1/catalogs/product", Some(HUMAN), None).await;
     assert_eq!(status, StatusCode::OK, "{master}");
-    assert_eq!(master["key"], "master");
+    assert_eq!(master["key"], "product");
 }
 
 #[tokio::test]

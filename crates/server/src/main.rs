@@ -188,6 +188,10 @@ async fn connect() -> anyhow::Result<Store> {
         std::env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL is not set"))?;
     let store = Store::connect(&database_url).await?;
     maintain::startup(&store).await?;
+    // Moves a mixed installation catalog into Product, Item and Supplier when
+    // that demo model is already stored. A database without those types is left
+    // alone. Seed calls the same split before it writes.
+    seed::ensure_demo_catalogs_on_startup(&store).await?;
     Ok(store)
 }
 

@@ -101,8 +101,8 @@ also restores its frozen peer selection from view state.
 
 ## Catalogs
 
-A catalog is a complete model and data set with its own keys and search index. There
-is one master catalog, and the deployment may add source catalogs.
+A catalog is one object type, with its own keys and search index. The demo has
+Product, Item and Supplier. There is no default catalog.
 
 The catalog selector in the top bar shows the current workspace catalog. Its
 accessible name is `Switch catalog`, and the menu lists the available catalogs with a
@@ -110,16 +110,14 @@ checkmark on the active one. It is disabled when the workspace is locked.
 
 You can also press `Ctrl+K` and choose `Switch catalog`. That command sets the catalog
 for the focused view only; the top-bar selector sets it for the whole workspace. A
-view uses its own override when it has one, otherwise the workspace catalog, otherwise
-the master catalog.
+view uses its own override when it has one, otherwise the workspace catalog.
 
-The `Catalogs` view in the `Sources` workspace is a standard table with columns
-`Name`, `Key`, `Kind` (master or source), and `Editable`. Use **+** to add a source
-catalog row, edit cells inline, then **Save** (Review when the draft has more than a
-trivial change). **Rename catalog** and **Delete catalog** live in the row context
-menu and in **Ctrl+K**; the master catalog cannot be deleted, and **Key** cannot
+The `Catalogs` workspace is a table with columns `Name`, `Key`, `Type`, and
+`Editable`. Use **+** to add a catalog row, edit cells inline, then **Save**
+(Review when the draft has more than a trivial change). **Rename catalog** and
+**Delete catalog** live in the row context menu and in **Ctrl+K**. A catalog that
+still has objects or other dependents cannot be deleted, and **Key** cannot
 change after creation. Column headers show tooltips for **Key** and **Editable**.
-Source catalogs also offer **Infer model** and **Clean up** from the row menu.
 
 ## Imports
 
