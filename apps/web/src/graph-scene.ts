@@ -1,4 +1,5 @@
 import { recordNumber, recordTitle, textValue, type Json } from './api'
+import { isTypeId } from './catalog-scope'
 import { groupMemberships } from './detail-fields'
 import { formatTimestamp } from './format'
 import { optionLabel, typeLabel } from './chips'
@@ -540,7 +541,10 @@ export function buildScene(input: {
     const relationType = ((input.defs?.types as Json[]) ?? []).find((item) => String(item.id) === String(linkRow.type_id ?? ''))
     // `type_key` is the peer's own type. The link type id is a different row,
     // and this catalog may not contain the peer's entity type at all.
-    const otherKey = record?.typeKey || String(linkRow.type_key ?? '') || String(relationType?.key ?? '')
+    // A name lookup can still report the type id. The link row carries the key
+    // from the peer's catalog, which is what menus and catalogs are bound by.
+    const namedType = record?.typeKey && !isTypeId(record.typeKey) ? record.typeKey : ''
+    const otherKey = namedType || String(linkRow.type_key ?? '') || String(relationType?.key ?? '')
     const fromDefs = otherKey ? typeLabel(input.defs, otherKey, uiLanguage) : ''
     // typeLabel falls back to the key when this catalog has no such type.
     // The graph payload carries the peer catalog's label for that case.

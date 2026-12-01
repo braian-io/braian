@@ -70,7 +70,8 @@ import {
 import { buildModelScene, expandModelType, mergeModelScene } from './graph-model-scene'
 import { curvePoint, edgeLabelMode, placeEdgeLabelWithFallback, type EdgeLabelBox, type EdgeLabelNode } from './graph-edge-label'
 import { tryChooseModelSelection } from './model-table-draft'
-import { openObjectLabel } from './type-labels'
+import { isTypeId } from './catalog-scope'
+import { openObjectLabel, typeNames } from './type-labels'
 import { copy, uiLanguage } from './i18n'
 import { linkChoices } from './link-section'
 import { LinkAddFlow, type LinkAddRequest, type Rect } from './link-add'
@@ -130,6 +131,15 @@ export function valueNodeObjectId(node: Pick<SceneNode, 'id' | 'kind'>) {
  * graph) needs the catalog bound to that type, which holds the peer's other
  * relations. Two catalogs of the same type stay on the view's definitions.
  */
+function typeKeyOf(sets: Array<Json | undefined>, token: string): string {
+  if (!isTypeId(token)) return token
+  for (const defs of sets) {
+    const match = typeNames(defs).find((item) => item.id === token)
+    if (match?.key) return match.key
+  }
+  return token
+}
+
 export function defsForNodeType(
   viewDefs: Json | undefined,
   catalogs: readonly { key?: string; type_key?: string | null }[] | undefined,
@@ -137,7 +147,9 @@ export function defsForNodeType(
   typeKey: string | undefined,
 ): Json | undefined {
   if (!typeKey) return viewDefs
-  const matches = (catalogs ?? []).filter((row) => row.key && row.type_key === typeKey)
+  const sets = [viewDefs, ...Object.values(defsByKey ?? {})]
+  const key = typeKeyOf(sets, typeKey)
+  const matches = (catalogs ?? []).filter((row) => row.key && row.type_key === key)
   if (matches.length !== 1 || !defsByKey) return viewDefs
   return defsByKey[matches[0]?.key ?? ''] ?? viewDefs
 }

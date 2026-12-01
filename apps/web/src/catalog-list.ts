@@ -18,6 +18,14 @@ async function fetchCatalogs(): Promise<CatalogListRow[]> {
 /** Shared catalogs list. Pass enabled=false until the session is authenticated —
  * otherwise a 401 on the login screen caches an empty list (retry:false) and the
  * header/palette pickers only show Master. */
+/** Catalog key when exactly one catalog is bound to `typeKey`. */
+export async function catalogKeyForType(typeKey: string): Promise<string> {
+  if (!typeKey) return ''
+  const rows = await fetchCatalogs()
+  const matches = rows.filter((row) => row.key && row.type_key === typeKey)
+  return matches.length === 1 ? String(matches[0]?.key ?? '') : ''
+}
+
 export function useCatalogsQuery(enabled = true) {
   return useQuery({
     queryKey: ['catalogs'],

@@ -1,4 +1,6 @@
 import { api, catalogName, type Json } from './api'
+import { catalogKeyForType } from './catalog-list'
+import { inCatalog } from './catalog-scope'
 import { readIndexed } from './index-fields'
 import { uiLanguage } from './i18n'
 
@@ -79,9 +81,10 @@ export async function searchPeerArticles(
   const options: PeerPickOption[] = []
   const seen = new Set<string>()
 
+  const catalog = await catalogKeyForType('article')
   if (variants.length > 0) {
     try {
-      const exact = await api.get('/v1/search', { params: { query: { q: '*', filter: gtinExactFilter(variants), per_page: perPage, lang: uiLanguage } } })
+      const exact = await inCatalog(catalog, () => api.get('/v1/search', { params: { query: { q: '*', filter: gtinExactFilter(variants), per_page: perPage, lang: uiLanguage } } }))
       pushHits(exact, defs, options, seen)
     } catch {
       // Fall through to q= — filter translation / Typesense errors must not blank the list.
@@ -90,7 +93,7 @@ export async function searchPeerArticles(
 
   // Text and digit prefixes: searchable blob includes gtin when indexed searchable.
   try {
-    const text = await api.get('/v1/search', { params: { query: { q: needle || '*', filter: 'type_key:=article', per_page: perPage, lang: uiLanguage } } })
+    const text = await inCatalog(catalog, () => api.get('/v1/search', { params: { query: { q: needle || '*', filter: 'type_key:=article', per_page: perPage, lang: uiLanguage } } }))
     pushHits(text, defs, options, seen)
   } catch {
     /* ignore */
