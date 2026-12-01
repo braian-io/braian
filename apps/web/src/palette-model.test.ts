@@ -125,6 +125,16 @@ describe('palette rows', () => {
     expect(selectedObjectId(picked[0]!)).toBe('new')
   })
 
+  it('highlights the first search hit when the title does not contain the query', () => {
+    const hits: PaletteItem[] = [
+      { id: 'hit:ched', group: 'search', title: 'SYN-000052 · Organic Cheddar 53', subtitle: 'Open product' },
+      { id: 'hit:feta', group: 'search', title: 'SYN-000035 · Feta 36', subtitle: 'Open product' },
+    ]
+    const rows = visibleRows('cheese', [], hits, {})
+    expect(paletteMatchScore(hits[0]!, 'cheese')).toBe(0)
+    expect(rows[resolveActiveAfterQuery(rows, 'cheese') ?? -1]?.id).toBe('hit:ched')
+  })
+
   it('remembers a palette row in the same store the list reads back', () => {
     const store = memoryStorage()
     rememberPaletteItem(

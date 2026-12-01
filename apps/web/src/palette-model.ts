@@ -428,7 +428,10 @@ export function activeAfterQuery(rows: PaletteItem[], query: string): number | n
   rows.forEach((row, index) => {
     if (row.group === 'ask' || row.group === 'recent') return
     const value = paletteMatchScore(row, query)
-    if (value > bestScore) {
+    // Search can return a hit whose title does not contain the query
+    // (typo tolerance). That row still needs a highlight so arrows and Enter
+    // have a place to start. A later row replaces it only with a higher score.
+    if (best < 0 || value > bestScore) {
       bestScore = value
       best = index
     }
