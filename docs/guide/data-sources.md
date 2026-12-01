@@ -121,19 +121,6 @@ menu and in **Ctrl+K**; the master catalog cannot be deleted, and **Key** cannot
 change after creation. Column headers show tooltips for **Key** and **Editable**.
 Source catalogs also offer **Infer model** and **Clean up** from the row menu.
 
-## Source catalogs and merges
-
-The `Sources` workspace also contains `Merge profiles`, `Merge runs`, and `Ownership`.
-A merge profile ties a source catalog to the master catalog. Its form includes
-`Profile key`, `Profile name`, `Source catalog`, `Mode` (`Manual` or `Continuous`),
-`Schedule`, `Match attribute`, `Master key`, `Attribute map`, `When nothing matches`
-(`Skip` or `Create`), and `When the source deletes` (`Ignore` or `Propagate`). The
-actions are `Save profile`, `Dry run`, and `Run merge`.
-
-`Merge runs` shows the result of merge runs, and `Ownership` shows which catalog owns
-which objects. These views are for catalogs that are fed from another system; a
-single-catalog workspace may never need them.
-
 ## Imports
 
 To bring rows in from a file, press `Ctrl+K` and choose `Import file…`, or drag an

@@ -196,6 +196,11 @@ fn template_name() -> String {
         include_str!("../migrations/V43__soft_delete.sql"),
         include_str!("../migrations/V44__proposal_recoveries.sql"),
         include_str!("../migrations/V45__agent_session_title.sql"),
+        include_str!("../migrations/V46__structure_tree_view_binding.sql"),
+        include_str!("../migrations/V47__trash_view.sql"),
+        include_str!("../migrations/V48__assortment_members.sql"),
+        include_str!("../migrations/V49__view_updated_at.sql"),
+        include_str!("../migrations/V50__remove_merge.sql"),
     ];
     for sql in sqls {
         for byte in sql.as_bytes() {

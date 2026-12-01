@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { objectKeyFromValues } from './url-public'
 import { urlObjectTypeKey, useReadableUrl } from './use-readable-url'
 import { ImportMappingsView } from './import/mappings-view'
-import { CatalogsView, MergeProfilesView, MergeRunsView, OwnershipView } from './catalogs/views'
+import { CatalogsView } from './catalogs/views'
 import { flushSync } from 'react-dom'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Plus } from 'lucide-react'
@@ -3379,9 +3379,6 @@ function ViewBody({ view, session, workspace }: { view: View; session: Session; 
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
   if (view.type === 'import_mappings') return <ImportMappingsView />
   if (view.type === 'catalogs') return <CatalogsView />
-  if (view.type === 'merge_profiles') return <MergeProfilesView />
-  if (view.type === 'ownership_rules') return <OwnershipView />
-  if (view.type === 'merge_runs') return <MergeRunsView />
   if (view.type === 'batch_log') return <BatchLog />
   if (view.type === 'job_history') return <JobHistory view={view} />
   if (view.type === 'embed') return <EmbedView session={session} view={view} />

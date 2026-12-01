@@ -34,7 +34,6 @@ braian-events = { path = "crates/events" }
 braian-search = { path = "crates/search" }
 braian-api = { path = "crates/api" }
 braian-indexer = { path = "crates/indexer" }
-braian-merge = { path = "crates/merge" }
 braian-config = { path = "crates/config" }
 
 anyhow = "1"

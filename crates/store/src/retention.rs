@@ -23,8 +23,6 @@ pub struct PurgeCounts {
     pub workspaces: u64,
     pub assortments: u64,
     pub import_mappings: u64,
-    pub merge_links: u64,
-    pub merge_profiles: u64,
     pub catalogs: u64,
 }
 
@@ -69,14 +67,6 @@ impl Store {
             &[&cutoff],
         )
         .await?;
-        counts.merge_links += tx
-            .execute(
-                "DELETE FROM merge_links
-                 WHERE source_object_id IN (SELECT id FROM doomed_objects)
-                    OR master_object_id IN (SELECT id FROM doomed_objects)",
-                &[],
-            )
-            .await?;
         tx.execute(
             "DELETE FROM links
              WHERE object_id IN (SELECT id FROM doomed_objects)
@@ -102,12 +92,6 @@ impl Store {
             )
             .await?;
 
-        counts.merge_links += tx
-            .execute(
-                "DELETE FROM merge_links WHERE deleted_at IS NOT NULL AND deleted_at < $1",
-                &[&cutoff],
-            )
-            .await?;
         counts.views = tx
             .execute(
                 "DELETE FROM views WHERE deleted_at IS NOT NULL AND deleted_at < $1",
@@ -161,40 +145,6 @@ impl Store {
             )
             .await?;
 
-        let profile_ids: Vec<Uuid> = tx
-            .query(
-                "SELECT id FROM merge_profiles WHERE deleted_at IS NOT NULL AND deleted_at < $1",
-                &[&cutoff],
-            )
-            .await?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        if !profile_ids.is_empty() {
-            counts.merge_links += tx
-                .execute(
-                    "DELETE FROM merge_links WHERE profile_id = ANY($1)",
-                    &[&profile_ids],
-                )
-                .await?;
-            tx.execute(
-                "DELETE FROM merge_run_rows WHERE profile_id = ANY($1)",
-                &[&profile_ids],
-            )
-            .await?;
-            tx.execute(
-                "DELETE FROM merge_profile_revisions WHERE profile_id = ANY($1)",
-                &[&profile_ids],
-            )
-            .await?;
-            counts.merge_profiles = tx
-                .execute(
-                    "DELETE FROM merge_profiles WHERE id = ANY($1)",
-                    &[&profile_ids],
-                )
-                .await?;
-        }
-
         let catalog_ids: Vec<Uuid> = tx
             .query(
                 "SELECT id FROM catalogs
@@ -224,26 +174,6 @@ pub(crate) async fn purge_catalog_contents(
     tx: &tokio_postgres::Transaction<'_>,
     id: Uuid,
 ) -> Result<(), Error> {
-    tx.execute(
-        "DELETE FROM merge_links WHERE profile_id IN (SELECT id FROM merge_profiles WHERE source_catalog_id = $1)",
-        &[&id],
-    )
-    .await?;
-    tx.execute(
-        "DELETE FROM merge_run_rows WHERE profile_id IN (SELECT id FROM merge_profiles WHERE source_catalog_id = $1)",
-        &[&id],
-    )
-    .await?;
-    tx.execute(
-        "DELETE FROM merge_profile_revisions WHERE profile_id IN (SELECT id FROM merge_profiles WHERE source_catalog_id = $1)",
-        &[&id],
-    )
-    .await?;
-    tx.execute(
-        "DELETE FROM merge_profiles WHERE source_catalog_id = $1",
-        &[&id],
-    )
-    .await?;
     tx.execute("DELETE FROM changes WHERE catalog_id = $1", &[&id])
         .await?;
     tx.execute(

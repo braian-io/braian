@@ -95,19 +95,20 @@ demo-7:
 demo-8:
     cargo check -p braian-api --offline --tests
 
-# Fas 9: ren merge-plan, inklusive 100k planer i minnet.
+# Fas 9–10: merge är borttagen ur kärnan (V50).
 demo-9:
-    cargo test -p braian-merge -- --nocapture
+    test ! -e crates/merge
+    test -f crates/store/migrations/V50__remove_merge.sql
 
-# Fas 10: körningen och cursorn kompilerar med API:t.
 demo-10:
-    cargo test -p braian-merge -- --nocapture
+    test ! -e crates/merge
+    test -f crates/store/migrations/V50__remove_merge.sql
 
 # Fas 11: katalogetiketten och kommandopaletten ligger i webbklienten.
 demo-11:
     cargo check -p braian-api --offline
 
-# Fas 12: seed av källkataloger och sap-brand kompilerar med servern.
+# Fas 12: seed av källkataloger kompilerar med servern.
 demo-12:
     cargo check -p braian-server --offline --tests
 

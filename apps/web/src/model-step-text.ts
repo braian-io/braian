@@ -292,16 +292,10 @@ export function modelStepSentence(step: Json, defs: Json | undefined): string {
       return 'Save catalog'
     case 'delete_catalog':
       return 'Delete catalog'
-    case 'upsert_merge_profile':
-      return 'Save merge profile'
-    case 'delete_merge_profile':
-      return 'Delete merge profile'
     case 'upsert_workspace_template':
       return 'Save workspace template'
     case 'delete_workspace_template':
       return 'Delete workspace template'
-    case 'set_ownership_rules':
-      return 'Update ownership rules'
     case 'set_languages':
       return 'Update languages'
     default:

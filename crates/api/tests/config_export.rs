@@ -78,8 +78,7 @@ async fn call(
 }
 
 async fn seed_extras(db: &TestDb) {
-    let sap = db
-        .store()
+    db.store()
         .create_catalog(
             braian_store::CatalogId::new(),
             "sap",
@@ -87,31 +86,6 @@ async fn seed_extras(db: &TestDb) {
             braian_store::CatalogKind::Source,
             true,
         )
-        .await
-        .unwrap();
-    db.store()
-        .put_merge_profile(
-            uuid::Uuid::now_v7(),
-            "sap-brand",
-            "SAP brand",
-            sap.id,
-            &json!({
-                "match_attributes": ["number"],
-                "master_key": "number",
-                "attributes": [{ "source": "brand", "target": "brand" }],
-                "on_no_match": "create",
-                "on_delete": "ignore",
-                "owns_existence_for": ["product"]
-            }),
-            "manual",
-        )
-        .await
-        .unwrap();
-    db.store()
-        .put_ownership_rules(&json!([{
-            "attribute": "brand",
-            "profiles": ["sap-brand"]
-        }]))
         .await
         .unwrap();
 }
@@ -256,7 +230,7 @@ async fn schema_is_served_and_requires_a_token() {
 }
 
 #[tokio::test]
-async fn export_includes_catalogs_merge_profiles_and_ownership() {
+async fn export_includes_catalogs() {
     let (db, app) = app().await;
     seed_extras(&db).await;
 
@@ -264,9 +238,8 @@ async fn export_includes_catalogs_merge_profiles_and_ownership() {
     assert_eq!(status, StatusCode::OK);
     let yaml = String::from_utf8(body).unwrap();
     assert!(yaml.contains("kind: Catalog"), "{yaml}");
-    assert!(yaml.contains("kind: MergeProfile"), "{yaml}");
-    assert!(yaml.contains("kind: Ownership"), "{yaml}");
-    assert!(yaml.contains("sourceCatalog: sap"), "{yaml}");
+    assert!(!yaml.contains("kind: MergeProfile"), "{yaml}");
+    assert!(!yaml.contains("kind: Ownership"), "{yaml}");
     assert!(yaml.contains("catalogKind: master"), "{yaml}");
     assert!(!yaml.contains("018f1000-"), "ids leaked into YAML: {yaml}");
 
@@ -286,8 +259,8 @@ async fn export_includes_catalogs_merge_profiles_and_ownership() {
         .filter_map(|document| document["kind"].as_str())
         .collect();
     assert!(kinds.contains(&"Catalog"), "{kinds:?}");
-    assert!(kinds.contains(&"MergeProfile"), "{kinds:?}");
-    assert!(kinds.contains(&"Ownership"), "{kinds:?}");
+    assert!(!kinds.contains(&"MergeProfile"), "{kinds:?}");
+    assert!(!kinds.contains(&"Ownership"), "{kinds:?}");
     assert!(
         !String::from_utf8_lossy(&body).contains("018f1000-"),
         "ids leaked into JSON"
@@ -313,51 +286,13 @@ async fn export_includes_catalogs_merge_profiles_and_ownership() {
     );
     assert!(names.contains(&"catalogs/sap.yaml".to_owned()), "{names:?}");
     assert!(
-        names.contains(&"merge-profiles/sap-brand.yaml".to_owned()),
+        names
+            .iter()
+            .all(|name| !name.starts_with("merge-profiles/")),
         "{names:?}"
     );
     assert!(
-        names.contains(&"ownership/ownership.yaml".to_owned()),
+        names.iter().all(|name| !name.starts_with("ownership/")),
         "{names:?}"
-    );
-}
-
-#[tokio::test]
-async fn export_reports_a_merge_profile_with_a_missing_source_catalog() {
-    let (db, app) = app().await;
-    seed_extras(&db).await;
-
-    let (client, connection) = tokio_postgres::connect(&db.database_url(), tokio_postgres::NoTls)
-        .await
-        .expect("test database connection");
-    tokio::spawn(connection);
-    client
-        .batch_execute(
-            "ALTER TABLE merge_profiles DROP CONSTRAINT merge_profiles_source_catalog_id_fkey",
-        )
-        .await
-        .expect("drop the source catalog reference for the test");
-    client
-        .execute("DELETE FROM catalogs WHERE key = 'sap'", &[])
-        .await
-        .expect("remove the source catalog");
-
-    let (status, _, body) = call(
-        &app,
-        "GET",
-        "/v1/config/export?format=json",
-        Some(HUMAN),
-        &[],
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    let problem: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(problem["code"], "missing_catalog", "{problem}");
-    assert!(
-        problem["detail"].as_str().is_some_and(
-            |detail| detail.contains("merge profile sap-brand references missing catalog")
-        ),
-        "{problem}"
     );
 }

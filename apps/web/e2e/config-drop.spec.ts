@@ -83,15 +83,11 @@ test('an unchanged config export shows no changes', async ({ page }) => {
   await expect(dialog.getByText('Close', { exact: true })).toBeVisible()
 })
 
-test('a config drop applies catalog, merge profile and ownership documents', async ({ page }) => {
+test('a config drop applies a catalog document', async ({ page }) => {
   await login(page)
   const suffix = Date.now().toString(36)
   const catalogKey = `drop-source-${suffix}`
-  const profileKey = `drop-profile-${suffix}`
 
-  const ownership = await page.request.get('/v1/merge/ownership')
-  expect(ownership.ok()).toBeTruthy()
-  const rules = (await ownership.json()) as unknown[]
   const documents = [
     {
       apiVersion: 'braian.io/v1',
@@ -101,34 +97,12 @@ test('a config drop applies catalog, merge profile and ownership documents', asy
       catalogKind: 'source',
       editable: true,
     },
-    {
-      apiVersion: 'braian.io/v1',
-      kind: 'MergeProfile',
-      key: profileKey,
-      name: `Drop profile ${suffix}`,
-      sourceCatalog: catalogKey,
-      spec: {
-        match_attributes: ['number'],
-        master_key: 'number',
-        attributes: [{ source: 'brand', target: 'brand' }],
-        on_no_match: 'create',
-        on_delete: 'ignore',
-      },
-      runMode: 'manual',
-    },
-    {
-      apiVersion: 'braian.io/v1',
-      kind: 'Ownership',
-      rules: [...rules, { attribute: 'brand', profiles: [profileKey] }],
-    },
   ]
   const yaml = documents.map((document) => `---\n${dump(document)}`).join('')
   await dropFile(page, 'catalog.yaml', yaml)
   const dialog = page.getByTestId('config-apply-dialog')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByTestId('config-plan-catalog')).toBeVisible()
-  await expect(dialog.getByTestId('config-plan-merge_profile')).toBeVisible()
-  await expect(dialog.getByTestId('config-plan-ownership')).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Create proposal' }).click()
   await expect(dialog).toContainText('Proposal created')
@@ -145,7 +119,7 @@ test('a config drop applies catalog, merge profile and ownership documents', asy
   const acceptedBody = (await accepted.json()) as { failed?: unknown[] }
   expect(acceptedBody.failed ?? []).toHaveLength(0)
 
-  const profiles = await page.request.get('/v1/merge/profiles')
-  expect(profiles.ok()).toBeTruthy()
-  expect(await profiles.text()).toContain(profileKey)
+  const catalogs = await page.request.get('/v1/catalogs')
+  expect(catalogs.ok()).toBeTruthy()
+  expect(await catalogs.text()).toContain(catalogKey)
 })

@@ -1,9 +1,8 @@
-//! Export and plan for catalogs, merge profiles, workspace templates and ownership rules.
+//! Export and plan for catalogs and workspace templates.
 
 use braian_config::{
     ApiVersion, CatalogDocument, CatalogKind, CatalogSourceKind, ConfigDocument, ConfigExtras,
-    MergeModeConfig, MergeProfileDocument, MergeProfileKind, OwnershipDocument, OwnershipKind,
-    OwnershipRuleConfig, PlanAction, PlanKind, WorkspaceTemplateDocument, WorkspaceTemplateKind,
+    PlanAction, PlanKind, WorkspaceTemplateDocument, WorkspaceTemplateKind, check_removed_kinds,
     export_documents_with, plan_documents_with,
 };
 use braian_model::DefinitionSet;
@@ -39,24 +38,6 @@ fn extras() -> ConfigExtras {
                 editable: true,
             },
         ],
-        merge_profiles: vec![MergeProfileDocument {
-            api_version: ApiVersion::BraianIoV1,
-            kind: MergeProfileKind::MergeProfile,
-            key: "sap-brand".into(),
-            renamed_from: None,
-            mode: None,
-            name: "SAP brand".into(),
-            source_catalog: "sap".into(),
-            spec: json!({
-                "match_attributes": ["number"],
-                "master_key": "number",
-                "attributes": [{ "source": "brand", "target": "brand" }],
-                "on_no_match": "create",
-                "on_delete": "ignore",
-                "owns_existence_for": ["product"]
-            }),
-            run_mode: MergeModeConfig::Manual,
-        }],
         workspace_templates: vec![WorkspaceTemplateDocument {
             api_version: ApiVersion::BraianIoV1,
             kind: WorkspaceTemplateKind::WorkspaceTemplate,
@@ -68,16 +49,6 @@ fn extras() -> ConfigExtras {
                 "views": [{ "type": "object_table", "title": "Suppliers", "typeKey": "supplier" }]
             }),
         }],
-        ownership: Some(OwnershipDocument {
-            api_version: ApiVersion::BraianIoV1,
-            kind: OwnershipKind::Ownership,
-            mode: None,
-            rules: vec![OwnershipRuleConfig {
-                attribute: "brand".into(),
-                language: None,
-                profiles: vec!["sap-brand".into()],
-            }],
-        }),
     }
 }
 
@@ -102,9 +73,9 @@ fn new_kinds_export_and_roundtrip_without_ids() {
     let documents = export_documents_with(&definitions(), &extras()).expect("export");
     let kinds: Vec<&str> = documents.iter().map(ConfigDocument::kind_name).collect();
     assert!(kinds.contains(&"Catalog"), "{kinds:?}");
-    assert!(kinds.contains(&"MergeProfile"), "{kinds:?}");
     assert!(kinds.contains(&"WorkspaceTemplate"), "{kinds:?}");
-    assert!(kinds.contains(&"Ownership"), "{kinds:?}");
+    assert!(!kinds.contains(&"MergeProfile"), "{kinds:?}");
+    assert!(!kinds.contains(&"Ownership"), "{kinds:?}");
 
     let json = serde_json::to_string(&documents).expect("json");
     let from_json: Vec<ConfigDocument> = serde_json::from_str(&json).expect("json roundtrip");
@@ -116,10 +87,10 @@ fn new_kinds_export_and_roundtrip_without_ids() {
     assert!(!json.contains("018f0000-"), "ids leaked into JSON: {json}");
     assert!(!yaml.contains("018f0000-"), "ids leaked into YAML: {yaml}");
     assert!(yaml.contains("kind: Catalog"), "{yaml}");
-    assert!(yaml.contains("kind: MergeProfile"), "{yaml}");
     assert!(yaml.contains("kind: WorkspaceTemplate"), "{yaml}");
-    assert!(yaml.contains("kind: Ownership"), "{yaml}");
-    assert!(yaml.contains("sourceCatalog: sap"), "{yaml}");
+    assert!(!yaml.contains("kind: MergeProfile"), "{yaml}");
+    assert!(!yaml.contains("kind: Ownership"), "{yaml}");
+    assert!(yaml.contains("catalogKind: source"), "{yaml}");
 }
 
 #[test]
@@ -147,15 +118,6 @@ fn new_kinds_plan_create_update_rename_and_delete() {
     sap.renamed_from = Some("sap".into());
     sap.key = "sap-erp".into();
 
-    let profile = documents
-        .iter_mut()
-        .find_map(|document| match document {
-            ConfigDocument::MergeProfile(profile) if profile.key == "sap-brand" => Some(profile),
-            _ => None,
-        })
-        .expect("sap-brand profile");
-    profile.name = "SAP brand v2".into();
-
     documents.push(ConfigDocument::Catalog(CatalogDocument {
         api_version: ApiVersion::BraianIoV1,
         kind: CatalogKind::Catalog,
@@ -166,16 +128,6 @@ fn new_kinds_plan_create_update_rename_and_delete() {
         catalog_kind: CatalogSourceKind::Source,
         editable: false,
     }));
-
-    let ownership = documents
-        .iter_mut()
-        .find_map(|document| match document {
-            ConfigDocument::Ownership(ownership) => Some(ownership),
-            _ => None,
-        })
-        .expect("ownership");
-    ownership.mode = Some(braian_config::ConfigMode::Full);
-    ownership.rules.clear();
 
     let plan = plan_documents_with(&defs, &extras, &documents).expect("plan");
     assert!(
@@ -197,23 +149,6 @@ fn new_kinds_plan_create_update_rename_and_delete() {
         "{:?}",
         plan.steps
     );
-    assert!(
-        plan.steps
-            .iter()
-            .any(|step| step.action == PlanAction::Update
-                && step.kind == PlanKind::MergeProfile
-                && step.key == "sap-brand"
-                && step.fields.contains(&"name".to_owned())),
-        "{:?}",
-        plan.steps
-    );
-    let ownership = plan
-        .steps
-        .iter()
-        .find(|step| step.kind == PlanKind::Ownership)
-        .expect("ownership step");
-    assert_eq!(ownership.action, PlanAction::Update);
-    assert!(ownership.destructive, "{:?}", plan.steps);
 
     let mut delete_documents = documents.clone();
     for document in &mut delete_documents {
@@ -235,14 +170,6 @@ fn new_kinds_plan_create_update_rename_and_delete() {
     assert_eq!(catalog.key, "master");
     assert!(catalog.destructive);
     assert!(catalog.purge.is_some());
-    let ownership = blocked_delete
-        .steps
-        .iter()
-        .find(|step| step.kind == PlanKind::Ownership)
-        .expect("ownership step");
-    assert_eq!(ownership.action, PlanAction::Update);
-    assert!(ownership.destructive);
-    assert!(ownership.purge.is_some());
 }
 
 #[test]
@@ -341,23 +268,7 @@ fn apply_builds_changes_for_the_new_kinds() {
     assert!(
         application.changes.iter().any(|change| matches!(
             change,
-            ModelChange::UpsertMergeProfile { profile } if profile.key == "sap-brand" && profile.source_catalog == "sap"
-        )),
-        "{:?}",
-        application.changes
-    );
-    assert!(
-        application.changes.iter().any(|change| matches!(
-            change,
             ModelChange::UpsertWorkspaceTemplate { template } if template.key == "supplier-review"
-        )),
-        "{:?}",
-        application.changes
-    );
-    assert!(
-        application.changes.iter().any(|change| matches!(
-            change,
-            ModelChange::SetOwnershipRules { rules } if rules.iter().any(|rule| rule.attribute == "brand")
         )),
         "{:?}",
         application.changes
@@ -382,4 +293,42 @@ fn the_schema_accepts_new_kind_documents() {
             "schema rejected exported document: {value}"
         );
     }
+}
+
+#[test]
+fn removed_merge_kinds_are_rejected_before_any_apply() {
+    let merge = json!({
+        "apiVersion": "braian.io/v1",
+        "kind": "MergeProfile",
+        "key": "sap-brand",
+        "name": "SAP brand",
+        "sourceCatalog": "sap",
+        "spec": {},
+        "runMode": "manual"
+    });
+    let error = check_removed_kinds(&merge).expect_err("merge profile");
+    let message = error.to_string();
+    assert!(message.contains("removed from Braian"), "{message}");
+    assert!(message.contains("nothing else in the batch"), "{message}");
+
+    let ownership = json!({
+        "apiVersion": "braian.io/v1",
+        "kind": "Ownership",
+        "rules": []
+    });
+    assert!(check_removed_kinds(&ownership).is_err());
+
+    let mixed = json!([
+        {
+            "apiVersion": "braian.io/v1",
+            "kind": "Catalog",
+            "key": "erp",
+            "name": "ERP",
+            "catalogKind": "source",
+            "editable": true
+        },
+        merge
+    ]);
+    assert!(check_removed_kinds(&mixed).is_err());
+    assert!(check_removed_kinds(&json!([])).is_ok());
 }

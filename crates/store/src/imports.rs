@@ -60,6 +60,25 @@ pub struct ImportRowOut {
 }
 
 impl Store {
+    /// Live object keys of one type in the current catalog. Snapshot import
+    /// uses this to soft-delete keys the file did not mention.
+    pub async fn live_keys(&self, type_id: Uuid) -> Result<Vec<(Uuid, String, i64)>, Error> {
+        let client = self.checkout().await?;
+        let rows = client
+            .query(
+                "SELECT id, key, version FROM objects
+                 WHERE catalog_id = braian_catalog() AND type_id = $1
+                   AND deleted_at IS NULL AND key IS NOT NULL
+                 ORDER BY key",
+                &[&type_id],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2)))
+            .collect())
+    }
+
     pub async fn insert_import_session(
         &self,
         id: Uuid,

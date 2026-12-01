@@ -9,18 +9,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use braian_model::{
     Attribute, AttributeId, AttributeKind, Cardinality, Catalog, CatalogKind as ModelCatalogKind,
     Class, ClassId, DataPurge, DefinitionSet, Group, GroupId, IndexFlags, LanguageTag, LinkLabel,
-    LinkSpec, MergeProfile, MergeProfileMode, ModelChange, ObjectType, OwnershipRule,
-    SharedValueList, Structure, StructureId, TextForm, TypeId, TypeKind, Unit, UnitFamily,
-    UnitFamilyId, Uuid, ValueOption, WorkspaceTemplate, purge_for,
+    LinkSpec, ModelChange, ObjectType, SharedValueList, Structure, StructureId, TextForm, TypeId,
+    TypeKind, Unit, UnitFamily, UnitFamilyId, Uuid, ValueOption, WorkspaceTemplate, purge_for,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     AttributeConfig, CatalogDocument, ClassConfig, ConfigDocument, ConfigError, ConfigExtras,
-    GroupConfig, MergeProfileDocument, ModelDocument, OwnershipDocument, StructureConfig,
-    TypeConfig, UnitFamilyDocument, ValueListDocument, WorkspaceTemplateDocument,
-    export_documents_with,
+    GroupConfig, ModelDocument, StructureConfig, TypeConfig, UnitFamilyDocument, ValueListDocument,
+    WorkspaceTemplateDocument, export_documents_with,
 };
 
 /// How a document treats entities missing from it.
@@ -56,9 +54,7 @@ pub enum PlanKind {
     ValueList,
     UnitFamily,
     Catalog,
-    MergeProfile,
     WorkspaceTemplate,
-    Ownership,
 }
 
 /// Stored rows a destructive step touches.
@@ -163,19 +159,10 @@ struct Desired {
     catalogs_present: bool,
     catalogs_full: bool,
     catalogs: BTreeMap<String, CatalogDocument>,
-    merge_profiles_present: bool,
-    merge_profiles_full: bool,
-    merge_profiles: BTreeMap<String, MergeProfileDocument>,
     workspace_templates_present: bool,
     workspace_templates_full: bool,
     workspace_templates: BTreeMap<String, WorkspaceTemplateDocument>,
-    ownership_present: bool,
-    ownership_full: bool,
-    ownership: BTreeMap<String, OwnershipDocument>,
 }
-
-/// The ownership document is a singleton, so plan steps use this key.
-const OWNERSHIP_KEY: &str = "ownership";
 
 /// Plan every create, update, rename and delete step from `documents`.
 ///
@@ -188,8 +175,8 @@ pub fn plan_documents(
     plan_documents_with(current, &ConfigExtras::default(), documents)
 }
 
-/// Like [`plan_documents`], also comparing catalogs, merge profiles,
-/// workspace templates and ownership rules supplied by the caller.
+/// Like [`plan_documents`], also comparing catalogs and workspace templates
+/// supplied by the caller.
 pub fn plan_documents_with(
     current: &DefinitionSet,
     extras: &ConfigExtras,
@@ -200,9 +187,7 @@ pub fn plan_documents_with(
     let mut current_value_lists = BTreeMap::new();
     let mut current_unit_families = BTreeMap::new();
     let mut current_catalogs = BTreeMap::new();
-    let mut current_merge_profiles = BTreeMap::new();
     let mut current_workspace_templates = BTreeMap::new();
-    let mut current_ownership = BTreeMap::new();
     for document in &current_documents {
         match document {
             ConfigDocument::Model(model) => existing = view_from_model(model)?,
@@ -215,14 +200,8 @@ pub fn plan_documents_with(
             ConfigDocument::Catalog(catalog) => {
                 current_catalogs.insert(catalog.key.clone(), catalog.clone());
             }
-            ConfigDocument::MergeProfile(profile) => {
-                current_merge_profiles.insert(profile.key.clone(), profile.clone());
-            }
             ConfigDocument::WorkspaceTemplate(template) => {
                 current_workspace_templates.insert(template.key.clone(), template.clone());
-            }
-            ConfigDocument::Ownership(ownership) => {
-                current_ownership.insert(OWNERSHIP_KEY.to_owned(), ownership.clone());
             }
         }
     }
@@ -396,17 +375,6 @@ pub fn plan_documents_with(
     ));
 
     steps.extend(plan_section(
-        &current_merge_profiles,
-        &desired.merge_profiles,
-        PlanKind::MergeProfile,
-        desired.merge_profiles_present && desired.merge_profiles_full,
-        |_, item| item.renamed_from.clone(),
-        changed_fields,
-        |_, _| Some(non_counting_purge()),
-        |_, _, _, _| None,
-    ));
-
-    steps.extend(plan_section(
         &current_workspace_templates,
         &desired.workspace_templates,
         PlanKind::WorkspaceTemplate,
@@ -415,17 +383,6 @@ pub fn plan_documents_with(
         changed_fields,
         |_, _| Some(non_counting_purge()),
         |_, _, _, _| None,
-    ));
-
-    steps.extend(plan_section(
-        &current_ownership,
-        &desired.ownership,
-        PlanKind::Ownership,
-        desired.ownership_present && desired.ownership_full,
-        |_, _| None,
-        changed_fields,
-        |_, _| Some(non_counting_purge()),
-        |_, before, after, _| ownership_update_purge(before, after),
     ));
 
     Ok(ConfigPlan { steps })
@@ -470,16 +427,6 @@ fn desired_from(documents: &[ConfigDocument]) -> Result<Desired, ConfigError> {
                     "catalog",
                 )?;
             }
-            ConfigDocument::MergeProfile(profile) => {
-                desired.merge_profiles_present = true;
-                desired.merge_profiles_full |= profile.mode == Some(ConfigMode::Full);
-                insert_entity(
-                    &mut desired.merge_profiles,
-                    profile.key.clone(),
-                    profile.clone(),
-                    "merge profile",
-                )?;
-            }
             ConfigDocument::WorkspaceTemplate(template) => {
                 desired.workspace_templates_present = true;
                 desired.workspace_templates_full |= template.mode == Some(ConfigMode::Full);
@@ -488,16 +435,6 @@ fn desired_from(documents: &[ConfigDocument]) -> Result<Desired, ConfigError> {
                     template.key.clone(),
                     template.clone(),
                     "workspace template",
-                )?;
-            }
-            ConfigDocument::Ownership(ownership) => {
-                desired.ownership_present = true;
-                desired.ownership_full |= ownership.mode == Some(ConfigMode::Full);
-                insert_entity(
-                    &mut desired.ownership,
-                    OWNERSHIP_KEY.to_owned(),
-                    ownership.clone(),
-                    "ownership",
                 )?;
             }
         }
@@ -873,14 +810,6 @@ fn unit_family_update_purge(
     purge(current, removed)
 }
 
-fn ownership_update_purge(
-    before: &OwnershipDocument,
-    after: &OwnershipDocument,
-) -> Option<DataPurge> {
-    let removed = before.rules.iter().any(|rule| !after.rules.contains(rule));
-    removed.then(non_counting_purge)
-}
-
 fn delete_purge(
     current: &DefinitionSet,
     kind: PlanKind,
@@ -922,11 +851,7 @@ fn delete_purge(
         PlanKind::UnitFamily => ModelChange::DeleteUnitFamily {
             key: key.to_owned(),
         },
-        PlanKind::Language
-        | PlanKind::Catalog
-        | PlanKind::MergeProfile
-        | PlanKind::WorkspaceTemplate
-        | PlanKind::Ownership => {
+        PlanKind::Language | PlanKind::Catalog | PlanKind::WorkspaceTemplate => {
             return Some(non_counting_purge());
         }
     };
@@ -966,8 +891,8 @@ pub fn apply_documents(
     apply_documents_with(current, &ConfigExtras::default(), documents)
 }
 
-/// Like [`apply_documents`], also comparing catalogs, merge profiles,
-/// workspace templates and ownership rules supplied by the caller.
+/// Like [`apply_documents`], also comparing catalogs and workspace templates
+/// supplied by the caller.
 pub fn apply_documents_with(
     current: &DefinitionSet,
     extras: &ConfigExtras,
@@ -975,13 +900,12 @@ pub fn apply_documents_with(
 ) -> Result<ConfigApplication, ConfigError> {
     let plan = plan_documents_with(current, extras, documents)?;
     let desired = desired_from(documents)?;
-    let changes = changes_for(current, extras, &desired, &plan)?;
+    let changes = changes_for(current, &desired, &plan)?;
     Ok(ConfigApplication { plan, changes })
 }
 
 fn changes_for(
     current: &DefinitionSet,
-    extras: &ConfigExtras,
     desired: &Desired,
     plan: &ConfigPlan,
 ) -> Result<Vec<ModelChange>, ConfigError> {
@@ -1126,24 +1050,14 @@ fn changes_for(
             }),
             // Group and class deletes arrive with their structure upsert.
             // Language deletes are part of the SetLanguages change above.
-            // Catalogs, merge profiles, workspace templates and ownership are
-            // added after this loop.
+            // Catalogs and workspace templates are added after this loop.
             PlanKind::Group
             | PlanKind::Class
             | PlanKind::Language
             | PlanKind::Catalog
-            | PlanKind::MergeProfile
-            | PlanKind::WorkspaceTemplate
-            | PlanKind::Ownership => {}
+            | PlanKind::WorkspaceTemplate => {}
         }
     }
-
-    let deleted_catalogs: BTreeSet<&str> = plan
-        .steps
-        .iter()
-        .filter(|step| step.kind == PlanKind::Catalog && step.action == PlanAction::Delete)
-        .map(|step| step.key.as_str())
-        .collect();
 
     for step in plan
         .steps
@@ -1176,42 +1090,6 @@ fn changes_for(
     for step in plan
         .steps
         .iter()
-        .filter(|step| step.kind == PlanKind::MergeProfile)
-    {
-        if step.action == PlanAction::Delete {
-            let cascaded = extras
-                .merge_profiles
-                .iter()
-                .find(|profile| profile.key == step.key)
-                .is_some_and(|profile| deleted_catalogs.contains(profile.source_catalog.as_str()));
-            if !cascaded {
-                changes.push(ModelChange::DeleteMergeProfile {
-                    key: step.key.clone(),
-                });
-            }
-            continue;
-        }
-        let Some(profile) = desired.merge_profiles.get(&step.key) else {
-            continue;
-        };
-        changes.push(ModelChange::UpsertMergeProfile {
-            profile: Box::new(MergeProfile {
-                key: profile.key.clone(),
-                renamed_from: profile.renamed_from.clone(),
-                name: profile.name.clone(),
-                source_catalog: profile.source_catalog.clone(),
-                spec: profile.spec.clone(),
-                mode: match profile.run_mode {
-                    crate::MergeModeConfig::Manual => MergeProfileMode::Manual,
-                    crate::MergeModeConfig::Continuous => MergeProfileMode::Continuous,
-                },
-            }),
-        });
-    }
-
-    for step in plan
-        .steps
-        .iter()
         .filter(|step| step.kind == PlanKind::WorkspaceTemplate)
     {
         if step.action == PlanAction::Delete {
@@ -1231,29 +1109,6 @@ fn changes_for(
                 definition: template.definition.clone(),
             }),
         });
-    }
-
-    if plan
-        .steps
-        .iter()
-        .any(|step| step.kind == PlanKind::Ownership)
-    {
-        let rules = desired
-            .ownership
-            .get(OWNERSHIP_KEY)
-            .map(|ownership| {
-                ownership
-                    .rules
-                    .iter()
-                    .map(|rule| OwnershipRule {
-                        attribute: rule.attribute.clone(),
-                        language: rule.language.clone(),
-                        profiles: rule.profiles.clone(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        changes.push(ModelChange::SetOwnershipRules { rules });
     }
 
     Ok(changes)

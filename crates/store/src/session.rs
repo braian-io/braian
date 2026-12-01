@@ -518,6 +518,55 @@ pub async fn drop_database(client: &tokio_postgres::Client, name: &str) -> Resul
     Ok(())
 }
 
+impl Store {
+    /// Hard-deletes objects whose earliest create change carries a complete
+    /// merge origin. A later merge patch, or an incomplete origin, leaves the
+    /// object. Idempotent: a second call finds nothing left to remove.
+    pub async fn remove_merge_created_objects(&self) -> Result<Vec<(uuid::Uuid, String)>, Error> {
+        let client = self.checkout().await?;
+        let rows = client
+            .query(
+                "SELECT object_id, object_key FROM braian_remove_merge_created_objects()",
+                &[],
+            )
+            .await?;
+        let mut removed = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id: uuid::Uuid = row.get(0);
+            let key: String = row.get(1);
+            tracing::info!(%id, %key, "removed merge-created object");
+            removed.push((id, key));
+        }
+        Ok(removed)
+    }
+
+    /// Whether `name` (`schema.relation` or `relation`) is a live relation.
+    pub async fn relation_exists(&self, name: &str) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let exists: bool = client
+            .query_one("SELECT to_regclass($1) IS NOT NULL", &[&name])
+            .await?
+            .get(0);
+        Ok(exists)
+    }
+
+    /// Whether `table.column` exists in the current database.
+    pub async fn column_exists(&self, table: &str, column: &str) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let exists: bool = client
+            .query_one(
+                "SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2
+                )",
+                &[&table, &column],
+            )
+            .await?
+            .get(0);
+        Ok(exists)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::PoolConfig;

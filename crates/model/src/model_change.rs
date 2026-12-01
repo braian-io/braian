@@ -401,16 +401,6 @@ pub enum ModelChange {
         #[serde(alias = "id")]
         key: String,
     },
-    /// Creates or updates one merge profile. The key and source catalog key
-    /// resolve to ids when accepted.
-    UpsertMergeProfile {
-        profile: Box<MergeProfile>,
-    },
-    /// Removes one merge profile. The key resolves to an id when accepted.
-    DeleteMergeProfile {
-        #[serde(alias = "id")]
-        key: String,
-    },
     /// Creates or updates one workspace template. The key is its identity.
     UpsertWorkspaceTemplate {
         template: Box<WorkspaceTemplate>,
@@ -419,10 +409,6 @@ pub enum ModelChange {
     DeleteWorkspaceTemplate {
         #[serde(alias = "id")]
         key: String,
-    },
-    /// Replaces the whole ownership rule list. Profiles use their keys.
-    SetOwnershipRules {
-        rules: Vec<OwnershipRule>,
     },
     /// Replaces the language list, in the order callers read it back.
     SetLanguages {
@@ -448,25 +434,6 @@ pub struct Catalog {
     pub editable: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MergeProfileMode {
-    Manual,
-    Continuous,
-}
-
-/// One merge profile document in a model change. The source catalog uses its key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MergeProfile {
-    pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub renamed_from: Option<String>,
-    pub name: String,
-    pub source_catalog: String,
-    pub spec: serde_json::Value,
-    pub mode: MergeProfileMode,
-}
-
 /// One workspace template document in a model change. The key is its identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceTemplate {
@@ -475,16 +442,6 @@ pub struct WorkspaceTemplate {
     pub renamed_from: Option<String>,
     pub name: String,
     pub definition: serde_json::Value,
-}
-
-/// Which profiles own one master attribute and language. Profiles use their keys.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OwnershipRule {
-    pub attribute: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
-    pub profiles: Vec<String>,
 }
 
 /// One option on a value list, in the order the step names.
@@ -620,7 +577,6 @@ pub fn deletes_data(change: &ModelChange) -> bool {
             | ModelChange::DeleteUnitFamily { .. }
             | ModelChange::DeleteUnit { .. }
             | ModelChange::DeleteCatalog { .. }
-            | ModelChange::DeleteMergeProfile { .. }
             | ModelChange::DeleteWorkspaceTemplate { .. }
             | ModelChange::RemoveAttribute { .. }
             | ModelChange::DetachAttribute { .. }
@@ -701,14 +657,6 @@ fn reference_impact(mut impact: ChangeImpact, changes: &[ModelChange]) -> Change
             ModelChange::DeleteCatalog { key } => {
                 impact.lines.push(format!("Delete catalog {key}"));
             }
-            ModelChange::UpsertMergeProfile { profile } => {
-                impact
-                    .lines
-                    .push(format!("Save merge profile {}", profile.key));
-            }
-            ModelChange::DeleteMergeProfile { key } => {
-                impact.lines.push(format!("Delete merge profile {key}"));
-            }
             ModelChange::UpsertWorkspaceTemplate { template } => {
                 impact
                     .lines
@@ -718,9 +666,6 @@ fn reference_impact(mut impact: ChangeImpact, changes: &[ModelChange]) -> Change
                 impact
                     .lines
                     .push(format!("Delete workspace template {key}"));
-            }
-            ModelChange::SetOwnershipRules { .. } => {
-                impact.lines.push("Update ownership rules".to_owned());
             }
             _ => {}
         }
@@ -1501,12 +1446,9 @@ fn apply_one(defs: &mut DefinitionSet, change: &ModelChange) -> Result<(), Apply
         | ModelChange::DeleteUnitFamily { .. }
         | ModelChange::DeleteUnit { .. }
         | ModelChange::DeleteCatalog { .. }
-        | ModelChange::DeleteMergeProfile { .. }
         | ModelChange::DeleteWorkspaceTemplate { .. }
         | ModelChange::UpsertCatalog { .. }
-        | ModelChange::UpsertMergeProfile { .. }
-        | ModelChange::UpsertWorkspaceTemplate { .. }
-        | ModelChange::SetOwnershipRules { .. } => Ok(()),
+        | ModelChange::UpsertWorkspaceTemplate { .. } => Ok(()),
         ModelChange::SetLanguages { languages } => {
             crate::edit::set_languages(defs, languages.clone());
             Ok(())

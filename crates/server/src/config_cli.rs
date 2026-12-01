@@ -5,7 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use braian_config::{ConfigDocument, ConfigPlan, PlanAction, PlanAffected, PlanKind, PlanStep};
+use braian_config::{
+    ConfigDocument, ConfigPlan, PlanAction, PlanAffected, PlanKind, PlanStep, check_removed_kinds,
+};
 use clap::{Args, Subcommand, ValueEnum};
 use serde::Deserialize;
 
@@ -14,7 +16,7 @@ pub const EXIT_NO_CHANGES: i32 = 0;
 pub const EXIT_CHANGES: i32 = 2;
 pub const EXIT_BLOCKED: i32 = 3;
 
-const KIND_ORDER: [PlanKind; 12] = [
+const KIND_ORDER: [PlanKind; 10] = [
     PlanKind::Language,
     PlanKind::Attribute,
     PlanKind::Type,
@@ -24,9 +26,7 @@ const KIND_ORDER: [PlanKind; 12] = [
     PlanKind::ValueList,
     PlanKind::UnitFamily,
     PlanKind::Catalog,
-    PlanKind::MergeProfile,
     PlanKind::WorkspaceTemplate,
-    PlanKind::Ownership,
 ];
 
 #[derive(Subcommand)]
@@ -283,6 +283,9 @@ fn parse_file(path: &Path) -> anyhow::Result<Vec<ConfigDocument>> {
         Some("json") => {
             let value: serde_json::Value = serde_json::from_slice(&bytes)
                 .with_context(|| format!("parse JSON {}", path.display()))?;
+            check_removed_kinds(&value)
+                .map_err(|error| anyhow::anyhow!("{error}"))
+                .with_context(|| format!("parse config {}", path.display()))?;
             if value.is_array() {
                 serde_json::from_value(value)
             } else {
@@ -290,10 +293,22 @@ fn parse_file(path: &Path) -> anyhow::Result<Vec<ConfigDocument>> {
             }
             .with_context(|| format!("parse config {}", path.display()))?
         }
-        Some("yaml" | "yml") => serde_norway::Deserializer::from_slice(&bytes)
-            .map(ConfigDocument::deserialize)
-            .collect::<Result<Vec<_>, _>>()
-            .with_context(|| format!("parse YAML {}", path.display()))?,
+        Some("yaml" | "yml") => {
+            let values: Vec<serde_json::Value> = serde_norway::Deserializer::from_slice(&bytes)
+                .map(serde_json::Value::deserialize)
+                .collect::<Result<Vec<_>, _>>()
+                .with_context(|| format!("parse YAML {}", path.display()))?;
+            for value in &values {
+                check_removed_kinds(value)
+                    .map_err(|error| anyhow::anyhow!("{error}"))
+                    .with_context(|| format!("parse config {}", path.display()))?;
+            }
+            values
+                .into_iter()
+                .map(serde_json::from_value)
+                .collect::<Result<Vec<_>, _>>()
+                .with_context(|| format!("parse config {}", path.display()))?
+        }
         _ => anyhow::bail!("unsupported config file {}", path.display()),
     };
     Ok(documents)
@@ -457,9 +472,7 @@ fn kind_label(kind: PlanKind) -> &'static str {
         PlanKind::ValueList => "ValueList",
         PlanKind::UnitFamily => "UnitFamily",
         PlanKind::Catalog => "Catalog",
-        PlanKind::MergeProfile => "MergeProfile",
         PlanKind::WorkspaceTemplate => "WorkspaceTemplate",
-        PlanKind::Ownership => "Ownership",
     }
 }
 
@@ -650,14 +663,6 @@ mod tests {
                     PlanAffected::default(),
                 ),
                 step(
-                    PlanAction::Update,
-                    PlanKind::MergeProfile,
-                    "sap-brand",
-                    false,
-                    false,
-                    PlanAffected::default(),
-                ),
-                step(
                     PlanAction::Create,
                     PlanKind::WorkspaceTemplate,
                     "supplier-review",
@@ -665,26 +670,13 @@ mod tests {
                     false,
                     PlanAffected::default(),
                 ),
-                step(
-                    PlanAction::Delete,
-                    PlanKind::Ownership,
-                    "ownership",
-                    true,
-                    true,
-                    PlanAffected::default(),
-                ),
             ],
         };
 
         let summary = format_plan(&plan);
         assert!(summary.contains("Catalog\n  + sap"), "{summary}");
-        assert!(summary.contains("MergeProfile\n  ~ sap-brand"), "{summary}");
         assert!(
             summary.contains("WorkspaceTemplate\n  + supplier-review"),
-            "{summary}"
-        );
-        assert!(
-            summary.contains("Ownership\n  - ownership [BLOCKED]"),
             "{summary}"
         );
     }

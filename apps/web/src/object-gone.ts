@@ -22,7 +22,6 @@ const OBJECT_READ_QUERY_KEYS = (id: string): QueryKey[] => [
   ['object', id],
   ['graph', id],
   ['history', id],
-  ['object-origin', id],
 ]
 
 /** Pin a deleted id so reads stop refetching and panes show the deleted empty state. */
