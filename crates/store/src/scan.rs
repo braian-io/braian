@@ -520,7 +520,7 @@ mod tests {
     async fn export_scan_yields_chunks_on_the_bulk_pool() {
         let db = TestDb::create().await;
         let store = db.store();
-        let client = store.pool().get().await.unwrap();
+        let client = store.checkout().await.unwrap();
         let type_id = uuid::Uuid::now_v7();
         client
             .batch_execute(&format!(
@@ -575,7 +575,7 @@ mod tests {
     async fn export_key_filter_matches_the_list_contains_filter() {
         let db = TestDb::create().await;
         let store = db.store();
-        let client = store.pool().get().await.unwrap();
+        let client = store.checkout().await.unwrap();
         let type_id = uuid::Uuid::now_v7();
         client
             .batch_execute(&format!(

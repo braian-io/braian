@@ -41,7 +41,7 @@ test('structure tree proposes group changes and assortments are saved queries', 
   await expect(page.getByTestId('unsaved-changes')).toBeVisible()
   await page.screenshot({ path: `${shots}/proposal-dark.png` })
   const created = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
   await page.keyboard.press('Control+S')
   expect((await created).ok()).toBeTruthy()
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)
@@ -51,7 +51,7 @@ test('structure tree proposes group changes and assortments are saved queries', 
   await tree.getByRole('treeitem', { name: 'Yoghurt' }).dragTo(tree.getByRole('treeitem', { name: 'Beverages' }))
   await expect(page.getByTestId('unsaved-changes')).toBeVisible()
   const moved = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
   await page.keyboard.press('Control+S')
   expect((await moved).ok()).toBeTruthy()
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)

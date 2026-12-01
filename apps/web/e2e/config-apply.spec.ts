@@ -40,7 +40,7 @@ test('config apply waits for approve before the model changes', async ({ page })
   expect(proposal.proposal_id).toBeTruthy()
   expect(proposal.groups).toBeTruthy()
 
-  const before = await page.request.get('/v1/definitions')
+  const before = await page.request.get('/v1/catalogs/master/definitions')
   expect(before.ok()).toBeTruthy()
   const beforeBody = (await before.json()) as { attributes?: { key?: string }[] }
   expect(beforeBody.attributes?.some((attribute) => attribute.key === key)).toBe(false)
@@ -52,7 +52,7 @@ test('config apply waits for approve before the model changes', async ({ page })
   const acceptedBody = (await accepted.json()) as { failed?: unknown[] }
   expect(acceptedBody.failed ?? []).toHaveLength(0)
 
-  const after = await page.request.get('/v1/definitions')
+  const after = await page.request.get('/v1/catalogs/master/definitions')
   expect(after.ok()).toBeTruthy()
   const afterBody = (await after.json()) as { attributes?: { key?: string }[] }
   expect(afterBody.attributes?.some((attribute) => attribute.key === key)).toBe(true)

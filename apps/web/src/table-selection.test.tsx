@@ -87,7 +87,7 @@ function Harness({
       <ObjectTable
         session={session}
         view={{ id: 'table', type: 'object_table', title: 'Objects', state: viewState }}
-        workspace={{ id: 'ws', views: [{ id: 'tree', type: 'structure_tree', title: 'Food', state: {} }] }}
+        workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' }, views: [{ id: 'tree', type: 'structure_tree', title: 'Food', state: {} }] }}
       />
       {detail ? <ObjectDetail session={session} /> : <div data-testid="detail">{objectId ?? ''}</div>}
     </QueryClientProvider>

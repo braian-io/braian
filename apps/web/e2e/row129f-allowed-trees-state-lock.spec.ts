@@ -50,12 +50,12 @@ async function openDataModel(page: Page) {
 }
 
 async function draft(page: Page): Promise<Draft> {
-  const response = await page.request.get('/v1/model/draft')
+  const response = await page.request.get('/v1/catalogs/master/model/draft')
   return (await response.json()) as Draft
 }
 
 async function definitions(page: Page) {
-  const response = await page.request.get('/v1/definitions')
+  const response = await page.request.get('/v1/catalogs/master/definitions')
   return (await response.json()) as {
     types?: Array<{ key?: string; structures?: string[] }>
     structures?: Array<{ id?: string; key?: string; labels?: { en?: string }; groups?: Array<{ key?: string }> }>
@@ -81,7 +81,7 @@ async function createFixture(page: Page) {
   const structureKey = `row129f_${stamp}`
   const groupKey = `group_${stamp}`
   const label = `Row129f ${stamp}`
-  const staged = await page.request.post('/v1/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: {
       steps: [
         { op: 'create_structure', key: structureKey, label },
@@ -90,7 +90,7 @@ async function createFixture(page: Page) {
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const afterSetup = await definitions(page)
   const fixture = afterSetup.structures?.find((item) => item.key === structureKey)
@@ -101,11 +101,11 @@ async function createFixture(page: Page) {
 type Fixture = Awaited<ReturnType<typeof createFixture>>
 
 async function setProductStructures(page: Page, structures: string[]) {
-  const staged = await page.request.post('/v1/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: { operation: 'model.set_structures', args: { type_key: 'product', structures } },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -123,7 +123,7 @@ async function deleteStructure(page: Page, structureKey: string) {
 }
 
 async function discardDraft(page: Page) {
-  if (((await draft(page)).count ?? 0) > 0) await page.request.delete('/v1/model/draft')
+  if (((await draft(page)).count ?? 0) > 0) await page.request.delete('/v1/catalogs/master/model/draft')
 }
 
 async function discardOpenProposals(page: Page) {

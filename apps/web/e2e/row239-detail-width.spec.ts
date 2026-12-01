@@ -188,7 +188,7 @@ test('Detail and the Products table keep their width, titles, values and measure
   const filter = table.getByTestId('quick-filter').first()
   if ((await filter.inputValue()) !== '') await filter.fill('')
   const search = page.waitForResponse(
-    (response) => response.url().includes('/v1/search') && response.url().includes(encodeURIComponent(product.key)) && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes(encodeURIComponent(product.key)) && response.ok(),
   )
   await filter.fill(product.key)
   await search

@@ -75,7 +75,7 @@ async fn call(
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder()
         .method(method)
-        .uri(path)
+        .uri(braian_api::scoped_data_path(path))
         .header("authorization", format!("Bearer {HUMAN}"));
     if body.is_some() {
         builder = builder.header("content-type", "application/json");
@@ -914,7 +914,7 @@ async fn call_as(
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder()
         .method(method)
-        .uri(path)
+        .uri(braian_api::scoped_data_path(path))
         .header("cookie", cookie);
     if body.is_some() {
         builder = builder.header("content-type", "application/json");

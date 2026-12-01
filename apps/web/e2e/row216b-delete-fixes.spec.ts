@@ -20,7 +20,7 @@ async function openProducts(page: Page) {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string): Promise<Created> {
-  const response = await page.request.post('/v1/objects', {
+  const response = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type,
       groups: { food: type === 'product' ? 'bread' : 'cheese' },
@@ -32,7 +32,7 @@ async function createObject(page: Page, type: 'product' | 'article', number: str
 }
 
 async function link(page: Page, from: string, to: string) {
-  const response = await page.request.post('/v1/links', {
+  const response = await page.request.post('/v1/catalogs/master/links', {
     data: { type: 'product_articles', from_id: from, to_id: to },
   })
   expect(response.ok(), await response.text()).toBeTruthy()

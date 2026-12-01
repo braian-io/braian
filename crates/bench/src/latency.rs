@@ -48,7 +48,9 @@ pub async fn run(database_url: &str, samples: usize, seed: u64) -> anyhow::Resul
     let warmup = objects_iter(&defs, Tier::Heavy, seed, 0..3);
     for object in warmup {
         let body = create_body(&object);
-        let (status, response) = http.call("POST", "/v1/objects", Some(&body)).await?;
+        let (status, response) = http
+            .call("POST", "/v1/catalogs/master/objects", Some(&body))
+            .await?;
         if status != 200 {
             anyhow::bail!(
                 "warmup create returned {status}: {}",
@@ -61,7 +63,9 @@ pub async fn run(database_url: &str, samples: usize, seed: u64) -> anyhow::Resul
     for object in objects_iter(&defs, Tier::Heavy, seed, 1_000..1_000 + samples) {
         let body = create_body(&object);
         let started = Instant::now();
-        let (status, response) = http.call("POST", "/v1/objects", Some(&body)).await?;
+        let (status, response) = http
+            .call("POST", "/v1/catalogs/master/objects", Some(&body))
+            .await?;
         let elapsed = started.elapsed();
         if status != 200 {
             anyhow::bail!(
@@ -262,6 +266,7 @@ impl HttpClient {
         extra: &[(&str, &str)],
         body: Option<&[u8]>,
     ) -> anyhow::Result<(u16, Vec<u8>)> {
+        let path = braian_api::scoped_data_path(path);
         let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\nConnection: keep-alive\r\n",
             self.token

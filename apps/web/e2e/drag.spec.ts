@@ -136,7 +136,7 @@ test('a group shows attributes inherited from its ancestors', async ({ page }) =
 test('type attributes reorder and checkbox persist after reload', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  const definitions = (await (await page.request.get('/v1/definitions')).json()) as {
+  const definitions = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
     types: Array<{ key: string; kind?: string; attributes?: unknown[] }>
     attributes: Array<{ id: string; key: string; kind?: { type?: string } }>
   }
@@ -188,14 +188,14 @@ test('type attributes reorder and checkbox persist after reload', async ({ page 
   const table = page.getByTestId('attribute-table')
   await expect(table.locator(`[data-row-id="${first.id}"]`)).toBeVisible()
   const moved = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await table.locator(`[data-row-id="${first.id}"]`).getByLabel('Move row down').click()
   expect((await moved).ok()).toBeTruthy()
 
   const checkbox = table.locator(`[data-row-id="${boolean.id}"]`).getByRole('checkbox', { name: 'Searchable' })
   const expected = !(await checkbox.isChecked())
   const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await checkbox.click()
   expect((await saved).ok()).toBeTruthy()
   await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -217,7 +217,7 @@ test('type attributes reorder and checkbox persist after reload', async ({ page 
 test('allowed trees open the review dialog before saving', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  const definitions = (await (await page.request.get('/v1/definitions')).json()) as {
+  const definitions = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
     types: Array<{ id: string; key: string; kind?: string; structures?: unknown[] }>
     structures: Array<{ id: string; key: string; labels?: Record<string, string> }>
   }
@@ -248,7 +248,7 @@ test('allowed trees open the review dialog before saving', async ({ page }) => {
   }
 
   const persisted = async () => {
-    const body = (await (await page.request.get('/v1/definitions')).json()) as {
+    const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
       types: Array<{ key: string; structures?: unknown[] }>
     }
     const type = body.types.find((item) => item.key === chosen.key)
@@ -258,7 +258,7 @@ test('allowed trees open the review dialog before saving', async ({ page }) => {
   let savePosts = 0
   let directPut = 0
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/v1/model/draft/save')) savePosts += 1
+    if (request.method() === 'POST' && request.url().includes('/v1/catalogs/master/model/draft/save')) savePosts += 1
     if (request.method() === 'PUT' && /\/v1\/(types|structures)/.test(request.url())) directPut += 1
   })
 
@@ -281,7 +281,7 @@ test('allowed trees open the review dialog before saving', async ({ page }) => {
   expect(await persisted()).toBe(initiallyAllowed)
 
   const save = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
   await confirm.click()
   expect((await save).ok()).toBeTruthy()
   expect(savePosts).toBe(1)
@@ -301,7 +301,7 @@ test('allowed trees open the review dialog before saving', async ({ page }) => {
   const restore = page.getByTestId('review-dialog')
   await expect(restore).toBeVisible({ timeout: 10_000 })
   const restoreSave = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
   await restore.getByTestId('confirm-review').click()
   expect((await restoreSave).ok()).toBeTruthy()
   expect(savePosts).toBe(2)

@@ -21,7 +21,7 @@ export type CatalogTableRow = {
   id: string
   key: string
   name: string
-  kind: 'master' | 'source'
+  typeKey: string
   editable: boolean
 }
 
@@ -29,18 +29,13 @@ function rowFromApi(row: CatalogListRow): CatalogTableRow | null {
   const id = row.id ?? row.key ?? ''
   const key = row.key ?? ''
   if (!id || !key) return null
-  const kind = row.kind === 'master' ? 'master' : 'source'
   return {
     id,
     key,
     name: row.name ?? key,
-    kind,
-    editable: row.kind === 'master' ? false : row.editable !== false,
+    typeKey: row.type_key ?? '',
+    editable: row.editable !== false,
   }
-}
-
-function kindLabel(kind: CatalogTableRow['kind']) {
-  return kind === 'master' ? copy.catalogKindMaster : copy.catalogKindSource
 }
 
 function upsertStep(row: CatalogTableRow, renamedFrom?: string) {
@@ -50,7 +45,7 @@ function upsertStep(row: CatalogTableRow, renamedFrom?: string) {
       key: row.key.trim(),
       ...(renamedFrom ? { renamed_from: renamedFrom } : {}),
       name: row.name.trim() || row.key.trim(),
-      kind: row.kind,
+      ...(row.typeKey.trim() ? { type_key: row.typeKey.trim() } : {}),
       editable: row.editable,
     },
   }
@@ -92,7 +87,7 @@ export function CatalogsTable() {
 
   useEffect(() => {
     const row = selectedCatalogRow(displayRows, activeRowId)
-    setCatalogSelection(row?.key ? { key: row.key, kind: row.kind } : null)
+    setCatalogSelection(row?.key ? { key: row.key } : null)
   }, [activeRowId, displayRows])
 
   useEffect(() => () => setCatalogSelection(null), [])
@@ -100,12 +95,12 @@ export function CatalogsTable() {
   const isPersisted = (row: CatalogTableRow) => rows.some((item) => item.id === row.id)
   const isNew = (row: CatalogTableRow) => row.id.startsWith('catalog-new-') || !isPersisted(row)
 
-  const runAction = async (action: 'new' | 'rename' | 'delete' | 'infer' | 'cleanup') => {
+  const runAction = async (action: 'new' | 'rename' | 'delete' | 'infer') => {
     const row = selectedCatalogRow(rowsRef.current, activeIdRef.current)
     if (action === 'new') {
       const id = `catalog-new-${nextNew}`
       setNextNew((value) => value + 1)
-      const draft: CatalogTableRow = { id, key: '', name: '', kind: 'source', editable: true }
+      const draft: CatalogTableRow = { id, key: '', name: '', typeKey: '', editable: true }
       setDraftRows((current) => ({ ...current, [id]: draft }))
       setActiveRowId(id)
       queueMicrotask(() => setEditRequest({ rowId: id, columnId: 'key' }))
@@ -118,10 +113,6 @@ export function CatalogsTable() {
       return
     }
     if (action === 'delete') {
-      if (row.kind === 'master') {
-        setMessage({ text: copy.masterCatalogDeleteBlocked, tone: 'error' })
-        return
-      }
       if (!row.key) return
       setMessage(null)
       try {
@@ -132,18 +123,16 @@ export function CatalogsTable() {
       }
       return
     }
-    if (action === 'infer' || action === 'cleanup') {
-      if (row.kind !== 'source' || !row.key) return
+    if (action === 'infer') {
+      if (!row.key) return
       setMessage(null)
       try {
-        const path = action === 'infer'
-          ? `/v1/catalogs/${encodeURIComponent(row.key)}/infer`
-          : `/v1/catalogs/${encodeURIComponent(row.key)}/cleanup`
+        const path = `/v1/catalogs/${encodeURIComponent(row.key)}/infer`
         const response = await fetch(path, {
           method: 'POST',
           credentials: 'include',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(action === 'infer' ? { headers: [] } : {}),
+          body: JSON.stringify({ headers: [] }),
         })
         if (!response.ok) {
           const text = await response.text()
@@ -152,15 +141,12 @@ export function CatalogsTable() {
         const payload = await response.json() as { proposal_id?: string | null }
         const proposalId = String(payload.proposal_id ?? '')
         if (!proposalId) {
-          setMessage({
-            text: action === 'infer' ? copy.inferNothingNew : copy.cleanupNothing,
-            tone: 'empty',
-          })
+          setMessage({ text: copy.inferNothingNew, tone: 'empty' })
           return
         }
         publishProposal(
           proposalId,
-          action === 'infer' ? 'catalog.infer' : 'catalog.cleanup',
+          'catalog.infer',
           undefined,
           row.key,
         )
@@ -168,7 +154,7 @@ export function CatalogsTable() {
       } catch (reason: unknown) {
         const detail = reason instanceof ApiError ? reason.message : ''
         setMessage({
-          text: detail || (action === 'infer' ? copy.inferModelFailed : copy.cleanupCatalogFailed),
+          text: detail || copy.inferModelFailed,
           tone: 'error',
         })
         reportWriteError(reason)
@@ -184,7 +170,6 @@ export function CatalogsTable() {
       registerCommandRunner('catalog:rename', () => { void runRef.current('rename') }),
       registerCommandRunner('catalog:delete', () => { void runRef.current('delete') }),
       registerCommandRunner('catalog:infer', () => { void runRef.current('infer') }),
-      registerCommandRunner('catalog:cleanup', () => { void runRef.current('cleanup') }),
     ]
     return () => stops.forEach((stop) => stop())
   }, [])
@@ -209,11 +194,14 @@ export function CatalogsTable() {
       display: (row) => row.key || '—',
     },
     {
-      id: 'kind',
-      header: copy.catalogKind,
-      type: 'readonly',
-      editable: false,
-      read: (row) => kindLabel(row.kind),
+      id: 'type',
+      header: copy.catalogType,
+      headerTitle: copy.catalogTypeHint,
+      editable: true,
+      truncate: true,
+      read: (row) => row.typeKey,
+      write: (row, value) => ({ ...row, typeKey: attributeKey(value) }),
+      display: (row) => row.typeKey || '—',
     },
     {
       id: 'editable',
@@ -263,15 +251,12 @@ export function CatalogsTable() {
         getRowTestId={() => 'catalog-row'}
         getRowKeyAttr={(row) => row.key || row.id}
         canEdit={(row, column) => {
-          if (row.kind === 'master' && column.id === 'editable') return false
           if (column.id === 'key' && isPersisted(row)) return false
-          if (column.id === 'kind') return false
           return true
         }}
         menuContext={(row) => (row?.key ? 'model-catalog' : 'model')}
         getMenuTarget={(row) => ({
           catalogKey: row?.key || undefined,
-          catalogKind: row?.kind,
         })}
         editRequest={editRequest}
         onEditRequestHandled={() => setEditRequest(null)}
@@ -279,7 +264,7 @@ export function CatalogsTable() {
           setMessage(null)
           if (isNew(row)) {
             const key = row.key.trim() || attributeKey(row.name)
-            if (!key) return
+            if (!key || !row.typeKey.trim()) return
             await commitModelSteps(queryClient, [upsertStep({ ...row, key, name: row.name.trim() || key })])
           } else {
             const stored = rows.find((item) => item.id === row.id)

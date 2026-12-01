@@ -37,7 +37,7 @@ test('a person saves directly and reviews an agent draft field by field', async 
   // Wait for the search that the filter starts. The table otherwise still
   // shows the unfiltered page, and a click lands on a different object.
   const search = page.waitForResponse(
-    (response) => response.url().includes('/v1/search') && response.url().includes('SYN-') && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes('SYN-') && response.ok(),
   )
   await filter.fill('SYN-')
   await search
@@ -164,7 +164,7 @@ test('a pending one-object proposal shows inline in Detail and accepts there', a
   const table = mainTable(page, 'Articles')
   const filter = table.getByTestId('quick-filter').first()
   const search = page.waitForResponse(
-    (response) => response.url().includes('/v1/search') && response.url().includes('SYN-') && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes('SYN-') && response.ok(),
   )
   await filter.fill('SYN-')
   await search

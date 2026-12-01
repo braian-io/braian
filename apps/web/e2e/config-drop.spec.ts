@@ -94,7 +94,7 @@ test('a config drop applies a catalog document', async ({ page }) => {
       kind: 'Catalog',
       key: catalogKey,
       name: `Drop source ${suffix}`,
-      catalogKind: 'source',
+      typeKey: 'product',
       editable: true,
     },
   ]

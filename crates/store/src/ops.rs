@@ -60,7 +60,8 @@ pub enum ProposalWrite {
         id: Uuid,
         key: String,
         name: String,
-        kind: String,
+        /// `None` leaves the stored type. A new row requires a type.
+        type_key: Option<String>,
         editable: bool,
     },
     CatalogDelete {
@@ -1084,31 +1085,10 @@ impl Store {
                 id,
                 key,
                 name,
-                kind,
+                type_key,
                 editable,
             } => {
-                let updated = tx
-                    .execute(
-                        "UPDATE catalogs SET key = $2, name = $3, kind = $4, editable = $5 WHERE id = $1",
-                        &[&id, &key, &name, &kind, &editable],
-                    )
-                    .await?;
-                if updated == 0 {
-                    tx.execute(
-                        "INSERT INTO catalogs (id, key, name, kind, editable) VALUES ($1, $2, $3, $4, $5)",
-                        &[&id, &key, &name, &kind, &editable],
-                    )
-                    .await?;
-                    let progress_id: i32 = tx
-                        .query_one("SELECT COALESCE(MAX(id), 0) + 1 FROM indexer_progress", &[])
-                        .await?
-                        .get(0);
-                    tx.execute(
-                        "INSERT INTO indexer_progress (id, seq, catalog_id) VALUES ($1, 0, $2)",
-                        &[&progress_id, &id],
-                    )
-                    .await?;
-                }
+                upsert_catalog(tx, actor, id, &key, &name, type_key.as_deref(), editable).await?;
                 WriteReceipt {
                     batch_id: BatchId::from_uuid(Uuid::nil()),
                     last_seq: 0,
@@ -1316,31 +1296,10 @@ impl Store {
                 id,
                 key,
                 name,
-                kind,
+                type_key,
                 editable,
             } => {
-                let updated = tx
-                    .execute(
-                        "UPDATE catalogs SET key = $2, name = $3, kind = $4, editable = $5 WHERE id = $1",
-                        &[&id, &key, &name, &kind, &editable],
-                    )
-                    .await?;
-                if updated == 0 {
-                    tx.execute(
-                        "INSERT INTO catalogs (id, key, name, kind, editable) VALUES ($1, $2, $3, $4, $5)",
-                        &[&id, &key, &name, &kind, &editable],
-                    )
-                    .await?;
-                    let progress_id: i32 = tx
-                        .query_one("SELECT COALESCE(MAX(id), 0) + 1 FROM indexer_progress", &[])
-                        .await?
-                        .get(0);
-                    tx.execute(
-                        "INSERT INTO indexer_progress (id, seq, catalog_id) VALUES ($1, 0, $2)",
-                        &[&progress_id, &id],
-                    )
-                    .await?;
-                }
+                upsert_catalog(&tx, actor, id, &key, &name, type_key.as_deref(), editable).await?;
             }
             ProposalWrite::CatalogDelete { id, accepting } => {
                 let usage = crate::catalogs::usage_in(&tx, id, Some(accepting)).await?;
@@ -2389,6 +2348,150 @@ async fn object_row(
         .await?)
 }
 
+pub(crate) async fn insert_catalog(
+    store: &Store,
+    actor: &Actor,
+    id: crate::ids::CatalogId,
+    key: &str,
+    name: &str,
+    type_key: &str,
+    editable: bool,
+) -> Result<(), Error> {
+    let mut client = store.checkout().await?;
+    let tx = client.transaction().await?;
+    store.ensure_actor(&tx, actor).await?;
+    upsert_catalog(
+        &tx,
+        actor,
+        id.as_uuid(),
+        key,
+        name,
+        Some(type_key),
+        editable,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn upsert_catalog(
+    tx: &Transaction<'_>,
+    actor: &Actor,
+    id: Uuid,
+    key: &str,
+    name: &str,
+    type_key: Option<&str>,
+    editable: bool,
+) -> Result<(), Error> {
+    let type_key = type_key.map(str::trim).filter(|value| !value.is_empty());
+    let updated = if let Some(type_key) = type_key {
+        tx.execute(
+            "UPDATE catalogs SET key = $2, name = $3, type_key = $4, editable = $5 WHERE id = $1",
+            &[&id, &key, &name, &type_key, &editable],
+        )
+        .await?
+    } else {
+        tx.execute(
+            "UPDATE catalogs SET key = $2, name = $3, editable = $4 WHERE id = $1",
+            &[&id, &key, &name, &editable],
+        )
+        .await?
+    };
+    if updated > 0 {
+        return Ok(());
+    }
+    let Some(type_key) = type_key else {
+        return Err(Error::Data("a catalog requires an object type".into()));
+    };
+    tx.execute(
+        "INSERT INTO catalogs (id, key, name, type_key, editable) VALUES ($1, $2, $3, $4, $5)",
+        &[&id, &key, &name, &type_key, &editable],
+    )
+    .await
+    .map_err(|error| crate::catalogs::map_catalog_unique(error, key))?;
+    let progress_id: i32 = tx
+        .query_one("SELECT COALESCE(MAX(id), 0) + 1 FROM indexer_progress", &[])
+        .await?
+        .get(0);
+    tx.execute(
+        "INSERT INTO indexer_progress (id, seq, catalog_id) VALUES ($1, 0, $2)",
+        &[&progress_id, &id],
+    )
+    .await?;
+    seed_catalog_definitions(tx, actor, id, type_key).await?;
+    Ok(())
+}
+
+/// Writes revision 1 for `catalog_id` from the type in the current catalog's model.
+async fn seed_catalog_definitions(
+    tx: &Transaction<'_>,
+    actor: &Actor,
+    catalog_id: Uuid,
+    type_key: &str,
+) -> Result<(), Error> {
+    let existing: i64 = tx
+        .query_one(
+            "SELECT count(*) FROM definition_revisions WHERE catalog_id = $1",
+            &[&catalog_id],
+        )
+        .await?
+        .get(0);
+    if existing > 0 {
+        return Ok(());
+    }
+    let row = tx
+        .query_opt(
+            "SELECT definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1",
+            &[],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Err(Error::NoDefinitions);
+    };
+    let source: DefinitionSet = serde_json::from_value(row.get(0))
+        .map_err(|error| Error::Definitions(error.to_string()))?;
+    let projected = crate::catalogs::project_bound_type(&source, type_key)?;
+    let batch = insert_batch(tx, actor).await?;
+    let document =
+        serde_json::to_value(&projected).map_err(|error| Error::Definitions(error.to_string()))?;
+    tx.execute(
+        "INSERT INTO definition_revisions (catalog_id, model_revision, definitions, batch_id) VALUES ($1, $2, $3, $4)",
+        &[&catalog_id, &1i64, &document, &batch.as_uuid()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn enforce_catalog_type(
+    tx: &Transaction<'_>,
+    defs: &CachedDefs,
+    type_id: braian_model::TypeId,
+) -> Result<(), Error> {
+    let row = tx
+        .query_opt(
+            "SELECT type_key FROM catalogs WHERE id = braian_catalog()",
+            &[],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let bound: Option<String> = row.get(0);
+    let Some(bound) = bound else {
+        return Ok(());
+    };
+    let Some(ty) = defs.set.types.iter().find(|ty| ty.id == type_id) else {
+        return Ok(());
+    };
+    if ty.is_link() || ty.key == bound {
+        return Ok(());
+    }
+    Err(Error::CatalogType {
+        bound,
+        got: ty.key.clone(),
+    })
+}
+
 async fn apply_ops(
     tx: &Transaction<'_>,
     form: crate::split::StorageForm,
@@ -2402,6 +2505,7 @@ async fn apply_ops(
     for op in ops {
         let (id, version, seq) = match op {
             ObjectOp::Create(object) => {
+                enforce_catalog_type(tx, defs, object.type_id).await?;
                 let (version, seq) = insert_object(tx, form, defs, batch, actor, object).await?;
                 (object.id, version, seq)
             }
@@ -2434,6 +2538,7 @@ async fn apply_ops(
                 from_id,
                 to_id,
             } => {
+                enforce_catalog_type(tx, defs, object.type_id).await?;
                 let (version, seq) =
                     insert_link(tx, form, defs, batch, actor, object, *from_id, *to_id).await?;
                 (object.id, version, seq)

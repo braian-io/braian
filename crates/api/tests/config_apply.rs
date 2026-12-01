@@ -51,6 +51,7 @@ async fn call(
     extra: &[(&str, &str)],
     body: Option<&str>,
 ) -> (StatusCode, BTreeMap<String, String>, Vec<u8>) {
+    let path = braian_api::scoped_data_path(path);
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
@@ -74,6 +75,20 @@ async fn call(
     }
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, headers, bytes.to_vec())
+}
+
+async fn test_actor(store: &braian_store::Store) -> braian_store::Actor {
+    let who = store
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
+    braian_store::Actor {
+        actor: who,
+        on_behalf_of: None,
+        kind: braian_store::BatchKind::Interactive,
+        source: "test".into(),
+    }
 }
 
 async fn app() -> (TestDb, axum::Router) {
@@ -121,13 +136,19 @@ async fn seed_object_in_catalog(db: &TestDb, catalog: braian_store::CatalogId) {
         kind: braian_store::BatchKind::Interactive,
         source: "test".into(),
     };
-    scoped.put_definitions(&actor, &defs).await.unwrap();
+    let stored = match scoped.definition_set().await {
+        Ok(existing) => existing,
+        Err(_) => {
+            scoped.put_definitions(&actor, &defs).await.unwrap();
+            defs
+        }
+    };
     let object = braian_model::Object {
         id: braian_model::ObjectId::from_uuid(uuid::Uuid::now_v7()),
         type_id: braian_model::TypeId::from_uuid(
             uuid::Uuid::parse_str("018f0000-0000-7000-8000-000000000200").unwrap(),
         ),
-        model_revision: defs.model_revision,
+        model_revision: stored.model_revision,
         groups: braian_model::Memberships::from([(
             braian_model::StructureId::from_uuid(
                 uuid::Uuid::parse_str("018f0000-0000-7000-8000-000000000300").unwrap(),
@@ -164,8 +185,12 @@ async fn seed_catalog_history(
         kind: braian_store::BatchKind::Interactive,
         source: "test".into(),
     };
-    let defs: braian_model::DefinitionSet =
+    let mut defs: braian_model::DefinitionSet =
         serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
+    // create_catalog already wrote revision 1 for the bound type.
+    if let Ok(existing) = scoped.definition_set().await {
+        defs.model_revision = existing.model_revision + 1;
+    }
     scoped.put_definitions(&actor, &defs).await.unwrap();
 
     let proposal = uuid::Uuid::now_v7();
@@ -286,7 +311,6 @@ fn delete_catalog_documents(mut documents: Vec<Value>, key: &str) -> Vec<Value> 
         "key": "master",
         "mode": "full",
         "name": "Master catalog",
-        "catalogKind": "master",
         "editable": true
     }));
     documents
@@ -622,7 +646,7 @@ async fn apply_creates_one_proposal_for_a_catalog() {
             "kind": "Catalog",
             "key": "erp",
             "name": "ERP",
-            "catalogKind": "source",
+            "typeKey": "item",
             "editable": true
         }
     ]);
@@ -833,10 +857,11 @@ async fn apply_delete_catalog_is_blocked_until_allowed() {
     let (db, app) = app().await;
     db.store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -853,7 +878,6 @@ async fn apply_delete_catalog_is_blocked_until_allowed() {
         "key": "master",
         "mode": "full",
         "name": "Master catalog",
-        "catalogKind": "master",
         "editable": true
     }));
 
@@ -912,10 +936,11 @@ async fn apply_delete_catalog_with_objects_is_rejected() {
     let temp = db
         .store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -952,10 +977,11 @@ async fn apply_delete_catalog_removes_finished_history() {
     let temp = db
         .store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -1050,10 +1076,11 @@ async fn apply_delete_catalog_with_another_open_proposal_is_rejected() {
     let temp = db
         .store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -1090,10 +1117,11 @@ async fn plan_shows_catalog_active_and_history_counts() {
     let temp = db
         .store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -1133,10 +1161,11 @@ async fn plan_shows_catalog_delete_counts() {
     let temp = db
         .store()
         .create_catalog(
+            &test_actor(db.store()).await,
             braian_store::CatalogId::new(),
             "temp",
             "Temporary",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -1206,7 +1235,7 @@ async fn apply_rejects_a_legacy_merge_document_and_writes_nothing() {
                 "kind": "Catalog",
                 "key": "erp",
                 "name": "ERP",
-                "catalogKind": "source",
+                "typeKey": "item",
                 "editable": true
             },
             {

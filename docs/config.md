@@ -154,14 +154,15 @@ units:
 
 ### Catalog
 
-A catalog is `master` or `source`. `editable` is a boolean.
+`typeKey` is the object type the catalog stores. Omit it only for a catalog
+that is not bound to one type. `editable` is a boolean.
 
 ```yaml
 apiVersion: braian.io/v1
 kind: Catalog
 key: sap
 name: SAP ERP
-catalogKind: source
+typeKey: product
 editable: true
 ```
 

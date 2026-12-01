@@ -51,6 +51,7 @@ async fn call(
     extra: &[(&str, &str)],
     body: Option<&str>,
 ) -> (StatusCode, BTreeMap<String, String>, Vec<u8>) {
+    let path = braian_api::scoped_data_path(path);
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
@@ -77,12 +78,24 @@ async fn call(
 }
 
 async fn seed_extras(db: &TestDb) {
+    let who = db
+        .store()
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
     db.store()
         .create_catalog(
+            &braian_store::Actor {
+                actor: who,
+                on_behalf_of: None,
+                kind: braian_store::BatchKind::Interactive,
+                source: "test".into(),
+            },
             braian_store::CatalogId::new(),
             "sap",
             "SAP ERP",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -361,7 +374,7 @@ async fn new_kinds_roundtrip_and_plan_changes() {
         "kind": "Catalog",
         "key": "erp",
         "name": "ERP",
-        "catalogKind": "source",
+        "typeKey": "item",
         "editable": false
     }));
 

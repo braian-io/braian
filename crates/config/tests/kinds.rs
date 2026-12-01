@@ -1,9 +1,9 @@
 //! Export and plan for catalogs and workspace templates.
 
 use braian_config::{
-    ApiVersion, CatalogDocument, CatalogKind, CatalogSourceKind, ConfigDocument, ConfigExtras,
-    PlanAction, PlanKind, WorkspaceTemplateDocument, WorkspaceTemplateKind, check_removed_kinds,
-    export_documents_with, plan_documents_with,
+    ApiVersion, CatalogDocument, CatalogKind, ConfigDocument, ConfigExtras, PlanAction, PlanKind,
+    WorkspaceTemplateDocument, WorkspaceTemplateKind, check_removed_kinds, export_documents_with,
+    plan_documents_with,
 };
 use braian_model::DefinitionSet;
 use serde::Deserialize;
@@ -24,7 +24,7 @@ fn extras() -> ConfigExtras {
                 renamed_from: None,
                 mode: None,
                 name: "Master catalog".into(),
-                catalog_kind: CatalogSourceKind::Master,
+                type_key: None,
                 editable: true,
             },
             CatalogDocument {
@@ -34,7 +34,7 @@ fn extras() -> ConfigExtras {
                 renamed_from: None,
                 mode: None,
                 name: "SAP ERP".into(),
-                catalog_kind: CatalogSourceKind::Source,
+                type_key: Some("item".into()),
                 editable: true,
             },
         ],
@@ -90,7 +90,7 @@ fn new_kinds_export_and_roundtrip_without_ids() {
     assert!(yaml.contains("kind: WorkspaceTemplate"), "{yaml}");
     assert!(!yaml.contains("kind: MergeProfile"), "{yaml}");
     assert!(!yaml.contains("kind: Ownership"), "{yaml}");
-    assert!(yaml.contains("catalogKind: source"), "{yaml}");
+    assert!(yaml.contains("typeKey: item"), "{yaml}");
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn new_kinds_plan_create_update_rename_and_delete() {
         renamed_from: None,
         mode: None,
         name: "ERP".into(),
-        catalog_kind: CatalogSourceKind::Source,
+        type_key: Some("item".into()),
         editable: false,
     }));
 
@@ -324,7 +324,7 @@ fn removed_merge_kinds_are_rejected_before_any_apply() {
             "kind": "Catalog",
             "key": "erp",
             "name": "ERP",
-            "catalogKind": "source",
+            "typeKey": "item",
             "editable": true
         },
         merge

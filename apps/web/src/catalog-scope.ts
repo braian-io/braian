@@ -1,4 +1,4 @@
-/** Active catalog key for in-flight API calls. Master stays on `/v1`. */
+/** Active catalog key for in-flight API calls. Empty means no catalog is bound. */
 
 import {
   MASTER_CATALOG_ID,
@@ -8,7 +8,7 @@ import {
   type CatalogRef,
 } from './catalog-ref'
 
-let active = 'master'
+let active = ''
 
 /**
  * Resolves the catalog *key* for a view given workspace catalog + id→key map.
@@ -21,6 +21,7 @@ export function catalogKeyOf(
   idToKey?: Record<string, string>,
 ): string {
   const id = effectiveCatalogId(viewCatalogOverrideRef(state), workspaceCatalog ?? null)
+  if (!id) return ''
   if (idToKey?.[id]) return idToKey[id]
   if (id === MASTER_CATALOG_ID) return 'master'
   // Non-master id without a key map: do not pretend master (that mixed SAP rows
@@ -39,7 +40,7 @@ export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
  */
 export function inCatalog<T>(catalog: string, fn: () => Promise<T>): Promise<T> {
   const previous = active
-  active = catalog || 'master'
+  active = catalog
   let pending: Promise<T>
   try {
     pending = fn()
@@ -53,13 +54,49 @@ export function activeCatalog(): string {
   return active
 }
 
-/** Prefixes a data path when the active catalog is not the master. */
+/** Sets the catalog key used by fetches that are not wrapped in `inCatalog`. */
+export function bindCatalog(key: string) {
+  if (key) active = key
+}
+
+function objectById(pathname: string): boolean {
+  if (!pathname.startsWith('/v1/objects/')) return false
+  const id = pathname.slice('/v1/objects/'.length).split('/')[0] ?? ''
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+}
+
+/** Same list as `data_route_needs_catalog` in the API. */
+const DATA_PREFIXES = [
+  '/v1/objects',
+  '/v1/definitions',
+  '/v1/attributes',
+  '/v1/types',
+  '/v1/structures',
+  '/v1/unit-families',
+  '/v1/languages',
+  '/v1/value-lists',
+  '/v1/links',
+  '/v1/link-types',
+  '/v1/imports',
+  '/v1/import-mappings',
+  '/v1/search',
+  '/v1/infer',
+  '/v1/export',
+  '/v1/exports',
+  '/v1/bulk',
+  '/v1/model',
+]
+
+function needsCatalog(pathname: string): boolean {
+  if (pathname.startsWith('/v1/catalogs')) return false
+  if (objectById(pathname)) return false
+  return DATA_PREFIXES.some((prefix) =>
+    pathname === prefix || pathname.startsWith(`${prefix}/`) || pathname.startsWith(`${prefix}:`),
+  )
+}
+
+/** Prefixes a data path with the active catalog, including `master`. */
 export function scopePath(pathname: string): string {
-  if (!active || active === 'master') return pathname
-  if (!pathname.startsWith('/v1/')) return pathname
-  if (pathname.startsWith('/v1/catalogs')) return pathname
-  if (pathname === '/v1/me' || pathname === '/v1/openapi.json' || pathname.startsWith('/v1/login')) {
-    return pathname
-  }
+  if (!active || !needsCatalog(pathname)) return pathname
   return `/v1/catalogs/${active}${pathname.slice(3)}`
 }

@@ -31,7 +31,7 @@ test('row 230 links polish: numeric sort order and edit link attributes entry po
   const articleNumber = `R230-A-${stamp}`
   await login(page)
 
-  const article = await page.request.post('/v1/objects', {
+  const article = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'article',
       groups: { food: 'cheese' },
@@ -40,7 +40,7 @@ test('row 230 links polish: numeric sort order and edit link attributes entry po
   })
   expect(article.ok(), await article.text()).toBeTruthy()
   const articleBody = (await article.json()) as { id: string }
-  const product = await page.request.post('/v1/objects', {
+  const product = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },

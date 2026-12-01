@@ -34,19 +34,17 @@ impl CatalogRef {
     }
 }
 
-/// Effective catalog: view override ?? workspace ?? default (master).
+/// Effective catalog: view override, otherwise the workspace catalog.
+///
+/// Neither side set means there is no catalog. Callers do not substitute a
+/// reserved id.
 pub fn effective_catalog_id(
     view_override: Option<CatalogRef>,
     workspace_catalog: Option<CatalogRef>,
-    default: CatalogId,
-) -> CatalogId {
-    if let Some(over) = view_override {
-        return over.catalog_id;
-    }
-    if let Some(workspace) = workspace_catalog {
-        return workspace.catalog_id;
-    }
-    default
+) -> Option<CatalogId> {
+    view_override
+        .or(workspace_catalog)
+        .map(|catalog| catalog.catalog_id)
 }
 
 /// Read an explicit `catalogOverride` from view state JSON.
@@ -84,6 +82,9 @@ pub fn workspace_catalog_ref(workspace: &Value) -> Option<CatalogRef> {
     workspace.get("catalog").and_then(CatalogRef::from_json)
 }
 
+/// Id of the installation catalog row created by the catalogs migration.
+///
+/// It is not a fallback. A caller that has this id has named that row.
 pub fn default_catalog_id() -> CatalogId {
     MASTER_CATALOG_ID
 }
@@ -104,21 +105,20 @@ mod tests {
         let id = effective_catalog_id(
             Some(CatalogRef::new(sap())),
             Some(CatalogRef::new(MASTER_CATALOG_ID)),
-            MASTER_CATALOG_ID,
         );
-        assert_eq!(id, sap());
+        assert_eq!(id, Some(sap()));
     }
 
     #[test]
     fn falls_back_to_workspace() {
-        let id = effective_catalog_id(None, Some(CatalogRef::new(sap())), MASTER_CATALOG_ID);
-        assert_eq!(id, sap());
+        let id = effective_catalog_id(None, Some(CatalogRef::new(sap())));
+        assert_eq!(id, Some(sap()));
     }
 
     #[test]
-    fn falls_back_to_default_when_workspace_missing() {
-        let id = effective_catalog_id(None, None, MASTER_CATALOG_ID);
-        assert_eq!(id, MASTER_CATALOG_ID);
+    fn is_absent_when_workspace_catalog_is_missing() {
+        let id = effective_catalog_id(None, None);
+        assert_eq!(id, None);
     }
 
     #[test]

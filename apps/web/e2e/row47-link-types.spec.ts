@@ -25,7 +25,7 @@ async function openDataModelTab(page: Page, tab: string) {
 }
 
 async function linkTypeDef(page: Page, key: string) {
-  const body = (await (await page.request.get('/v1/definitions')).json()) as {
+  const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
     types?: Array<{ key?: string; kind?: string; link?: Record<string, unknown> }>
   }
   return body.types?.find((item) => item.key === key)
@@ -52,7 +52,7 @@ test('link types are editable with blocking cardinality (row 47)', async ({ page
   await dialog.getByTestId('link-type-to-cardinality').click()
   await page.getByRole('option', { name: 'Many' }).click()
   const created = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await dialog.getByTestId('create-object').click()
   expect((await created).ok()).toBeTruthy()
   await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
@@ -62,7 +62,7 @@ test('link types are editable with blocking cardinality (row 47)', async ({ page
   await row.locator('[data-column="key"]').dblclick()
   await row.getByTestId('standard-cell-editor').fill(linkKey)
   const renamed = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await row.getByTestId('standard-cell-editor').press('Enter')
   expect((await renamed).ok()).toBeTruthy()
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)
@@ -97,23 +97,23 @@ test('link types are editable with blocking cardinality (row 47)', async ({ page
   await reloaded.locator('[data-column="fromLabel"]').dblclick()
   await reloaded.getByTestId('standard-cell-editor').fill('Vendor list')
   const relabel = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await reloaded.getByTestId('standard-cell-editor').press('Enter')
   expect((await relabel).ok()).toBeTruthy()
   await expect(page.getByTestId('review-and-save')).toHaveCount(0)
   const relabeled = await linkTypeDef(page, linkKey)
   expect(String((relabeled?.link as { from_label?: { labels?: Record<string, string> } })?.from_label?.labels?.en ?? '')).toBe('Vendor list')
 
-  const search = await page.request.get('/v1/search?q=*&filter=type_key:=product&per_page=1')
+  const search = await page.request.get('/v1/catalogs/master/search?q=*&filter=type_key:=product&per_page=1')
   const product = (((await search.json()) as { hits?: Array<{ document?: { id?: string; key?: string } }> }).hits ?? [])[0]?.document
   expect(product?.id).toBeTruthy()
-  const searchSup = await page.request.get('/v1/search?q=*&filter=type_key:=supplier&per_page=2')
+  const searchSup = await page.request.get('/v1/catalogs/master/search?q=*&filter=type_key:=supplier&per_page=2')
   const suppliers = (((await searchSup.json()) as { hits?: Array<{ document?: { id?: string; key?: string } }> }).hits ?? [])
     .map((hit) => hit.document)
     .filter((doc) => doc?.id)
   expect(suppliers.length).toBeGreaterThanOrEqual(2)
   for (const supplier of suppliers.slice(0, 2)) {
-    const linked = await page.request.post('/v1/links', {
+    const linked = await page.request.post('/v1/catalogs/master/links', {
       data: {
         type: linkKey,
         from_id: product!.id,
@@ -129,7 +129,7 @@ test('link types are editable with blocking cardinality (row 47)', async ({ page
   await editRow.locator('[data-column="fromCardinality"]').dblclick()
   await editRow.getByTestId('standard-cell-editor').click()
   const blocked = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await page.getByRole('option', { name: 'One' }).click()
   expect((await blocked).ok()).toBeFalsy()
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)

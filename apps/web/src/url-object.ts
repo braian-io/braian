@@ -24,7 +24,8 @@ export async function listObjectsWithKey(
   const rows: KeyedId[] = []
   let cursor: string | undefined
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const body = await inCatalog(catalogKey || 'master', () => api.get('/v1/objects', {
+    if (!catalogKey) return { rows, complete: false }
+    const body = await inCatalog(catalogKey, () => api.get('/v1/objects', {
       params: {
         query: {
           q: key,
@@ -57,7 +58,8 @@ export async function listObjectsByIdSuffix(
   const wanted = suffix.toLowerCase()
   let cursor: string | undefined
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const body = await inCatalog(catalogKey || 'master', () => api.get('/v1/objects', {
+    if (!catalogKey) return { rows, complete: false }
+    const body = await inCatalog(catalogKey, () => api.get('/v1/objects', {
       params: {
         query: {
           id_suffix: wanted,

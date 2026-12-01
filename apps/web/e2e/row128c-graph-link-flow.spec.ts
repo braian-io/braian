@@ -265,7 +265,7 @@ test('Detail and Graph open the same picker; filtering, exclusion and the write 
   await shot(page, 'graph-create-dialog')
 
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
   )
   await page.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
@@ -285,7 +285,7 @@ test('Detail and Graph open the same picker; filtering, exclusion and the write 
   await expect(page.getByTestId('link-picker')).toHaveCount(0)
 
   expect(body.id, 'created link id').toBeTruthy()
-  const removed = await page.request.delete(`/v1/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 })
 

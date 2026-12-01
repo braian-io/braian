@@ -34,7 +34,7 @@ test('arrow keys choose a target and Enter creates the link', async ({ page }) =
   await choose(page, 'ART-COFFEE-250')
   await shot(page, 'link-picker-dark.png')
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
   )
   await page.keyboard.press('Enter')
   const dialog = page.getByTestId('link-create-dialog')
@@ -46,7 +46,7 @@ test('arrow keys choose a target and Enter creates the link', async ({ page }) =
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-COFFEE-250' })).toBeVisible()
   await expect(add).toBeFocused()
   const body = (await (await created).json()) as { id?: string }
-  if (body.id) await page.request.delete(`/v1/links/${body.id}`)
+  if (body.id) await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
 })
 
 test('a section picker only offers the relation target type', async ({ page }) => {

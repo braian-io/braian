@@ -44,6 +44,7 @@ async fn call(
     cookie: Option<&str>,
     body: Option<&str>,
 ) -> (StatusCode, Value) {
+    let path = braian_api::scoped_data_path(path);
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(cookie) = cookie {
         builder = builder.header("cookie", cookie);

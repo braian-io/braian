@@ -153,7 +153,6 @@ fn build_router(state: AppState) -> axum::Router {
         )
         .route("/v1/catalogs/{key}", get(catalogs::get_catalog))
         .route("/v1/infer", post(catalogs::infer_model))
-        .route("/v1/cleanup", post(catalogs::cleanup_catalog))
         .route("/v1/resolve/{kind}/{id_or_key}", get(keys::resolve_ref))
         .route("/v1/model/keys", post(keys::rename_key))
         .route("/v1/links", get(links::list_links).post(links::post_link))
@@ -253,7 +252,70 @@ async fn scope_catalog(
     {
         return braian_store::Store::scope_catalog(catalog, next.run(request)).await;
     }
+    if data_route_needs_catalog(&path) {
+        return crate::problem::Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "catalog_required",
+            "name a catalog with /v1/catalogs/{key}/... . Object routes that name an id stay unscoped and use that object's catalog.",
+        )
+        .into_response();
+    }
     next.run(request).await
+}
+
+/// List, create, search, import and definition routes have no reserved catalog.
+///
+/// `/v1/catalogs` itself is catalog administration. `/v1/objects/{id}` follows
+/// the object. Everything else in this list must be `/v1/catalogs/{key}/...`.
+pub fn data_route_needs_catalog(path: &str) -> bool {
+    if path.starts_with("/v1/catalogs") {
+        return false;
+    }
+    if object_id_in(path).is_some() {
+        return false;
+    }
+    const PREFIXES: &[&str] = &[
+        "/v1/objects",
+        "/v1/definitions",
+        "/v1/attributes",
+        "/v1/types",
+        "/v1/structures",
+        "/v1/unit-families",
+        "/v1/languages",
+        "/v1/value-lists",
+        "/v1/links",
+        "/v1/link-types",
+        "/v1/imports",
+        "/v1/import-mappings",
+        "/v1/search",
+        "/v1/infer",
+        "/v1/export",
+        "/v1/exports",
+        "/v1/bulk",
+        "/v1/model",
+    ];
+    PREFIXES.iter().any(|prefix| {
+        path == *prefix
+            || path.starts_with(&format!("{prefix}/"))
+            || path.starts_with(&format!("{prefix}:"))
+    })
+}
+
+/// Test and CLI helper: prefix a data path with the installation catalog key.
+pub fn scoped_data_path(path: &str) -> String {
+    let (path_only, query) = match path.split_once('?') {
+        Some((path_only, query)) => (path_only, Some(query)),
+        None => (path, None),
+    };
+    let scoped = if data_route_needs_catalog(path_only) {
+        format!("/v1/catalogs/master{}", path_only.trim_start_matches("/v1"))
+    } else {
+        path_only.to_owned()
+    };
+    match query {
+        Some(query) => format!("{scoped}?{query}"),
+        None => scoped,
+    }
 }
 
 fn catalog_prefix(path: &str) -> Option<(String, String)> {

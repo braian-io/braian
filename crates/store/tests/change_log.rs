@@ -228,6 +228,15 @@ async fn connect(url: &str) -> tokio_postgres::Client {
             panic!("log connection closed: {error}");
         }
     });
+    // Raw inserts stamp catalog_id from the session. This is the installation
+    // row, not a SQL fallback.
+    client
+        .execute(
+            "SELECT set_config('braian.catalog', $1, false)",
+            &[&braian_store::MASTER_CATALOG_ID.as_uuid().to_string()],
+        )
+        .await
+        .unwrap();
     client
 }
 

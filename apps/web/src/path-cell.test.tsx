@@ -103,7 +103,7 @@ function HopTable() {
           title: 'Products',
           state: { object_type: product, type_key: 'product', table: { order: ['sku', 'product>brand', 'weight.unit'] } },
         }}
-        workspace={{ id: 'ws' }}
+        workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
       />
     </QueryClientProvider>
   )

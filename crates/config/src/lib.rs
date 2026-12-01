@@ -145,14 +145,11 @@ pub enum CatalogKind {
     Catalog,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum CatalogSourceKind {
-    Master,
-    Source,
-}
-
 /// One catalog record, referenced elsewhere by key.
+///
+/// `type_key` is the object type the catalog stores. Several catalogs may use
+/// the same type. Omitted on a legacy catalog that is not bound to one type.
+/// Link objects may still be stored in the from-catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogDocument {
@@ -165,9 +162,8 @@ pub struct CatalogDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ConfigMode>,
     pub name: String,
-    /// Whether this catalog is the master or a source. `kind` is the document
-    /// header, so the domain field uses another name.
-    pub catalog_kind: CatalogSourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_key: Option<String>,
     pub editable: bool,
 }
 

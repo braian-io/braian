@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { api, jsonRecord } from '../api'
+import { scopePath } from '../catalog-scope'
 import { CreateDialog, requireText } from '../create-dialog'
 import { writeErrorMessage } from '../write-error'
 import { Button } from '../components/ui/button'
@@ -662,7 +663,7 @@ function Preview() {
         <div className="import-actions-start">
           <Button type="button" variant="ghost" onClick={backToMapping}>{copy.importBack}</Button>
           {failed > 0 ? (
-            <a className="import-link" href={fixture ? undefined : `/v1/imports/${session.id}/failed.xlsx`}>{copy.importFailedDownload}</a>
+            <a className="import-link" href={fixture ? undefined : scopePath(`/v1/imports/${session.id}/failed.xlsx`)}>{copy.importFailedDownload}</a>
           ) : null}
         </div>
         {snap.phase === 'done' ? (

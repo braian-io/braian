@@ -585,11 +585,11 @@ test('the legend and the link count update at once after Add link and Remove lin
   const detail = page.getByTestId('object-detail')
   await expect(detail).toBeVisible()
 
-  const sides = (await (await page.request.get(`/v1/links?object=${PRODUCT.id}`)).json()) as Array<{
+  const sides = (await (await page.request.get(`/v1/catalogs/master/links?object=${PRODUCT.id}`)).json()) as Array<{
     links?: Array<{ peer_id?: string }>
   }>
   const linked = new Set((sides ?? []).flatMap((side) => (side.links ?? []).map((link) => String(link.peer_id ?? ''))))
-  const searched = (await (await page.request.get('/v1/search?q=*&filter=type_key:=supplier&per_page=100')).json()) as {
+  const searched = (await (await page.request.get('/v1/catalogs/master/search?q=*&filter=type_key:=supplier&per_page=100')).json()) as {
     hits?: Array<{ id?: string; key?: string; document?: { id?: string; key?: string } }>
   }
   const supplier = (searched.hits ?? [])
@@ -616,7 +616,7 @@ test('the legend and the link count update at once after Add link and Remove lin
   const dialog = page.getByTestId('link-create-dialog')
   await expect(dialog).toBeVisible()
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string; proposal_id?: string }
@@ -639,7 +639,7 @@ test('the legend and the link count update at once after Add link and Remove lin
   await expect.poll(linkRows, { timeout: 30_000 }).toBe(rowsBefore)
   await expect.poll(legendTotal, { timeout: 30_000 }).toBe(legendBefore)
   if (createdLink) {
-    await page.request.delete(`/v1/links/${createdLink}`).catch(() => undefined)
+    await page.request.delete(`/v1/catalogs/master/links/${createdLink}`).catch(() => undefined)
     createdLink = ''
   }
   await discardOwnProposals(page, proposals)

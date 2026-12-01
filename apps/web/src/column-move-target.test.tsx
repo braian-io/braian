@@ -77,14 +77,14 @@ function TwoTableHarness() {
         <ObjectTable
           session={session}
           view={{ id: products, type: 'object_table', title: 'Products', state: {} }}
-          workspace={{ id: 'ws' }}
+          workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
         />
       </div>
       <div data-testid="articles-pane">
         <ObjectTable
           session={session}
           view={{ id: articles, type: 'object_table', title: 'Articles', state: {} }}
-          workspace={{ id: 'ws' }}
+          workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
         />
       </div>
     </QueryClientProvider>

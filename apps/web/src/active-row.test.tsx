@@ -97,7 +97,7 @@ function TableHarness() {
       <ObjectTable
         session={session}
         view={{ id: 'table', type: 'object_table', title: 'Objects', state: {} }}
-        workspace={{ id: 'ws' }}
+        workspace={{ id: 'ws', catalog: { catalogId: '018f1000-0000-7000-8000-000000000001' } }}
       />
       <div data-testid="detail">{objectId ?? ''}</div>
     </QueryClientProvider>

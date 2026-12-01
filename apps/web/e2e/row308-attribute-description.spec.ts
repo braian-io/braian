@@ -31,14 +31,14 @@ type Definitions = {
 }
 
 async function brandDescription(page: Page) {
-  const body = (await (await page.request.get('/v1/definitions')).json()) as Definitions
+  const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as Definitions
   return body.attributes?.find((item) => item.key === 'brand')?.description ?? ''
 }
 
 async function stageAndSave(page: Page, steps: Array<Record<string, unknown>>) {
-  const staged = await page.request.post('/v1/model/draft/steps', { data: { steps } })
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { steps } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -50,7 +50,7 @@ async function editBrandDescription(page: Page, row: Locator, value: string) {
   await expect(editor).toBeVisible()
   await editor.fill(value)
   const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await editor.press('Enter')
   expect((await saved).ok()).toBeTruthy()
 }
@@ -127,7 +127,7 @@ test.describe('attribute description (row 308)', () => {
       } catch {
         // Restore best effort after a failed assertion.
       }
-      await page.request.delete('/v1/model/draft').catch(() => undefined)
+      await page.request.delete('/v1/catalogs/master/model/draft').catch(() => undefined)
     }
   })
 })

@@ -10,15 +10,9 @@ import { MASTER_CATALOG_ID } from './catalog-ref'
 import { useCatalogsQuery, type CatalogListRow } from './catalog-list'
 import { copy } from './i18n'
 
-function withMaster(rows: CatalogListRow[]): CatalogListRow[] {
-  if (rows.some((row) => row.id === MASTER_CATALOG_ID || row.key === 'master')) return rows
-  return [{ id: MASTER_CATALOG_ID, key: 'master', name: copy.masterCatalog, kind: 'master' }, ...rows]
-}
-
 /** The header label must never guess another catalog while names are loading. */
 export function catalogSelectorLabel(rows: CatalogListRow[], catalogId: string): string {
-  const options = rows.length > 0 ? withMaster(rows) : [{ id: MASTER_CATALOG_ID, key: 'master', name: copy.masterCatalog, kind: 'master' }]
-  const current = options.find((row) => row.id === catalogId)
+  const current = rows.find((row) => row.id === catalogId)
   if (current?.name) return current.name
   if (current?.key) return current.key
   return catalogId === MASTER_CATALOG_ID ? copy.masterCatalog : copy.catalog
@@ -36,9 +30,7 @@ export function CatalogSelector({
 }) {
   const catalogs = useCatalogsQuery()
   const rows = Array.isArray(catalogs.data) ? catalogs.data : []
-  const options = rows.length > 0
-    ? withMaster(rows)
-    : [{ id: MASTER_CATALOG_ID, key: 'master', name: copy.masterCatalog, kind: 'master' }]
+  const options = rows
   const current = options.find((row) => row.id === catalogId)
   const label = catalogSelectorLabel(rows, catalogId)
   const currentId = current?.id ?? catalogId
@@ -51,7 +43,7 @@ export function CatalogSelector({
           type="button"
           className="catalog-selector-btn"
           data-testid="catalog-selector"
-          data-kind={current?.kind ?? 'master'}
+          data-type={current?.type_key ?? ''}
           aria-label={copy.switchCatalog}
           disabled={disabled}
         >
@@ -69,7 +61,7 @@ export function CatalogSelector({
         }}
       >
         {options.map((row) => {
-          const id = row.id || MASTER_CATALOG_ID
+          const id = row.id || ''
           const selected = id === currentId
           return (
             <DropdownMenuItem

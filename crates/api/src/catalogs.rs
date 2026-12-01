@@ -5,12 +5,10 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use braian_model::{AttributeBounds, ModelChange};
-use braian_store::{CatalogKind, ProposalRow};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use uuid::Uuid;
 
-use crate::auth::{Auth, Identity, Role};
+use crate::auth::{Auth, Role};
 use crate::platform::require;
 use crate::problem::{Problem, store_status};
 use crate::state::AppState;
@@ -19,14 +17,12 @@ use crate::state::AppState;
 pub struct CreateCatalog {
     pub key: String,
     pub name: String,
-    #[serde(default = "source_kind")]
-    pub kind: String,
+    /// Object type this catalog stores. Link objects may still live here when
+    /// this catalog is the link's from side.
+    #[serde(alias = "type")]
+    pub type_key: String,
     #[serde(default = "default_editable")]
     pub editable: bool,
-}
-
-fn source_kind() -> String {
-    "source".into()
 }
 
 fn default_editable() -> bool {
@@ -64,7 +60,14 @@ pub async fn post_catalog(
     Json(body): Json<CreateCatalog>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     require(&identity, Role::Editor)?;
-    let requested = CatalogKind::parse(&body.kind).map_err(store_status)?;
+    let type_key = body.type_key.trim().to_owned();
+    if type_key.is_empty() {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "type_required",
+            "a catalog requires an object type",
+        ));
+    }
     if !valid_key(&body.key) {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -72,36 +75,13 @@ pub async fn post_catalog(
             "catalog key must be lowercase letters, digits and hyphens",
         ));
     }
-    let existing = state
-        .store
-        .catalog_by_key(&body.key)
-        .await
-        .map_err(store_status)?;
-    if requested == CatalogKind::Master
-        && existing.as_ref().map(|row| row.kind) != Some(CatalogKind::Master)
-    {
-        return Err(Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "master_exists",
-            "the installation already has its master catalog",
-        ));
-    }
-    let kind = existing.as_ref().map(|row| row.kind).unwrap_or(requested);
-    let editable = if kind == CatalogKind::Master {
-        existing.as_ref().map(|row| row.editable).unwrap_or(false)
-    } else {
-        body.editable
-    };
     let step = ModelChange::UpsertCatalog {
         catalog: Box::new(braian_model::Catalog {
             key: body.key.clone(),
             renamed_from: None,
             name: body.name.clone(),
-            kind: match kind {
-                CatalogKind::Master => braian_model::CatalogKind::Master,
-                CatalogKind::Source => braian_model::CatalogKind::Source,
-            },
-            editable,
+            type_key: Some(type_key),
+            editable: body.editable,
         }),
     };
     // The same path as the catalogs table: a person's draft, or a proposal
@@ -254,90 +234,6 @@ pub async fn infer_model(
         "steps": proposed["rows"],
         "base_revision": revision,
     })))
-}
-
-pub async fn cleanup_catalog(
-    State(state): State<AppState>,
-    Auth(identity): Auth,
-) -> Result<Json<Value>, Problem> {
-    require(&identity, Role::Editor)?;
-    if identity.kind != braian_store::PrincipalKind::Human {
-        return Err(Problem::new(
-            StatusCode::FORBIDDEN,
-            "human_required",
-            "a person runs merge and catalog cleanup",
-        ));
-    }
-    propose_cleanup(&state, &identity).await.map(Json)
-}
-
-/// Files a proposal that soft-deletes every object in the scoped source catalog.
-/// The objects stay until the proposal is approved.
-pub async fn propose_cleanup(state: &AppState, identity: &Identity) -> Result<Value, Problem> {
-    let catalog = state
-        .store
-        .catalog_by_id(state.store.catalog_id())
-        .await
-        .map_err(store_status)?
-        .ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "catalog_not_found", "catalog"))?;
-    if catalog.kind != CatalogKind::Source {
-        return Err(Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "not_a_source",
-            "cleanup removes objects from a source catalog",
-        ));
-    }
-    let heads = state
-        .store
-        .list_object_heads(500)
-        .await
-        .map_err(store_status)?;
-    if heads.is_empty() {
-        return Ok(json!({
-            "applied": false,
-            "removed": 0,
-            "objects": 0,
-            "proposal_id": Value::Null,
-        }));
-    }
-    let proposal_id = Uuid::now_v7();
-    let rows: Vec<ProposalRow> = heads
-        .iter()
-        .enumerate()
-        .map(|(index, (id, key, _, version))| ProposalRow {
-            id: Uuid::now_v7(),
-            object_id: Some(*id),
-            object_key: Some(key.clone()),
-            type_key: None,
-            base_version: Some(*version),
-            patch: json!({ "op": "delete" }),
-            status: "pending".into(),
-            conflict: false,
-            position: i32::try_from(index).unwrap_or(0),
-        })
-        .collect();
-    let title = format!("Clean up {}", catalog.key);
-    state
-        .store
-        .create_proposal(
-            proposal_id,
-            &title,
-            "user",
-            identity.actor.actor,
-            identity.actor.on_behalf_of,
-            false,
-            &rows,
-        )
-        .await
-        .map_err(store_status)?;
-    Ok(json!({
-        "applied": false,
-        "removed": 0,
-        "objects": rows.len(),
-        "needs_approval": true,
-        "proposal_id": proposal_id,
-        "title": title,
-    }))
 }
 
 fn attribute_key(raw: &str) -> Option<String> {

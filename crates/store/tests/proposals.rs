@@ -678,13 +678,19 @@ async fn claims_and_discards_are_scoped_to_the_store_catalog() {
         .create_principal(PrincipalKind::Human, "ada")
         .await
         .unwrap();
+    let defs = braian_synth::definitions(braian_synth::Tier::Light, 5);
+    db.store()
+        .put_definitions(&actor(who), &defs)
+        .await
+        .unwrap();
     let catalog = db
         .store()
         .create_catalog(
+            &actor(who),
             braian_store::CatalogId::new(),
             "other",
             "Other source",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await

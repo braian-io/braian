@@ -29,13 +29,13 @@ async function command(page: Page, title: string) {
 }
 
 async function ensureNoteAttribute(page: Page) {
-  const defs = (await (await page.request.get('/v1/definitions')).json()) as { attributes?: Array<{ key?: string }> }
+  const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as { attributes?: Array<{ key?: string }> }
   if (defs.attributes?.some((item) => item.key === 'note')) return
-  const staged = await page.request.post('/v1/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: { steps: [{ op: 'create_attribute', key: 'note', label: 'Note', kind: 'text' }] },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -126,7 +126,7 @@ test('removing a link with values opens a plain confirm with no text input', asy
   await login(page)
   await ensureNoteAttribute(page)
   const key = `rated_with_${crypto.randomUUID().slice(0, 8)}`
-  const created = await page.request.post('/v1/link-types', {
+  const created = await page.request.post('/v1/catalogs/master/link-types', {
     data: {
       key,
       label: 'Rated with',
@@ -146,7 +146,7 @@ test('removing a link with values opens a plain confirm with no text input', asy
   try {
     const tag = crypto.randomUUID().slice(0, 8)
     const createProduct = async (suffix: string) => {
-      const response = await page.request.post('/v1/objects', {
+      const response = await page.request.post('/v1/catalogs/master/objects', {
         data: {
           type: 'product',
           groups: { food: 'bread' },
@@ -160,7 +160,7 @@ test('removing a link with values opens a plain confirm with no text input', asy
     const toNumber = `LT-${tag}-b`
     const from = await createProduct('a')
     const to = await createProduct('b')
-    const linked = await page.request.post('/v1/links', {
+    const linked = await page.request.post('/v1/catalogs/master/links', {
       data: { type: key, from_id: from.id, to_id: to.id, values: { note: { en: 'aged' } } },
     })
     expect(linked.ok(), `create link ${linked.status()} ${await linked.text()}`).toBeTruthy()
@@ -184,19 +184,19 @@ test('removing a link with values opens a plain confirm with no text input', asy
     await expect(dialog).toBeHidden()
     await expect(linkRow).toHaveCount(0)
   } finally {
-    await page.request.delete(`/v1/link-types/${key}`).catch(() => undefined)
+    await page.request.delete(`/v1/catalogs/master/link-types/${key}`).catch(() => undefined)
   }
 })
 
 async function productWithArticles(page: Page) {
-  const searched = await page.request.get('/v1/search?q=*&filter=type_key:=product&per_page=100')
+  const searched = await page.request.get('/v1/catalogs/master/search?q=*&filter=type_key:=product&per_page=100')
   const hits = ((await searched.json()) as {
     hits?: Array<{ id?: string; key?: string; document?: { id?: string; key?: string } }>
   }).hits ?? []
   for (const hit of hits) {
     const product = hit.document ?? hit
     if (!product.id) continue
-    const response = await page.request.get(`/v1/links?object=${product.id}`)
+    const response = await page.request.get(`/v1/catalogs/master/links?object=${product.id}`)
     if (!response.ok()) continue
     const sides = (await response.json()) as Array<{
       direction: string

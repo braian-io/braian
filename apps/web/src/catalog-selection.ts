@@ -1,6 +1,5 @@
 export type CatalogPick = {
   key: string
-  kind: 'master' | 'source'
 }
 
 let current: CatalogPick | null = null
@@ -11,7 +10,7 @@ export function catalogSelection(): CatalogPick | null {
 }
 
 export function setCatalogSelection(next: CatalogPick | null) {
-  const same = current?.key === next?.key && current?.kind === next?.kind
+  const same = current?.key === next?.key
   if (same && (current !== null) === (next !== null)) return
   current = next
   for (const listen of listeners) listen()

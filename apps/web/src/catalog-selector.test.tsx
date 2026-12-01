@@ -13,8 +13,8 @@ afterEach(() => {
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['catalogs'], [
-    { id: MASTER_CATALOG_ID, key: 'master', name: 'Master catalog', kind: 'master' },
-    { id: 'catalog-sap', key: 'sap', name: 'SAP ERP', kind: 'source' },
+    { id: MASTER_CATALOG_ID, key: 'master', name: 'Master catalog' },
+    { id: 'catalog-sap', key: 'sap', name: 'SAP ERP' },
   ])
   render(
     <QueryClientProvider client={client}>
@@ -39,6 +39,6 @@ it('closes on Escape and returns focus to the trigger', async () => {
 it('never shows another catalog name while names are loading', () => {
   expect(catalogSelectorLabel([], MASTER_CATALOG_ID)).toBe(copy.masterCatalog)
   expect(catalogSelectorLabel([], 'catalog-sap')).toBe(copy.catalog)
-  expect(catalogSelectorLabel([{ id: MASTER_CATALOG_ID, key: 'master', name: 'Master catalog', kind: 'master' }], 'catalog-sap'))
+  expect(catalogSelectorLabel([{ id: MASTER_CATALOG_ID, key: 'master', name: 'Master catalog' }], 'catalog-sap'))
     .toBe(copy.catalog)
 })

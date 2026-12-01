@@ -38,7 +38,7 @@ test('deleting a new object type removes its workspace tab immediately and after
     await create.getByTestId('new-plural').fill(plural)
     await create.getByTestId('new-key').fill(key)
     const created = page.waitForResponse(
-      (response) => response.url().includes('/v1/model/commit') && response.request().method() === 'POST',
+      (response) => response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST',
     )
     await create.getByTestId('create-object').click()
     expect((await created).ok()).toBeTruthy()
@@ -71,7 +71,7 @@ test('deleting a new object type removes its workspace tab immediately and after
     await expect(page.getByTestId('workspace')).toBeVisible()
     await expect(page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${plural}`) })).toHaveCount(0)
   } finally {
-    await page.request.delete(`/v1/types/${key}`, { timeout: 30_000 }).catch(() => undefined)
+    await page.request.delete(`/v1/catalogs/master/types/${key}`, { timeout: 30_000 }).catch(() => undefined)
     const listed = await page.request.get('/v1/workspaces', { timeout: 30_000 }).catch(() => null)
     if (listed?.ok()) {
       const body = (await listed.json()) as { workspaces?: Array<{ id?: string; share_token?: string | null }> }

@@ -192,6 +192,16 @@ impl Store {
             let _ = connection.await;
         });
         migrations::runner().run_async(&mut client).await?;
+        // Startup reads definition_revisions through braian_catalog(). The SQL
+        // function no longer falls back to a reserved id, so this process binds
+        // the installation catalog explicitly before those reads.
+        let catalog = MASTER_CATALOG_ID.as_uuid().to_string();
+        client
+            .execute(
+                "SELECT set_config('braian.catalog', $1, false)",
+                &[&catalog],
+            )
+            .await?;
         client
             .batch_execute("SELECT ensure_change_partitions(3)")
             .await?;

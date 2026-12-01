@@ -264,15 +264,11 @@
       ]
     },
     "CatalogDocument": {
-      "description": "One catalog record, referenced elsewhere by key.",
+      "description": "One catalog record, referenced elsewhere by key.\n\n`type_key` is the object type the catalog stores. Several catalogs may use\nthe same type. Omitted on a legacy catalog that is not bound to one type.\nLink objects may still be stored in the from-catalog.",
       "type": "object",
       "properties": {
         "apiVersion": {
           "$ref": "#/$defs/ApiVersion"
-        },
-        "catalogKind": {
-          "description": "Whether this catalog is the master or a source. `kind` is the document\nheader, so the domain field uses another name.",
-          "$ref": "#/$defs/CatalogSourceKind"
         },
         "editable": {
           "type": "boolean"
@@ -301,6 +297,12 @@
             "string",
             "null"
           ]
+        },
+        "typeKey": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,
@@ -309,7 +311,6 @@
         "kind",
         "key",
         "name",
-        "catalogKind",
         "editable"
       ]
     },
@@ -317,13 +318,6 @@
       "type": "string",
       "enum": [
         "Catalog"
-      ]
-    },
-    "CatalogSourceKind": {
-      "type": "string",
-      "enum": [
-        "master",
-        "source"
       ]
     },
     "ClassConfig": {

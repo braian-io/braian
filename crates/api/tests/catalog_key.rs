@@ -1,4 +1,4 @@
-//! Catalog key lock, and infer / cleanup as proposals.
+//! Catalog key lock, bound object type, and infer as a proposal.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -49,7 +49,8 @@ async fn call(
     token: Option<&str>,
     body: Option<&str>,
 ) -> (StatusCode, Value) {
-    let mut builder = Request::builder().method(method).uri(path);
+    let path = braian_api::scoped_data_path(path);
+    let mut builder = Request::builder().method(method).uri(&path);
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
     }
@@ -100,16 +101,24 @@ async fn app() -> (TestDb, axum::Router) {
     (db, app)
 }
 
-fn catalog_step(key: &str, renamed_from: Option<&str>, name: &str, kind: &str) -> Value {
+fn catalog_step(
+    key: &str,
+    renamed_from: Option<&str>,
+    name: &str,
+    type_key: Option<&str>,
+) -> Value {
+    let mut catalog = json!({
+        "key": key,
+        "renamed_from": renamed_from,
+        "name": name,
+        "editable": true,
+    });
+    if let Some(type_key) = type_key {
+        catalog["type_key"] = json!(type_key);
+    }
     json!({
         "op": "upsert_catalog",
-        "catalog": {
-            "key": key,
-            "renamed_from": renamed_from,
-            "name": name,
-            "kind": kind,
-            "editable": kind != "master",
-        }
+        "catalog": catalog,
     })
 }
 
@@ -130,7 +139,7 @@ async fn stage_and_save(app: &axum::Router, step: &Value) -> (StatusCode, Value)
 }
 
 async fn save_source(app: &axum::Router, key: &str) {
-    let (status, body) = stage_and_save(app, &catalog_step(key, None, "SAP", "source")).await;
+    let (status, body) = stage_and_save(app, &catalog_step(key, None, "SAP", Some("item"))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
@@ -139,7 +148,7 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
     let (_db, app) = app().await;
     let (status, body) = stage_and_save(
         &app,
-        &catalog_step("renamed", Some("master"), "Master catalog", "master"),
+        &catalog_step("renamed", Some("master"), "Master catalog", None),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -148,7 +157,7 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
         body["detail"]
             .as_str()
             .unwrap_or("")
-            .contains("master catalog key"),
+            .contains("cannot be changed after creation"),
         "{body}"
     );
     let (status, master) = call(&app, "GET", "/v1/catalogs/master", Some(HUMAN), None).await;
@@ -161,7 +170,7 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
         "title": "Rename the master catalog",
         "rows": [{
             "type_key": "model",
-            "patch": catalog_step("renamed", Some("master"), "Master catalog", "master"),
+            "patch": catalog_step("renamed", Some("master"), "Master catalog", None),
         }]
     });
     let (status, filed) = call(
@@ -192,7 +201,7 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
         denied["failed"][0]["detail"]
             .as_str()
             .unwrap_or("")
-            .contains("master catalog key"),
+            .contains("cannot be changed after creation"),
         "{denied}"
     );
     let (status, master) = call(&app, "GET", "/v1/catalogs/master", Some(HUMAN), None).await;
@@ -204,8 +213,11 @@ async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
 async fn source_key_change_is_rejected_and_the_same_key_can_be_renamed() {
     let (_db, app) = app().await;
     save_source(&app, "sap").await;
-    let (status, denied) =
-        stage_and_save(&app, &catalog_step("erp", Some("sap"), "SAP ERP", "source")).await;
+    let (status, denied) = stage_and_save(
+        &app,
+        &catalog_step("erp", Some("sap"), "SAP ERP", Some("item")),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{denied}");
     assert_eq!(denied["code"], "catalog_key_locked");
     assert!(
@@ -219,8 +231,11 @@ async fn source_key_change_is_rejected_and_the_same_key_can_be_renamed() {
     assert_eq!(status, StatusCode::OK, "{sap}");
     assert_eq!(sap["key"], "sap");
 
-    let (status, saved) =
-        stage_and_save(&app, &catalog_step("sap", None, "SAP renamed", "source")).await;
+    let (status, saved) = stage_and_save(
+        &app,
+        &catalog_step("sap", None, "SAP renamed", Some("item")),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let (status, sap) = call(&app, "GET", "/v1/catalogs/sap", Some(HUMAN), None).await;
     assert_eq!(status, StatusCode::OK, "{sap}");
@@ -231,7 +246,7 @@ async fn source_key_change_is_rejected_and_the_same_key_can_be_renamed() {
 #[tokio::test]
 async fn post_catalog_stages_a_draft_or_a_proposal_and_does_not_write() {
     let (_db, app) = app().await;
-    let body = json!({ "key": "sap", "name": "SAP", "kind": "source", "editable": true });
+    let body = json!({ "key": "sap", "name": "SAP", "type_key": "item", "editable": true });
     let (status, staged) = call(
         &app,
         "POST",
@@ -264,7 +279,7 @@ async fn post_catalog_stages_a_draft_or_a_proposal_and_does_not_write() {
         "POST",
         "/v1/catalogs",
         Some(AGENT),
-        Some(&json!({ "key": "pim", "name": "PIM", "kind": "source" }).to_string()),
+        Some(&json!({ "key": "pim", "name": "PIM", "type_key": "item" }).to_string()),
     )
     .await;
     assert_eq!(status, StatusCode::ACCEPTED, "{proposed}");
@@ -288,31 +303,9 @@ async fn post_catalog_stages_a_draft_or_a_proposal_and_does_not_write() {
 }
 
 #[tokio::test]
-async fn infer_and_cleanup_change_nothing_until_the_proposal_is_approved() {
-    let (db, app) = app().await;
+async fn infer_changes_nothing_until_the_proposal_is_approved() {
+    let (_db, app) = app().await;
     save_source(&app, "sap").await;
-    let sap = db.store().catalog_by_key("sap").await.unwrap().unwrap();
-    let scoped = db.store().with_catalog(sap.id);
-    let actor_id = db
-        .store()
-        .principal_by_handle("ada")
-        .await
-        .unwrap()
-        .expect("ada");
-    let defs: braian_model::DefinitionSet =
-        serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
-    scoped
-        .put_definitions(
-            &braian_store::Actor {
-                actor: actor_id,
-                on_behalf_of: None,
-                kind: braian_store::BatchKind::Interactive,
-                source: "test".into(),
-            },
-            &defs,
-        )
-        .await
-        .unwrap();
     let (status, created) = call(
         &app,
         "POST",
@@ -328,7 +321,6 @@ async fn infer_and_cleanup_change_nothing_until_the_proposal_is_approved() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{created}");
-    let object_id = created["id"].as_str().unwrap().to_owned();
 
     let (status, inferred) = call(
         &app,
@@ -385,46 +377,189 @@ async fn infer_and_cleanup_change_nothing_until_the_proposal_is_approved() {
             .any(|attribute| attribute["key"] == "shelfcode"),
         "{defs}"
     );
+}
 
-    let (status, cleanup) = call(
-        &app,
-        "POST",
-        "/v1/catalogs/sap/cleanup",
-        Some(HUMAN),
-        Some("{}"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{cleanup}");
-    assert_eq!(cleanup["applied"], false);
-    assert_eq!(cleanup["removed"], 0);
-    assert!(cleanup["objects"].as_u64().unwrap_or(0) >= 1, "{cleanup}");
-    let proposal_id = cleanup["proposal_id"].as_str().expect("cleanup proposal");
-    let (status, still) = call(
+async fn unscoped(app: &axum::Router, method: &str, path: &str) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {HUMAN}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, json)
+}
+
+#[tokio::test]
+async fn a_new_catalog_stores_its_type_and_rejects_another() {
+    let (db, app) = app().await;
+    save_source(&app, "sap").await;
+    let (status, defs) = call(
         &app,
         "GET",
-        &format!("/v1/catalogs/sap/objects/{object_id}"),
+        "/v1/catalogs/sap/definitions",
         Some(HUMAN),
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{still}");
-    let (status, accepted) = call(
+    assert_eq!(status, StatusCode::OK, "{defs}");
+    assert!(
+        defs["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ty| ty["key"] == "item"),
+        "{defs}"
+    );
+
+    let (status, created) = call(
         &app,
         "POST",
-        &format!("/v1/catalogs/sap/proposals/{proposal_id}/accept"),
+        "/v1/catalogs/sap/objects",
         Some(HUMAN),
-        Some("{}"),
+        Some(
+            r#"{
+                "type": "item",
+                "groups": { "assortment": "root" },
+                "values": { "sku": "SKU-BOUND", "name": { "sv": "Stol" } }
+            }"#,
+        ),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{accepted}");
-    let (status, gone) = call(
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let from_id = created["id"].as_str().unwrap().to_owned();
+
+    let sap = db.store().catalog_by_key("sap").await.unwrap().unwrap();
+    let scoped = db.store().with_catalog(sap.id);
+    let mut model = scoped.definition_set().await.unwrap();
+    let item = model.types[0].clone();
+    let vendor_id = braian_model::TypeId::from_uuid(uuid::Uuid::now_v7());
+    let mut vendor = item.clone();
+    vendor.id = vendor_id;
+    vendor.key = "vendor".into();
+    vendor.structures = Some(Vec::new());
+    model.types.push(vendor);
+    let link_id = braian_model::TypeId::from_uuid(uuid::Uuid::now_v7());
+    let mut link = item.clone();
+    link.id = link_id;
+    link.key = "supplies".into();
+    link.kind = braian_model::TypeKind::Link;
+    link.structures = Some(Vec::new());
+    link.link = Some(braian_model::LinkSpec {
+        from_types: vec![item.id],
+        to_types: vec![item.id],
+        from_label: braian_model::LinkLabel {
+            key: "item".into(),
+            labels: item.labels.clone(),
+        },
+        to_label: braian_model::LinkLabel {
+            key: "other".into(),
+            labels: item.labels.clone(),
+        },
+        from_cardinality: braian_model::Cardinality::Many,
+        to_cardinality: braian_model::Cardinality::Many,
+    });
+    model.types.push(link);
+    model.model_revision += 1;
+    let actor_id = db
+        .store()
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
+    scoped
+        .put_definitions(
+            &braian_store::Actor {
+                actor: actor_id,
+                on_behalf_of: None,
+                kind: braian_store::BatchKind::Interactive,
+                source: "test".into(),
+            },
+            &model,
+        )
+        .await
+        .unwrap();
+
+    let (status, rejected) = call(
         &app,
-        "GET",
-        &format!("/v1/catalogs/sap/objects/{object_id}"),
+        "POST",
+        "/v1/catalogs/sap/objects",
         Some(HUMAN),
-        None,
+        Some(
+            r#"{
+                "type": "vendor",
+                "values": { "sku": "VEN-1", "name": { "sv": "Leverantör" } }
+            }"#,
+        ),
     )
     .await;
-    assert_eq!(status, StatusCode::GONE, "{gone}");
-    assert_eq!(gone["code"], "deleted");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["code"], "catalog_type");
+
+    let (status, second) = call(
+        &app,
+        "POST",
+        "/v1/catalogs/sap/objects",
+        Some(HUMAN),
+        Some(
+            r#"{
+                "type": "item",
+                "groups": { "assortment": "root" },
+                "values": { "sku": "SKU-OTHER", "name": { "sv": "Bord" } }
+            }"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let to_id = second["id"].as_str().unwrap();
+    let (status, linked) = call(
+        &app,
+        "POST",
+        "/v1/catalogs/sap/links",
+        Some(HUMAN),
+        Some(
+            &json!({
+                "type": "supplies",
+                "from_id": from_id,
+                "to_id": to_id,
+                "values": {}
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+}
+
+#[tokio::test]
+async fn unscoped_data_routes_do_not_pick_a_catalog() {
+    let (_db, app) = app().await;
+    for (method, path) in [
+        ("GET", "/v1/objects"),
+        ("GET", "/v1/definitions"),
+        ("GET", "/v1/search"),
+    ] {
+        let (status, body) = unscoped(&app, method, path).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{method} {path} {body}"
+        );
+        assert_eq!(body["code"], "catalog_required", "{body}");
+    }
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/objects")
+        .header("authorization", format!("Bearer {HUMAN}"))
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"type":"item","values":{"sku":"X"}}"#))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["code"], "catalog_required", "{body}");
 }

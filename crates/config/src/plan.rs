@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use braian_model::{
-    Attribute, AttributeId, AttributeKind, Cardinality, Catalog, CatalogKind as ModelCatalogKind,
-    Class, ClassId, DataPurge, DefinitionSet, Group, GroupId, IndexFlags, LanguageTag, LinkLabel,
-    LinkSpec, ModelChange, ObjectType, SharedValueList, Structure, StructureId, TextForm, TypeId,
-    TypeKind, Unit, UnitFamily, UnitFamilyId, Uuid, ValueOption, WorkspaceTemplate, purge_for,
+    Attribute, AttributeId, AttributeKind, Cardinality, Catalog, Class, ClassId, DataPurge,
+    DefinitionSet, Group, GroupId, IndexFlags, LanguageTag, LinkLabel, LinkSpec, ModelChange,
+    ObjectType, SharedValueList, Structure, StructureId, TextForm, TypeId, TypeKind, Unit,
+    UnitFamily, UnitFamilyId, Uuid, ValueOption, WorkspaceTemplate, purge_for,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1078,10 +1078,7 @@ fn changes_for(
                 key: catalog.key.clone(),
                 renamed_from: catalog.renamed_from.clone(),
                 name: catalog.name.clone(),
-                kind: match catalog.catalog_kind {
-                    crate::CatalogSourceKind::Master => ModelCatalogKind::Master,
-                    crate::CatalogSourceKind::Source => ModelCatalogKind::Source,
-                },
+                type_key: catalog.type_key.clone(),
                 editable: catalog.editable,
             }),
         });

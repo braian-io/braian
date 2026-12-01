@@ -82,7 +82,7 @@ test.describe('peer source empty states (Notion 103 decision 6)', () => {
 
     // A fresh product with no links, so the peer source has nothing to show.
     const label = `EMPTY-${Date.now().toString().slice(-6)}`
-    const createdObject = await page.request.post('/v1/objects', {
+    const createdObject = await page.request.post('/v1/catalogs/master/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },

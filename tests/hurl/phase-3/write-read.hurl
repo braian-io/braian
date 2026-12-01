@@ -11,7 +11,7 @@ HTTP 200
 jsonpath "$.handle" == "ada"
 jsonpath "$.kind" == "human"
 
-PUT {{host}}/v1/languages
+PUT {{host}}/v1/catalogs/master/languages
 Authorization: Bearer {{token}}
 Content-Type: application/json
 ["sv", "en-GB"]
@@ -39,13 +39,13 @@ HTTP 200
 [Asserts]
 jsonpath "$.status" == "accepted"
 
-GET {{host}}/v1/definitions
+GET {{host}}/v1/catalogs/master/definitions
 Authorization: Bearer {{token}}
 HTTP 200
 [Asserts]
 jsonpath "$.attributes[*].key" contains "sku"
 
-POST {{host}}/v1/attributes
+POST {{host}}/v1/catalogs/master/attributes
 Authorization: Bearer {{token}}
 Content-Type: application/json
 {
@@ -60,13 +60,13 @@ HTTP 200
 [Asserts]
 jsonpath "$.key" == "extra"
 
-GET {{host}}/v1/definitions
+GET {{host}}/v1/catalogs/master/definitions
 Authorization: Bearer {{token}}
 HTTP 200
 [Asserts]
 jsonpath "$.attributes[*].key" contains "extra"
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{token}}
 Content-Type: application/json
 {
@@ -99,7 +99,7 @@ HTTP 428
 [Asserts]
 jsonpath "$.code" == "if_match_required"
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{token}}
 Content-Type: application/json
 {
@@ -120,7 +120,7 @@ jsonpath "$.errors[*].code" contains "text_too_long"
 jsonpath "$.errors[*].code" contains "value_not_in_list"
 jsonpath "$.errors[*].language" contains "sv"
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{token}}
 Content-Type: application/json
 { "type": "item", "values": { "number": "SKU-MERGE", "sku": "SKU-MERGE", "name": { "sv": "Ett" } } }
@@ -146,7 +146,7 @@ jsonpath "$.version" == 3
 jsonpath "$.values.name.sv" == "Två"
 jsonpath "$.values.name['en-GB']" == "Two"
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{token}}
 Content-Type: application/json
 { "type": "item", "values": { "number": "SKU-CONFLICT", "sku": "SKU-CONFLICT", "name": { "sv": "Ett" } } }
@@ -173,7 +173,7 @@ jsonpath "$.conflicts[0].attribute" == "name"
 jsonpath "$.conflicts[0].language" == "sv"
 jsonpath "$.conflicts[0].actor" == "ada"
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{token}}
 Content-Type: application/json
 {
@@ -185,7 +185,7 @@ HTTP 200
 [Captures]
 warn: jsonpath "$.id"
 
-PUT {{host}}/v1/attributes/tags
+PUT {{host}}/v1/catalogs/master/attributes/tags
 Authorization: Bearer {{token}}
 Content-Type: application/json
 {
@@ -264,7 +264,7 @@ HTTP 200
 [Asserts]
 jsonpath "$.values.active" == true
 
-POST {{host}}/v1/objects
+POST {{host}}/v1/catalogs/master/objects
 Authorization: Bearer {{agent}}
 Content-Type: application/json
 { "type": "item", "values": { "number": "SKU-AGENT", "sku": "SKU-AGENT", "name": { "sv": "Agent" } } }
@@ -275,7 +275,7 @@ proposal: jsonpath "$.proposal_id"
 jsonpath "$.needs_approval" == true
 jsonpath "$.source" == "agent"
 
-GET {{host}}/v1/objects?q=SKU-AGENT
+GET {{host}}/v1/catalogs/master/objects?q=SKU-AGENT
 Authorization: Bearer {{token}}
 HTTP 200
 [Asserts]
@@ -297,7 +297,7 @@ HTTP 200
 [Asserts]
 jsonpath "$.failed" count == 0
 
-GET {{host}}/v1/objects?q=SKU-AGENT
+GET {{host}}/v1/catalogs/master/objects?q=SKU-AGENT
 Authorization: Bearer {{token}}
 HTTP 200
 [Captures]

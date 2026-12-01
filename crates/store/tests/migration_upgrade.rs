@@ -38,7 +38,16 @@ impl EmptyDb {
     }
 
     async fn connect(&self) -> PgConn {
-        PgConn::connect(self.config()).await.unwrap()
+        let conn = PgConn::connect(self.config()).await.unwrap();
+        // Raw inserts stamp catalog_id from the session. This is the installation row.
+        conn.client
+            .execute(
+                "SELECT set_config('braian.catalog', $1, false)",
+                &[&braian_store::MASTER_CATALOG_ID.as_uuid().to_string()],
+            )
+            .await
+            .unwrap();
+        conn
     }
 
     fn config(&self) -> tokio_postgres::Config {
