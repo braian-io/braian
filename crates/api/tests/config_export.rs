@@ -52,6 +52,7 @@ async fn call(
     extra: &[(&str, &str)],
     body: Option<&str>,
 ) -> (StatusCode, BTreeMap<String, String>, Vec<u8>) {
+    let path = braian_api::scoped_data_path(path);
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
@@ -78,12 +79,24 @@ async fn call(
 }
 
 async fn seed_extras(db: &TestDb) {
+    let who = db
+        .store()
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
     db.store()
         .create_catalog(
+            &braian_store::Actor {
+                actor: who,
+                on_behalf_of: None,
+                kind: braian_store::BatchKind::Interactive,
+                source: "test".into(),
+            },
             braian_store::CatalogId::new(),
             "sap",
             "SAP ERP",
-            braian_store::CatalogKind::Source,
+            "item",
             true,
         )
         .await
@@ -240,7 +253,8 @@ async fn export_includes_catalogs() {
     assert!(yaml.contains("kind: Catalog"), "{yaml}");
     assert!(!yaml.contains("kind: MergeProfile"), "{yaml}");
     assert!(!yaml.contains("kind: Ownership"), "{yaml}");
-    assert!(yaml.contains("catalogKind: master"), "{yaml}");
+    assert!(yaml.contains("key: master"), "{yaml}");
+    assert!(yaml.contains("typeKey: item"), "{yaml}");
     assert!(!yaml.contains("018f1000-"), "ids leaked into YAML: {yaml}");
 
     let (status, _, body) = call(

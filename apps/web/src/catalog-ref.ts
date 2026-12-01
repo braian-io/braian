@@ -15,19 +15,19 @@ export function catalogRefOf(value: unknown): CatalogRef | null {
 
 /**
  * ONE resolver (web + Rust + agent must match):
- * view.catalogOverride ?? workspace.catalog ?? defaultCatalog
+ * view.catalogOverride ?? workspace.catalog
  *
  * Legacy view.state.catalog (string key) is NOT an override — those views follow
  * the workspace. Only explicit catalogOverride: { catalogId } pins a view.
+ * An empty string means neither side named a catalog.
  */
 export function effectiveCatalogId(
   viewOverride: CatalogRef | null | undefined,
   workspaceCatalog: CatalogRef | null | undefined,
-  defaultCatalogId: string = MASTER_CATALOG_ID,
 ): string {
   if (viewOverride?.catalogId) return viewOverride.catalogId
   if (workspaceCatalog?.catalogId) return workspaceCatalog.catalogId
-  return defaultCatalogId || MASTER_CATALOG_ID
+  return ''
 }
 
 /** Explicit override from view state, or null when the view follows the workspace. */
@@ -40,11 +40,9 @@ export function viewCatalogOverrideRef(state: unknown): CatalogRef | null {
 export function catalogOverrideDiffers(
   viewOverride: CatalogRef | null | undefined,
   workspaceCatalog: CatalogRef | null | undefined,
-  defaultCatalogId: string = MASTER_CATALOG_ID,
 ): boolean {
   if (!viewOverride?.catalogId) return false
-  const global = workspaceCatalog?.catalogId || defaultCatalogId || MASTER_CATALOG_ID
-  return viewOverride.catalogId !== global
+  return viewOverride.catalogId !== (workspaceCatalog?.catalogId ?? '')
 }
 
 export function catalogRef(catalogId: string): CatalogRef {

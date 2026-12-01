@@ -416,21 +416,20 @@ pub enum ModelChange {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CatalogKind {
-    Master,
-    Source,
-}
-
 /// One catalog document in a model change.
+///
+/// `type_key` is the object type new objects in the catalog must use.
+/// Link objects may still be stored when this catalog is the link's from side.
+/// Missing means "leave the stored type", which is how a legacy untyped catalog
+/// round-trips. A create without a type is rejected by the store.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Catalog {
     pub key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renamed_from: Option<String>,
     pub name: String,
-    pub kind: CatalogKind,
+    #[serde(default, skip_serializing_if = "Option::is_none", alias = "type")]
+    pub type_key: Option<String>,
     pub editable: bool,
 }
 

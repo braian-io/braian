@@ -38,7 +38,7 @@ test('Review rollback uses the consequence dialog and accepts from there', async
     await login(page)
     loggedIn = true
 
-    const created = await page.request.post('/v1/objects', {
+    const created = await page.request.post('/v1/catalogs/master/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },

@@ -103,7 +103,7 @@ test('login, edit, search, proposal, rollback and live update', async ({ page })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   await expect(page.getByTestId('activity-log')).toHaveAttribute('data-live', /open|message/, { timeout: 20_000 })
   const before = await page.getByTestId('activity-log').innerText()
-  const response = await page.request.post('/v1/objects', {
+  const response = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },

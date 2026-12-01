@@ -285,13 +285,6 @@ pub(crate) async fn reject_catalog_key_change(
     if found.key == catalog.key {
         return Ok(());
     }
-    if found.kind == braian_store::CatalogKind::Master {
-        return Err(Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "catalog_key_locked",
-            "The master catalog key cannot be changed.",
-        ));
-    }
     Err(Problem::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "catalog_key_locked",
@@ -310,28 +303,23 @@ pub(crate) async fn reference_write(
         ModelChange::UpsertCatalog { catalog } => {
             reject_catalog_key_change(state, catalog).await?;
             let existing = stored_catalog(state, catalog).await?;
-            let kind = match catalog.kind {
-                braian_model::CatalogKind::Master => "master",
-                braian_model::CatalogKind::Source => "source",
-            };
-            if kind == "master"
-                && state
-                    .store
-                    .catalogs()
-                    .await
-                    .map_err(store_status)?
-                    .iter()
-                    .any(|stored| {
-                        stored.kind == braian_store::CatalogKind::Master
-                            && Some(stored.id.as_uuid())
-                                != existing.as_ref().map(|found| found.id.as_uuid())
-                    })
-            {
-                return Err(Problem::new(
-                    StatusCode::CONFLICT,
-                    "master_exists",
-                    "the installation already has its master catalog",
-                ));
+            if existing.is_none() {
+                let type_key = catalog.type_key.as_deref().unwrap_or("").trim();
+                if type_key.is_empty() {
+                    return Err(Problem::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "type_required",
+                        "a catalog requires an object type",
+                    ));
+                }
+                let defs = state.store.definition_set().await.map_err(store_status)?;
+                if !defs.types.iter().any(|ty| ty.key == type_key) {
+                    return Err(Problem::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "unknown_type",
+                        format!("unknown type {type_key}"),
+                    ));
+                }
             }
             let id = existing
                 .map(|found| found.id.as_uuid())
@@ -340,7 +328,7 @@ pub(crate) async fn reference_write(
                 id,
                 key: catalog.key.clone(),
                 name: catalog.name.clone(),
-                kind: kind.to_owned(),
+                type_key: catalog.type_key.clone(),
                 editable: catalog.editable,
             }))
         }
@@ -350,13 +338,6 @@ pub(crate) async fn reference_write(
                 .require_catalog(key)
                 .await
                 .map_err(store_status)?;
-            if catalog.kind == braian_store::CatalogKind::Master {
-                return Err(Problem::new(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "master_catalog",
-                    "the master catalog cannot be deleted",
-                ));
-            }
             Ok(Some(ProposalWrite::CatalogDelete {
                 id: catalog.id.as_uuid(),
                 accepting: proposal_id,

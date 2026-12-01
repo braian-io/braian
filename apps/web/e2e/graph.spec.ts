@@ -167,7 +167,7 @@ test('model graph tab shows types, counts and link labels', async ({ page }) => 
   test.setTimeout(120_000)
   await login(page)
 
-  const definitions = (await (await page.request.get('/v1/definitions')).json()) as ModelDefs
+  const definitions = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as ModelDefs
   const types = definitions.types ?? []
   const attributes = definitions.attributes ?? []
   const byToken = new Map<string, ModelDef>()

@@ -1,11 +1,17 @@
-//! Catalogs. The master holds the merged model. A source catalog mirrors one
-//! upstream system and has its own definitions and objects.
+//! Catalogs. Each catalog has its own definition chain, object key space and
+//! search collection, and (when `type_key` is set) one object type.
+//!
+//! A null `type_key` is a legacy catalog that still holds several types. New
+//! catalogs set the type and receive a definition revision that contains that
+//! type, taken from the model of the catalog the caller is already in.
+
+use std::collections::HashSet;
 
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::Error;
-use crate::ids::{CatalogId, MASTER_CATALOG_ID};
+use crate::ids::{Actor, CatalogId};
 use crate::session::Store;
 
 /// Rows that name a catalog id without a foreign key keeping them alive.
@@ -112,35 +118,13 @@ async fn usage_with(
     Ok(usage_from_row(&row))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CatalogKind {
-    Master,
-    Source,
-}
-
-impl CatalogKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Master => "master",
-            Self::Source => "source",
-        }
-    }
-
-    pub fn parse(value: &str) -> Result<Self, Error> {
-        match value {
-            "master" => Ok(Self::Master),
-            "source" => Ok(Self::Source),
-            other => Err(Error::Data(format!("unknown catalog kind {other}"))),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogRecord {
     pub id: CatalogId,
     pub key: String,
     pub name: String,
-    pub kind: CatalogKind,
+    /// `None` is a legacy catalog. Object writes are not limited to one type.
+    pub type_key: Option<String>,
     pub editable: bool,
 }
 
@@ -150,7 +134,7 @@ impl CatalogRecord {
             "id": self.id.as_uuid(),
             "key": &self.key,
             "name": &self.name,
-            "kind": self.kind.as_str(),
+            "type_key": self.type_key,
             "editable": self.editable,
         })
     }
@@ -161,8 +145,116 @@ fn record_from_row(row: &tokio_postgres::Row) -> Result<CatalogRecord, Error> {
         id: CatalogId::from_uuid(row.get("id")),
         key: row.get("key"),
         name: row.get("name"),
-        kind: CatalogKind::parse(row.get("kind"))?,
+        type_key: row.get("type_key"),
         editable: row.get("editable"),
+    })
+}
+
+const CATALOG_COLUMNS: &str = "id, key, name, type_key, editable";
+
+/// Definition set for a new catalog: the named type, the attributes and
+/// structures it uses, and link types that start from it.
+///
+/// Link types are not a second primary type. They are included so a link
+/// object can be stored in the from-catalog.
+pub fn project_bound_type(
+    source: &braian_model::DefinitionSet,
+    type_key: &str,
+) -> Result<braian_model::DefinitionSet, Error> {
+    let bound = source
+        .types
+        .iter()
+        .find(|ty| ty.key == type_key)
+        .ok_or_else(|| Error::UnknownTypeKey(type_key.to_owned()))?;
+    let mut type_ids = HashSet::new();
+    type_ids.insert(bound.id);
+    for ty in &source.types {
+        if ty.is_link()
+            && ty
+                .link
+                .as_ref()
+                .is_some_and(|link| link.from_types.contains(&bound.id))
+        {
+            type_ids.insert(ty.id);
+        }
+    }
+    let types: Vec<_> = source
+        .types
+        .iter()
+        .filter(|ty| type_ids.contains(&ty.id))
+        .cloned()
+        .collect();
+    let mut attribute_ids = HashSet::new();
+    let mut structure_ids = HashSet::new();
+    let mut any_structure = false;
+    for ty in &types {
+        attribute_ids.insert(ty.key_attribute);
+        attribute_ids.extend(ty.attributes.iter().copied());
+        match &ty.structures {
+            Some(ids) => structure_ids.extend(ids.iter().copied()),
+            None => any_structure = true,
+        }
+    }
+    let structures: Vec<_> = source
+        .structures
+        .iter()
+        .filter(|structure| any_structure || structure_ids.contains(&structure.id))
+        .cloned()
+        .collect();
+    for structure in &structures {
+        for group in &structure.groups {
+            attribute_ids.extend(group.attributes.iter().copied());
+        }
+        for class in &structure.classes {
+            attribute_ids.extend(class.attributes.iter().copied());
+        }
+    }
+    let attributes: Vec<_> = source
+        .attributes
+        .iter()
+        .filter(|attribute| attribute_ids.contains(&attribute.id))
+        .cloned()
+        .collect();
+    let mut list_keys = HashSet::new();
+    let mut family_ids = HashSet::new();
+    for attribute in &attributes {
+        match &attribute.kind {
+            braian_model::AttributeKind::ValueList {
+                list: Some(key), ..
+            } => {
+                list_keys.insert(key.clone());
+            }
+            braian_model::AttributeKind::Number {
+                unit_family: Some(id),
+                ..
+            }
+            | braian_model::AttributeKind::Range {
+                unit_family: Some(id),
+                ..
+            } => {
+                family_ids.insert(*id);
+            }
+            _ => {}
+        }
+    }
+    Ok(braian_model::DefinitionSet {
+        model_revision: 1,
+        languages: source.languages.clone(),
+        unit_families: source
+            .unit_families
+            .iter()
+            .filter(|family| family_ids.contains(&family.id))
+            .cloned()
+            .collect(),
+        value_lists: source
+            .value_lists
+            .iter()
+            .filter(|list| list_keys.contains(&list.key))
+            .cloned()
+            .collect(),
+        attributes,
+        types,
+        structures,
     })
 }
 
@@ -203,8 +295,10 @@ impl Store {
         let client = self.checkout().await?;
         let rows = client
             .query(
-                "SELECT id, key, name, kind, editable FROM catalogs
-                 WHERE deleted_at IS NULL ORDER BY kind DESC, key",
+                &format!(
+                    "SELECT {CATALOG_COLUMNS} FROM catalogs
+                     WHERE deleted_at IS NULL ORDER BY key"
+                ),
                 &[],
             )
             .await?;
@@ -215,8 +309,10 @@ impl Store {
         let client = self.checkout().await?;
         let row = client
             .query_opt(
-                "SELECT id, key, name, kind, editable FROM catalogs
-                 WHERE key = $1 AND deleted_at IS NULL",
+                &format!(
+                    "SELECT {CATALOG_COLUMNS} FROM catalogs
+                     WHERE key = $1 AND deleted_at IS NULL"
+                ),
                 &[&key],
             )
             .await?;
@@ -228,8 +324,10 @@ impl Store {
         let uuid = id.as_uuid();
         let row = client
             .query_opt(
-                "SELECT id, key, name, kind, editable FROM catalogs
-                 WHERE id = $1 AND deleted_at IS NULL",
+                &format!(
+                    "SELECT {CATALOG_COLUMNS} FROM catalogs
+                     WHERE id = $1 AND deleted_at IS NULL"
+                ),
                 &[&uuid],
             )
             .await?;
@@ -312,56 +410,35 @@ impl Store {
             .ok_or_else(|| Error::CatalogNotFound(key.to_owned()))
     }
 
-    /// Creates a source catalog, or the master when none exists yet.
+    /// Creates a catalog of `type_key` and a definition revision for that type.
     ///
-    /// A second master fails with [`Error::CatalogExists`]. The new catalog
-    /// gets its own indexer cursor at sequence 0.
+    /// The type is taken from the model of the catalog this store is already
+    /// scoped to. The new catalog gets its own indexer cursor at sequence 0.
     pub async fn create_catalog(
         &self,
+        actor: &Actor,
         id: CatalogId,
         key: &str,
         name: &str,
-        kind: CatalogKind,
+        type_key: &str,
         editable: bool,
     ) -> Result<CatalogRecord, Error> {
-        if kind == CatalogKind::Master && id != MASTER_CATALOG_ID {
-            return Err(Error::Data(
-                "the master catalog uses the reserved id".into(),
-            ));
+        let type_key = type_key.trim();
+        if type_key.is_empty() {
+            return Err(Error::Data("a catalog requires an object type".into()));
         }
-        let client = self.checkout().await?;
-        let uuid = id.as_uuid();
-        let inserted = client
-            .execute(
-                "INSERT INTO catalogs (id, key, name, kind, editable) VALUES ($1, $2, $3, $4, $5)",
-                &[&uuid, &key, &name, &kind.as_str(), &editable],
-            )
-            .await
-            .map_err(|error| map_catalog_unique(error, key))?;
-        if inserted == 0 {
-            return Err(Error::CatalogExists(key.to_owned()));
-        }
-        let progress_id: i32 = client
-            .query_one("SELECT COALESCE(MAX(id), 0) + 1 FROM indexer_progress", &[])
-            .await?
-            .get(0);
-        client
-            .execute(
-                "INSERT INTO indexer_progress (id, seq, catalog_id) VALUES ($1, 0, $2)",
-                &[&progress_id, &uuid],
-            )
-            .await?;
+        crate::ops::insert_catalog(self, actor, id, key, name, type_key, editable).await?;
         Ok(CatalogRecord {
             id,
             key: key.to_owned(),
             name: name.to_owned(),
-            kind,
+            type_key: Some(type_key.to_owned()),
             editable,
         })
     }
 }
 
-fn map_catalog_unique(error: tokio_postgres::Error, key: &str) -> Error {
+pub(crate) fn map_catalog_unique(error: tokio_postgres::Error, key: &str) -> Error {
     if let Some(db) = error.as_db_error()
         && db.code().code() == "23505"
     {

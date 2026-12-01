@@ -60,7 +60,6 @@ import {
 } from './palette-switch-catalog'
 import { useCatalogsQuery } from './catalog-list'
 import { catalogDeleteAvailable, catalogSelection, subscribeCatalogSelection } from './catalog-selection'
-import { MASTER_CATALOG_ID } from './catalog-ref'
 import { publishProposal } from './proposal-bus'
 import { modelFocus, openModelDialog, requestDiscardDraft, requestReview, stageModel } from './model-stage'
 import { isStandardAttribute, queueViewType, requestAttributeAction } from './attribute-actions'
@@ -379,13 +378,11 @@ export function CommandPalette({
   )
   const columnPrefsOverride = useMemo(() => readUiContext().columnPrefsOverride, [focusViewId])
   const catalogsList = useCatalogsQuery()
-  const catalogOptions = (catalogsList.data ?? []).map((row) => ({
-    id: row.id || MASTER_CATALOG_ID,
-    key: row.key || 'master',
-    name: row.name || row.key || 'master',
-    kind: row.kind,
-  }))
-  const currentCatalogName = catalogOptions.find((row) => row.id === (workspaceCatalogId || MASTER_CATALOG_ID))?.name
+  const catalogOptions = (catalogsList.data ?? []).flatMap((row) => {
+    if (!row.id || !row.key) return []
+    return [{ id: row.id, key: row.key, name: row.name || row.key }]
+  })
+  const currentCatalogName = catalogOptions.find((row) => row.id === workspaceCatalogId)?.name
   const operationRecords = useMemo(
     () => (operations.data?.operations ?? []) as OperationRecord[],
     [operations.data],
@@ -1099,7 +1096,7 @@ export function CommandPalette({
       onClose()
       return
     }
-    if (id === 'catalog:new' || id === 'catalog:rename' || id === 'catalog:delete' || id === 'catalog:infer' || id === 'catalog:cleanup') {
+    if (id === 'catalog:new' || id === 'catalog:rename' || id === 'catalog:delete' || id === 'catalog:infer') {
       void runCommand(id)
       onClose()
       return

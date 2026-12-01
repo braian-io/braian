@@ -110,7 +110,7 @@ test('List values shows purple active row on click and arrow keys', async ({ pag
 
 test('Import mappings shows purple active row on click and arrow keys', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.route('**/v1/import-mappings', async (route) => {
+  await page.route('**/v1/catalogs/master/import-mappings', async (route) => {
     if (route.request().method() !== 'GET') {
       await route.continue()
       return

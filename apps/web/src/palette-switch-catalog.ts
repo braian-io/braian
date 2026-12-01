@@ -10,7 +10,7 @@ export function switchCatalogRootItem(currentName?: string): PaletteItem {
     id: SWITCH_CATALOG_ROOT_ID,
     group: 'views',
     title: `${copy.switchCatalog} ›`,
-    subtitle: currentName || copy.masterCatalog,
+    subtitle: currentName || copy.catalog,
     keywords: ['catalog', 'source', 'master', 'switch', 'byt'],
   }
 }
@@ -20,10 +20,7 @@ export function isSwitchCatalogRoot(id: string) {
 }
 
 export function switchCatalogSubmenuRows(catalogs: CatalogOption[]): PaletteItem[] {
-  const rows = catalogs.length > 0
-    ? catalogs
-    : [{ id: '018f1000-0000-7000-8000-000000000001', key: 'master', name: copy.masterCatalog, kind: 'master' }]
-  return rows.map((row) => ({
+  return catalogs.map((row) => ({
     id: `catalog:${row.id}`,
     sourceId: `catalog:${row.id}`,
     group: 'views' as const,

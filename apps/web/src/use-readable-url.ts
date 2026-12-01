@@ -337,16 +337,15 @@ export function catalogNames(rows: readonly CatalogListRow[] | undefined): Named
     if (!label) continue
     named.push({ id: row.id, label })
   }
-  if (!named.some((row) => row.id === MASTER_CATALOG_ID)) {
-    named.push({ id: MASTER_CATALOG_ID, label: 'Master catalog' })
-  }
   return named
 }
 
 export function catalogApiKey(catalogId: string | null, rows: readonly CatalogListRow[] | undefined): string {
-  if (!catalogId || catalogId === MASTER_CATALOG_ID) return 'master'
+  if (!catalogId) return ''
   const found = (rows ?? []).find((row) => row.id === catalogId)
-  return found?.key?.trim() || ''
+  if (found?.key?.trim()) return found.key.trim()
+  if (catalogId === MASTER_CATALOG_ID) return 'master'
+  return ''
 }
 
 /** Type key or id for object resolution: the focused table, else the detail's list. */

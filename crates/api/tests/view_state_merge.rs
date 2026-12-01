@@ -40,7 +40,7 @@ fn load_env() {
 async fn call(app: &axum::Router, path: &str, cookie: &str, body: &str) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
-        .uri(path)
+        .uri(braian_api::scoped_data_path(path))
         .header("cookie", cookie)
         .header("content-type", "application/json")
         .body(Body::from(body.to_owned()))

@@ -281,7 +281,7 @@ test('Products create dialog', async ({ page }) => {
     firstField: 'new-number',
     failure: { 'new-number': 'DUP-PRODUCT', 'new-name': 'Duplicate product' },
     success: { 'new-number': number, 'new-name': `Product ${number}` },
-    route: '**/v1/objects',
+    route: '**/v1/catalogs/master/objects',
     selected: table.getByTestId('object-row').filter({ hasText: number }),
   })
   await expect(table.getByTestId('object-row').filter({ hasText: number })).toHaveAttribute('aria-selected', 'true')
@@ -301,7 +301,7 @@ test('Articles create dialog', async ({ page }) => {
     firstField: 'new-number',
     failure: { 'new-number': 'DUP-ARTICLE', 'new-name': 'Duplicate article' },
     success: { 'new-number': number, 'new-name': `Article ${number}` },
-    route: '**/v1/objects',
+    route: '**/v1/catalogs/master/objects',
     selected: table.getByTestId('object-row').filter({ hasText: number }),
   })
   await expect(table.getByTestId('object-row').filter({ hasText: number })).toHaveAttribute('aria-selected', 'true')
@@ -321,7 +321,7 @@ test('Suppliers create dialog', async ({ page }) => {
     firstField: 'new-number',
     failure: { 'new-number': 'DUP-SUPPLIER', 'new-name': 'Duplicate supplier' },
     success: { 'new-number': number, 'new-name': `Supplier ${number}` },
-    route: '**/v1/objects',
+    route: '**/v1/catalogs/master/objects',
     selected: table.getByTestId('object-row').filter({ hasText: number }),
   })
   await expect(table.getByTestId('object-row').filter({ hasText: number })).toHaveAttribute('aria-selected', 'true')
@@ -399,7 +399,7 @@ test('Object types create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'Duplicate type' },
     success: { 'new-name': `Kind ${suffix}`, 'new-plural': `Kinds ${suffix}` },
-    route: '**/v1/model/commit',
+    route: '**/v1/catalogs/master/model/commit',
     selected: table.locator(`[data-row-id="${key}"]`),
   })
   await expect(table.locator(`[data-row-id="${key}"]`)).toHaveClass(/\bon\b/)
@@ -444,7 +444,7 @@ test('Link types create dialog', async ({ page }) => {
   await expect(dialog).toHaveCount(0)
   await expect(opener).toBeFocused()
 
-  const stop = await rejectWrites(page, '**/v1/model/commit', false)
+  const stop = await rejectWrites(page, '**/v1/catalogs/master/model/commit', false)
   await opener.click()
   await expect(dialog).toBeVisible()
   await fill(dialog, failureFields)
@@ -511,7 +511,7 @@ test('Value lists create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'Duplicate list' },
     success: { 'new-name': `Shade ${suffix}` },
-    route: '**/v1/model/commit',
+    route: '**/v1/catalogs/master/model/commit',
     selected: table.locator(`[data-row-id="${key}"]`),
   })
   await expect(table.locator(`[data-row-id="${key}"]`)).toHaveClass(/\bon\b/)
@@ -535,7 +535,7 @@ test('List values create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'Duplicate value' },
     success: { 'new-name': `Held ${suffix}` },
-    route: '**/v1/model/commit',
+    route: '**/v1/catalogs/master/model/commit',
     selected: table.locator(`[data-row-id="status:${code}"]`),
   })
   await expect(table.locator(`[data-row-id="status:${code}"]`)).toHaveClass(/\bon\b/)
@@ -556,7 +556,7 @@ test('Units create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'duplicate_family', 'new-key': 'g' },
     success: { 'new-name': family, 'new-key': 'gram', 'new-factor': '1' },
-    route: '**/v1/model/commit',
+    route: '**/v1/catalogs/master/model/commit',
     selected: table.locator(`[data-row-id="${family}:gram"]`),
   })
   await expect(table.locator(`[data-row-id="${family}:gram"]`)).toHaveClass(/\bon\b/)
@@ -577,7 +577,7 @@ test('Attribute definitions create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'Duplicate attribute' },
     success: { 'new-name': `Colour ${suffix}` },
-    route: '**/v1/model/commit',
+    route: '**/v1/catalogs/master/model/commit',
     selected: table.locator(`[data-key="${key}"]`),
   })
   await expect(table.locator(`[data-key="${key}"]`)).toHaveClass(/\bon\b/)
@@ -608,7 +608,7 @@ test('Type attributes create dialog', async ({ page }) => {
   await expect(created).not.toHaveAttribute('data-draft', 'true')
   await expect(created).toHaveClass(/\bon\b/)
   await expect.poll(async () => {
-    const body = await (await page.request.get('/v1/definitions')).json() as {
+    const body = await (await page.request.get('/v1/catalogs/master/definitions')).json() as {
       attributes?: Array<{ key?: string }>
     }
     return body.attributes?.some((item) => item.key === key) ?? false
@@ -629,7 +629,7 @@ test('Structures create dialog', async ({ page }) => {
     firstField: 'new-name',
     failure: { 'new-name': 'Duplicate tree' },
     success: { 'new-name': `Canopy ${suffix}` },
-    route: '**/v1/structures:create',
+    route: '**/v1/catalogs/master/structures:create',
     selected: page.getByTestId(`structure-${key}`),
   })
   await expect(page.getByTestId(`structure-${key}`)).toHaveAttribute('data-selected', 'true')

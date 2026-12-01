@@ -77,7 +77,7 @@ function groupOwnAttributeKeys(defs: Definitions, structureKey: string, groupKey
 test.describe('row 47 ordering', () => {
   test.afterEach(async ({ page }) => {
     try {
-      await page.request.delete('/v1/model/draft')
+      await page.request.delete('/v1/catalogs/master/model/draft')
     } catch {
       // Login may have failed.
     }
@@ -113,13 +113,13 @@ test.describe('row 47 ordering', () => {
     if (!firstId || !secondId) throw new Error('missing value list rows')
     await rows.first().focus()
     const reordered = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
     await page.keyboard.press('Alt+ArrowDown')
     expect((await reordered).ok()).toBeTruthy()
     await expect(values.getByTestId('review-and-save')).toHaveCount(0)
     await expect(page.getByTestId('review-dialog')).toHaveCount(0)
 
-    const defs = (await (await page.request.get('/v1/definitions')).json()) as {
+    const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
       value_lists: Array<{ key: string; options: Array<{ code: string }> }>
     }
     const list = defs.value_lists.find((item) => item.options.some((option) => option.code === 'row47_second' || option.code === 'draft' || option.code === 'published'))
@@ -155,13 +155,13 @@ test.describe('row 47 ordering', () => {
 
     await movable.first().focus()
     const reordered = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
     await page.keyboard.press('Alt+ArrowDown')
     expect((await reordered).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
     await expect(page.getByTestId('review-dialog')).toHaveCount(0)
 
-    const defs = (await (await page.request.get('/v1/definitions')).json()) as Definitions
+    const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as Definitions
     const keys = groupOwnAttributeKeys(defs, 'food', 'yoghurt')
     expect(keys).toEqual([secondKey, firstKey])
 

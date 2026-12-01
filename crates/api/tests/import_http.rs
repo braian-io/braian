@@ -57,7 +57,7 @@ async fn call(
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder()
         .method(method)
-        .uri(path)
+        .uri(braian_api::scoped_data_path(path))
         .header("authorization", format!("Bearer {token}"));
     for (name, value) in extra {
         builder = builder.header(*name, *value);
@@ -964,7 +964,7 @@ async fn call_cookie(
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder()
         .method(method)
-        .uri(path)
+        .uri(braian_api::scoped_data_path(path))
         .header("cookie", cookie);
     if body.is_some() {
         builder = builder.header("content-type", "application/json");
@@ -989,7 +989,7 @@ async fn call_cookie(
 async fn upload_csv_cookie(app: &axum::Router, cookie: &str, name: &str, body: &str) -> String {
     let request = Request::builder()
         .method("POST")
-        .uri("/v1/imports")
+        .uri("/v1/catalogs/master/imports")
         .header("cookie", cookie)
         .header("content-type", "application/octet-stream")
         .header("x-file-name", name)

@@ -176,7 +176,7 @@ pub async fn create_object(
         values,
     };
     let errors = cached.model.validate(&object);
-    if !errors.is_empty() && !source_accepts_invalid(&state).await {
+    if !errors.is_empty() {
         return Err(Problem::validation(errors, Vec::new()));
     }
     catalog_is_editable(&state, &identity).await?;
@@ -347,7 +347,7 @@ pub async fn patch_object(
         let stored = load_object(&state, id, false).await?;
         let patch = patch_from_wire(&cached.model, &cached.defs, &body.values, &body.groups)?;
         let report = cached.model.validate_patch(&stored.object, &patch);
-        if !report.errors.is_empty() && !source_accepts_invalid(&state).await {
+        if !report.errors.is_empty() {
             return Err(Problem::validation(report.errors, report.warnings));
         }
         catalog_is_editable(&state, &identity).await?;
@@ -740,14 +740,6 @@ pub(crate) async fn object_response(
         Json(body),
     )
         .into_response()
-}
-
-/// Source catalogs keep the row the upstream sent. Rule failures become warnings.
-async fn source_accepts_invalid(state: &AppState) -> bool {
-    let Ok(Some(catalog)) = state.store.catalog_by_id(state.store.catalog_id()).await else {
-        return false;
-    };
-    catalog.kind == braian_store::CatalogKind::Source
 }
 
 /// A catalog that is not editable rejects a person's manual edit.

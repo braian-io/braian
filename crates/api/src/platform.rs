@@ -433,13 +433,6 @@ fn registry() -> &'static [Operation] {
             params: &[],
         },
         Operation {
-            name: "catalog.cleanup",
-            title: "Soft-delete every object in a source catalog",
-            permission: Role::Editor,
-            needs_approval: true,
-            params: &[],
-        },
-        Operation {
             name: "open_view",
             title: "Open view",
             permission: Role::Viewer,
@@ -1131,9 +1124,7 @@ const AGENT_UI_EXCLUDED: &[&str] = &[];
 /// Operations an agent must not be offered and must not run.
 ///
 /// `accept_proposal` is a person's save. Most other names delete data or a
-/// definition that data hangs on. `catalog.cleanup`
-/// files a proposal that wipes a source catalog once a person approves it.
-/// `propose` rejects the delete steps too.
+/// definition that data hangs on. `propose` rejects the delete steps too.
 const AGENT_COMMIT_EXCLUDED: &[&str] = &[
     "accept_proposal",
     "discard_proposal",
@@ -1154,7 +1145,6 @@ const AGENT_COMMIT_EXCLUDED: &[&str] = &[
     "model.remove_attribute",
     "model.undo",
     "remove_link",
-    "catalog.cleanup",
 ];
 
 fn exposed_to_agent(op: &Operation) -> bool {
@@ -7715,13 +7705,6 @@ pub(crate) async fn run_operation(
     if op.name.starts_with("ui.") || is_layout_command(op.name) {
         return Ok(ui_command(op.name, args));
     }
-    if from_agent && name == "catalog.cleanup" {
-        return Err(Problem::new(
-            StatusCode::FORBIDDEN,
-            "human_required",
-            "a person runs catalog cleanup",
-        ));
-    }
     // The in-app agent calls this with the person's identity (`from_agent`).
     // Hiding the tool is not enough: Save and Discard stay a person's act.
     if op.name == "accept_proposal" || op.name == "discard_proposal" {
@@ -7763,7 +7746,6 @@ pub(crate) async fn run_operation(
                     .collect::<Vec<_>>()
             ))
         }
-        "catalog.cleanup" => propose_catalog_cleanup(state, identity, args).await,
         "model.list_attribute_definitions" => crate::attribute_catalog::list(state).await,
         "list_attribute_paths" => {
             let token = args
@@ -8273,29 +8255,6 @@ fn invalid_base_version() -> Problem {
     )
 }
 
-async fn propose_catalog_cleanup(
-    state: &AppState,
-    identity: &Identity,
-    args: &Value,
-) -> Result<Value, Problem> {
-    let key = args.get("key").and_then(Value::as_str).unwrap_or("");
-    let catalog = state
-        .store
-        .require_catalog(key)
-        .await
-        .map_err(store_status)?;
-    if catalog.kind != braian_store::CatalogKind::Source {
-        return Err(Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "not_a_source",
-            "cleanup removes objects from a source catalog",
-        ));
-    }
-    let mut scoped = state.clone();
-    scoped.store = state.store.with_catalog(catalog.id);
-    crate::catalogs::propose_cleanup(&scoped, identity).await
-}
-
 async fn propose_operation(
     state: &AppState,
     identity: &Identity,
@@ -8328,7 +8287,6 @@ async fn propose_operation(
         name if name.starts_with("model.") => {
             crate::model_proposal::propose(state, identity, name, args).await
         }
-        "catalog.cleanup" => propose_catalog_cleanup(state, identity, args).await,
         "assortment.save" => propose_assortment(state, identity, args).await,
         "assortment.update" => propose_assortment_update(state, identity, args).await,
         "assortment.delete" => propose_assortment_delete(state, identity, args).await,

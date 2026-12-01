@@ -59,7 +59,7 @@ test.describe('object table default columns', () => {
     const definitionsGate = new Promise<void>((resolve) => {
       releaseDefinitions = resolve
     })
-    await page.route('**/v1/definitions**', async (route: Route) => {
+    await page.route('**/v1/catalogs/master/definitions**', async (route: Route) => {
       await definitionsGate
       await route.continue()
     })

@@ -175,7 +175,7 @@ async fn seed_sources(
     defs: &DefinitionSet,
     model: &CompiledModel,
 ) -> anyhow::Result<()> {
-    use braian_store::{CatalogId, CatalogKind};
+    use braian_store::CatalogId;
     let sources = [
         (2u128, "sap", "SAP ERP", include_str!("../demo/sap.json")),
         (
@@ -196,8 +196,9 @@ async fn seed_sources(
             0x018f_1000_0000_7000_8000_0000_0000_0000 + n,
         ));
         if store.catalog_by_key(key).await?.is_none() {
+            // Demo files are products. The type is data, not a core special case.
             store
-                .create_catalog(id, key, name, CatalogKind::Source, true)
+                .create_catalog(actor, id, key, name, "product", true)
                 .await?;
         }
         let catalog = store
@@ -205,10 +206,16 @@ async fn seed_sources(
             .await?
             .ok_or_else(|| anyhow::anyhow!("{key} catalog is missing"))?;
         let scoped = store.with_catalog(catalog.id);
-        // A new source catalog starts at revision 1. The master may already be
-        // further ahead after an upgrade, and that number is not valid here.
+        // A new catalog is bound to `product`. Demo still loads the whole model
+        // so existing screens keep every type until the catalogs are split.
         let source_revision = match scoped.definition_set().await {
-            Ok(existing) => existing.model_revision,
+            Ok(existing) if existing.types.len() == defs.types.len() => existing.model_revision,
+            Ok(existing) => {
+                let mut copy = defs.clone();
+                copy.model_revision = existing.model_revision + 1;
+                scoped.put_definitions(actor, &copy).await?;
+                copy.model_revision
+            }
             Err(_) => {
                 let mut copy = defs.clone();
                 copy.model_revision = 1;

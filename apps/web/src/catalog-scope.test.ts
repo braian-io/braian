@@ -24,8 +24,8 @@ describe('catalogKeyOf via shared resolver', () => {
     expect(catalogKeyOf({ catalog: 'sap' }, { catalogId: MASTER_CATALOG_ID }, keys)).toBe('master')
   })
 
-  it('defaults to master when workspace.catalog is missing', () => {
-    expect(catalogKeyOf({}, null, keys)).toBe('master')
+  it('is empty when workspace.catalog is missing', () => {
+    expect(catalogKeyOf({}, null, keys)).toBe('')
     expect(workspaceCatalogRef({})).toBeNull()
   })
 

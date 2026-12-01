@@ -34,24 +34,29 @@ async function expectInCatalogPicker(page: Page, label: string) {
   await expect(page.getByTestId('catalog-selector-menu')).toHaveCount(0)
 }
 
-async function editCell(page: Page, table: Locator, row: Locator, columnId: 'key' | 'name', value: string) {
+async function fillCell(page: Page, table: Locator, row: Locator, columnId: 'key' | 'name' | 'type', value: string) {
   await row.locator(`[data-column="${columnId}"]`).dblclick()
   const editor = table.getByTestId('standard-cell-editor')
   await expect(editor).toBeVisible()
   await editor.fill(value)
-  const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
   await page.keyboard.press('Enter')
+  await expect(editor).toHaveCount(0)
+}
+
+async function editCell(page: Page, table: Locator, row: Locator, columnId: 'key' | 'name' | 'type', value: string) {
+  const saved = page.waitForResponse((response) =>
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+  await fillCell(page, table, row, columnId, value)
   expect((await saved).ok()).toBeTruthy()
   await expect(table.getByTestId('review-and-save')).toHaveCount(0)
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)
 }
 
 async function deleteCatalog(page: Page, key: string) {
-  await page.request.post('/v1/model/draft/steps', {
+  await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: { steps: [{ op: 'delete_catalog', key }] },
   })
-  await page.request.post('/v1/model/draft/save', { data: {} })
+  await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
 }
 
 test('catalogs table creates, renames and deletes a source catalog', async ({ page }) => {
@@ -68,7 +73,8 @@ test('catalogs table creates, renames and deletes a source catalog', async ({ pa
     await table.getByTestId('table-add-row').click()
     const draftRow = table.locator('[data-row-id^="catalog-new-"]').last()
     await expect(draftRow).toBeVisible()
-    await editCell(page, table, draftRow, 'key', key)
+    await fillCell(page, table, draftRow, 'key', key)
+    await editCell(page, table, draftRow, 'type', 'product')
     let row = table.locator(`[data-testid="catalog-row"][data-key="${key}"]`)
     await expect(row).toBeVisible()
     await row.click()

@@ -25,7 +25,7 @@ async function openPalette(page: Page, query: string) {
   await input.fill(query)
 }
 
-test('delete catalog stays hidden until a row is selected and the master cannot be deleted', async ({ page }) => {
+test('delete catalog stays hidden until a row is selected and a catalog in use cannot be deleted', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
   const table = await openCatalogsTable(page)
@@ -49,9 +49,16 @@ test('delete catalog stays hidden until a row is selected and the master cannot 
   const deleteCatalog = page.getByRole('option', { name: /^Delete catalog\b/ })
   await expect(deleteCatalog).toBeVisible()
   await deleteCatalog.click()
-  await expect(page.getByTestId('catalog-inline-message')).toContainText('The master catalog cannot be deleted.')
+  const review = page.getByTestId('review-dialog')
+  await expect(review).toBeVisible({ timeout: 60_000 })
+  const saved = page.waitForResponse((response) =>
+    response.url().includes('/model/draft/save') && response.request().method() === 'POST')
+  await review.getByTestId('confirm-review').click()
+  const savedResponse = await saved
+  expect(savedResponse.status()).toBe(422)
+  const problem = await savedResponse.json() as { code?: string }
+  expect(problem.code).toBe('catalog_in_use')
   await expect(master).toBeVisible()
-  await expect(page.getByTestId('review-dialog')).toHaveCount(0)
 })
 
 test('catalog keys stay locked in the table and on the server', async ({ page }) => {
@@ -66,14 +73,14 @@ test('catalog keys stay locked in the table and on the server', async ({ page })
     await expect(table.getByTestId('standard-cell-editor')).toHaveCount(0)
   }
 
-  const discarded = await page.request.delete('/v1/model/draft')
+  const discarded = await page.request.delete('/v1/catalogs/master/model/draft')
   expect(discarded.ok(), await discarded.text()).toBe(true)
 
   for (const [from, to, detail] of [
-    ['master', 'not-master', 'master catalog key'],
+    ['master', 'not-master', 'cannot be changed after creation'],
     ['sap', 'not-sap', 'cannot be changed after creation'],
   ] as const) {
-    const staged = await page.request.post('/v1/model/draft/steps', {
+    const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
       data: {
         steps: [{
           op: 'upsert_catalog',
@@ -81,8 +88,7 @@ test('catalog keys stay locked in the table and on the server', async ({ page })
             key: to,
             renamed_from: from,
             name: from === 'master' ? 'Master catalog' : 'SAP',
-            kind: from === 'master' ? 'master' : 'source',
-            editable: from !== 'master',
+            editable: true,
           },
         }],
       },

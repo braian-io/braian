@@ -11,7 +11,7 @@ async function login(page: Page) {
 }
 
 async function saveModelDraft(page: Page) {
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const body = (await saved.json()) as { seq?: number }
   return body.seq ?? 0
@@ -19,13 +19,13 @@ async function saveModelDraft(page: Page) {
 
 async function waitIndexed(page: Page, seq: number) {
   if (seq <= 0) return
-  const response = await page.request.get(`/v1/search?q=*&per_page=1&wait_seq=${seq}`)
+  const response = await page.request.get(`/v1/catalogs/master/search?q=*&per_page=1&wait_seq=${seq}`)
   expect(response.ok(), await response.text()).toBeTruthy()
 }
 
 async function searchFound(page: Page, filter: string, seq: number) {
   const response = await page.request.get(
-    `/v1/search?q=*&filter=${encodeURIComponent(filter)}&per_page=1&wait_seq=${seq}`,
+    `/v1/catalogs/master/search?q=*&filter=${encodeURIComponent(filter)}&per_page=1&wait_seq=${seq}`,
   )
   if (!response.ok()) return -1
   const body = (await response.json()) as { found?: number }
@@ -33,7 +33,7 @@ async function searchFound(page: Page, filter: string, seq: number) {
 }
 
 async function stageOperation(page: Page, operation: string, args: Record<string, unknown>) {
-  const staged = await page.request.post('/v1/model/draft/steps', { data: { operation, args } })
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { operation, args } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
 }
 
@@ -67,7 +67,7 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   const skuB = `ROW307-UI-B-${stamp}`
 
   await login(page)
-  await page.request.delete('/v1/model/draft').catch(() => {})
+  await page.request.delete('/v1/catalogs/master/model/draft').catch(() => {})
   await page.getByRole('button', { name: 'Data model' }).click()
   const tab = page.locator('.pane-tab').filter({ hasText: 'Units' }).first()
   await expect(tab).toBeVisible({ timeout: 30_000 })
@@ -101,7 +101,7 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   await expect(editor).toBeVisible()
   await editor.fill('Fahrenheit scale')
   const committed = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await editor.press('Enter')
   const response = await committed
   expect(response.ok(), await response.text()).toBeTruthy()
@@ -109,7 +109,7 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
   await expect(fahrenheit.locator('[data-column="labels"]')).toContainText('Fahrenheit scale')
 
-  const defsAfterUnits = (await (await page.request.get('/v1/definitions')).json()) as {
+  const defsAfterUnits = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
     unit_families?: Array<{ key?: string; units?: Array<{ code?: string; symbol?: string; labels?: { en?: string } }> }>
   }
   const family = defsAfterUnits.unit_families?.find((item) => item.key === familyKey)
@@ -117,7 +117,7 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   expect(family?.units?.find((unit) => unit.code === 'F')?.symbol).toBe('°F')
   expect(family?.units?.find((unit) => unit.code === 'F')?.labels?.en).toBe('Fahrenheit scale')
 
-  await page.request.delete('/v1/model/draft').catch(() => {})
+  await page.request.delete('/v1/catalogs/master/model/draft').catch(() => {})
   await stageOperation(page, 'model.create_attribute', {
     key: attributeKey,
     label: `Row307 UI temperature ${stamp}`,
@@ -134,14 +134,14 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   const modelSeq = await saveModelDraft(page)
   await waitIndexed(page, modelSeq)
 
-  const defs = (await (await page.request.get('/v1/definitions')).json()) as {
+  const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
     attributes?: Array<{ id?: string; key?: string }>
   }
   const attribute = defs.attributes?.find((item) => item.key === attributeKey)
   expect(attribute?.id).toBeTruthy()
   const field = `a_${String(attribute?.id).replaceAll('-', '_')}`
 
-  const createdA = await page.request.post('/v1/objects', {
+  const createdA = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -155,7 +155,7 @@ test('row307 new family from the unit dialog filters across an offset', async ({
   })
   expect(createdA.ok(), await createdA.text()).toBeTruthy()
 
-  const createdB = await page.request.post('/v1/objects', {
+  const createdB = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },

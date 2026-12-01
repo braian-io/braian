@@ -32,7 +32,7 @@ type Definitions = {
 }
 
 async function readDefinitions(page: Page) {
-  const response = await page.request.get('/v1/definitions')
+  const response = await page.request.get('/v1/catalogs/master/definitions')
   expect(response.ok()).toBeTruthy()
   return (await response.json()) as Definitions
 }
@@ -40,7 +40,7 @@ async function readDefinitions(page: Page) {
 test.describe('type attributes local draft (row 120)', () => {
   test.afterEach(async ({ page }) => {
     try {
-      await page.request.delete('/v1/model/draft')
+      await page.request.delete('/v1/catalogs/master/model/draft')
     } catch {
       // Login may have failed.
     }
@@ -54,7 +54,7 @@ test.describe('type attributes local draft (row 120)', () => {
     const checkbox = row.getByRole('checkbox', { name: 'Searchable' })
     const before = await checkbox.isChecked()
     const committed = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
     await checkbox.click()
     expect((await committed).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -63,10 +63,10 @@ test.describe('type attributes local draft (row 120)', () => {
     await typeTable.locator('[data-row-id="article"]').click()
     await expect(page.getByTestId('model-table-leave-dialog')).toHaveCount(0)
     await expect(page.getByTestId('object-types-table').locator('[data-row-id="article"]')).toHaveClass(/on/)
-    await page.request.post('/v1/model/draft/steps', {
+    await page.request.post('/v1/catalogs/master/model/draft/steps', {
       data: { steps: [{ op: 'update_attribute', key: 'description', searchable: before }] },
     })
-    await page.request.post('/v1/model/draft/save', { data: {} })
+    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   })
 
   test('create, checkbox and detach batch in one table save with no server change before', async ({ page }) => {
@@ -82,7 +82,7 @@ test.describe('type attributes local draft (row 120)', () => {
     await expect(create).toBeVisible()
     await create.getByTestId('new-name').fill(key)
     const created = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
     await create.getByTestId('create-object').click()
     expect((await created).ok()).toBeTruthy()
     await expect(create).toHaveCount(0)
@@ -94,7 +94,7 @@ test.describe('type attributes local draft (row 120)', () => {
     const brandCheckbox = table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' })
     await expect(brandCheckbox).toBeVisible()
     const brandSaved = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
     await brandCheckbox.click()
     expect((await brandSaved).ok()).toBeTruthy()
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
@@ -110,7 +110,7 @@ test.describe('type attributes local draft (row 120)', () => {
     const dialog = page.getByTestId('review-dialog')
     await expect(dialog).toBeVisible()
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
     await dialog.getByTestId('confirm-review').click()
     expect((await saved).ok()).toBeTruthy()
     await expect(dialog).toHaveCount(0)
@@ -131,9 +131,9 @@ test.describe('type attributes local draft (row 120)', () => {
     if (brandSearchable !== undefined) {
       restoreSteps.push({ op: 'update_attribute', key: 'brand', searchable: brandSearchable })
     }
-    const restoreStage = await page.request.post('/v1/model/draft/steps', { data: { steps: restoreSteps } })
+    const restoreStage = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { steps: restoreSteps } })
     expect(restoreStage.ok(), await restoreStage.text()).toBeTruthy()
-    const restoreSave = await page.request.post('/v1/model/draft/save', { data: {} })
+    const restoreSave = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
     expect(restoreSave.ok(), await restoreSave.text()).toBeTruthy()
   })
 })

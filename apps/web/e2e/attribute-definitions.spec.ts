@@ -59,7 +59,7 @@ test('attribute definitions open from the keyboard, show usage, and attach on co
   await expect(picker).toBeVisible()
   await picker.fill('Supplier')
   const attached = page.waitForResponse((response) =>
-    response.url().includes('/v1/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
   await picker.press('Enter')
   expect((await attached).ok()).toBeTruthy()
   await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)

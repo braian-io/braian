@@ -144,9 +144,8 @@ import {
   treeSelectedGroup,
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
-import { MASTER_CATALOG_ID } from './catalog-ref'
-import { workspaceCatalogRef } from './catalog-scope'
-import { useCatalogNamesById } from './catalog-list'
+import { bindCatalog, catalogKeyOf, inCatalog, workspaceCatalogRef } from './catalog-scope'
+import { useCatalogIdToKey, useCatalogNamesById } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
   panesFromCatalog,
@@ -489,10 +488,15 @@ export function Shell() {
     queryFn: () => api.get('/v1/workspaces'),
     enabled: booted && me.isSuccess,
   })
+  const catalogIdToKey = useCatalogIdToKey(booted && me.isSuccess)
+  const workspaceRows = (workspaces.data?.workspaces ?? []) as Array<{ id: string; catalog?: unknown }>
+  const catalogSource = workspaceRows.find((row) => row.id === workspaceId) ?? workspaceRows[0]
+  const shellCatalogKey = catalogKeyOf(null, workspaceCatalogRef(catalogSource), catalogIdToKey)
+  bindCatalog(shellCatalogKey)
   const defs = useQuery({
-    queryKey: ['definitions'],
-    queryFn: () => api.get('/v1/definitions'),
-    enabled: booted && me.isSuccess,
+    queryKey: ['definitions', shellCatalogKey],
+    queryFn: () => inCatalog(shellCatalogKey, () => api.get('/v1/definitions')),
+    enabled: booted && me.isSuccess && shellCatalogKey.length > 0,
     staleTime: 60_000,
   })
 
@@ -606,7 +610,7 @@ export function Shell() {
     detailHoldRef,
   )
   const feedbackEnabled = me.data?.feedback === true
-  const urlCatalogId = workspaceCatalogRef(workspace.data)?.catalogId || MASTER_CATALOG_ID
+  const urlCatalogId = workspaceCatalogRef(workspace.data)?.catalogId ?? ''
   const urlReady = Boolean(
     booted
     && me.isSuccess
@@ -3029,7 +3033,7 @@ export function Shell() {
           }}
         />
         <CatalogSelector
-          catalogId={workspaceCatalogRef(workspace.data)?.catalogId || MASTER_CATALOG_ID}
+          catalogId={workspaceCatalogRef(workspace.data)?.catalogId ?? ''}
           disabled={Boolean(workspace.data?.locked)}
           onSelect={(catalogId) => {
             window.dispatchEvent(new CustomEvent('braian-set-catalog', {
@@ -3180,7 +3184,7 @@ export function Shell() {
           startSelectSource={paletteStartSelectSource}
           startNewFromTemplate={paletteStartNewFromTemplate}
           startSwitchCatalog={paletteStartSwitchCatalog}
-          workspaceCatalogId={workspaceCatalogRef(workspace.data)?.catalogId || MASTER_CATALOG_ID}
+          workspaceCatalogId={workspaceCatalogRef(workspace.data)?.catalogId ?? ''}
           onSelectSourceType={(typeId, targetViewId) => {
             void applyViewTypeSourceRef.current(typeId, targetViewId)
           }}

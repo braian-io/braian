@@ -8,12 +8,11 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use braian_config::{
-    ApiVersion, CatalogDocument, CatalogKind as CatalogDocumentKind, CatalogSourceKind,
-    ConfigDocument, ConfigExtras, ConfigPlan, PlanAction, PlanAffected, PlanKind,
-    WorkspaceTemplateDocument, WorkspaceTemplateKind, apply_documents_with, check_removed_kinds,
-    export_documents_with, plan_documents_with,
+    ApiVersion, CatalogDocument, CatalogKind as CatalogDocumentKind, ConfigDocument, ConfigExtras,
+    ConfigPlan, PlanAction, PlanAffected, PlanKind, WorkspaceTemplateDocument,
+    WorkspaceTemplateKind, apply_documents_with, check_removed_kinds, export_documents_with,
+    plan_documents_with,
 };
-use braian_store::CatalogKind as StoreCatalogKind;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -211,10 +210,7 @@ async fn config_extras(state: &AppState) -> Result<ConfigExtras, Problem> {
             renamed_from: None,
             mode: None,
             name: catalog.name.clone(),
-            catalog_kind: match catalog.kind {
-                StoreCatalogKind::Master => CatalogSourceKind::Master,
-                StoreCatalogKind::Source => CatalogSourceKind::Source,
-            },
+            type_key: catalog.type_key.clone(),
             editable: catalog.editable,
         });
     }

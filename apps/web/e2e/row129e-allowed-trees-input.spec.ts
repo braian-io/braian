@@ -43,12 +43,12 @@ async function openDataModel(page: Page) {
 }
 
 async function draft(page: Page): Promise<Draft> {
-  const response = await page.request.get('/v1/model/draft')
+  const response = await page.request.get('/v1/catalogs/master/model/draft')
   return (await response.json()) as Draft
 }
 
 async function definitions(page: Page) {
-  const response = await page.request.get('/v1/definitions')
+  const response = await page.request.get('/v1/catalogs/master/definitions')
   return (await response.json()) as {
     types?: Array<{ key?: string; structures?: string[] }>
     structures?: Array<{ id?: string; key?: string; labels?: { en?: string }; groups?: Array<{ key?: string }> }>
@@ -74,7 +74,7 @@ async function createFixture(page: Page) {
   const structureKey = `row129e_${stamp}`
   const groupKey = `group_${stamp}`
   const label = `Row129e ${stamp}`
-  const staged = await page.request.post('/v1/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: {
       steps: [
         { op: 'create_structure', key: structureKey, label },
@@ -83,7 +83,7 @@ async function createFixture(page: Page) {
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const afterSetup = await definitions(page)
   const fixture = afterSetup.structures?.find((item) => item.key === structureKey)
@@ -96,11 +96,11 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>
 async function createStructure(page: Page, label: string) {
   const stamp = `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`
   const structureKey = `row129e_del_${stamp}`
-  const staged = await page.request.post('/v1/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
     data: { steps: [{ op: 'create_structure', key: structureKey, label }] },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const current = await definitions(page)
   return { structureKey, label, id: String(current.structures?.find((item) => item.key === structureKey)?.id ?? '') }
@@ -120,7 +120,7 @@ async function deleteStructure(page: Page, structureKey: string) {
 }
 
 async function discardDraft(page: Page) {
-  if (((await draft(page)).count ?? 0) > 0) await page.request.delete('/v1/model/draft')
+  if (((await draft(page)).count ?? 0) > 0) await page.request.delete('/v1/catalogs/master/model/draft')
 }
 
 async function discardOpenProposals(page: Page) {
@@ -136,10 +136,10 @@ async function removeFixture(page: Page, fixture: Fixture) {
   const current = await definitions(page)
   const ownedId = current.structures?.find((item) => item.key === fixture.structureKey)?.id
   if (ownedId && (await productStructures(page)).includes(ownedId)) {
-    await page.request.post('/v1/model/draft/steps', {
+    await page.request.post('/v1/catalogs/master/model/draft/steps', {
       data: { operation: 'model.set_structures', args: { type_key: 'product', structures: fixture.baseline } },
     })
-    await page.request.post('/v1/model/draft/save', { data: {} })
+    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   }
   await deleteStructure(page, fixture.structureKey)
   await discardDraft(page)
@@ -282,7 +282,7 @@ test('Esc, Cancel and X during the set_structures POST leave no dialog and no un
     await openProductAttributes(page)
     const checkbox = page.getByTestId('allowed-trees').locator('label').filter({ hasText: fixture.label }).locator("input[type='checkbox']")
 
-    await page.route('**/v1/model/draft/steps', async (route) => {
+    await page.route('**/v1/catalogs/master/model/draft/steps', async (route) => {
       let requestBody: { operation?: string; remove?: number } | undefined
       try {
         requestBody = route.request().postDataJSON() as { operation?: string; remove?: number }
@@ -351,7 +351,7 @@ test('Save + F5 restores the selected Product row in Object types', async ({ pag
     const dialog = page.getByTestId('review-dialog')
     await expect(dialog).toBeVisible({ timeout: 20_000 })
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/model/draft/save') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
     await dialog.getByTestId('confirm-review').click()
     expect((await saved).ok()).toBeTruthy()
     await expect(dialog).toHaveCount(0)

@@ -1,6 +1,6 @@
 use braian_model::ObjectId;
 use braian_store::testing::TestDb;
-use braian_store::{Actor, BatchKind, CatalogId, CatalogKind, ObjectOp, PrincipalKind};
+use braian_store::{Actor, BatchKind, CatalogId, ObjectOp, PrincipalKind};
 use braian_synth::{Tier, definitions, objects, objects_iter};
 use uuid::Uuid;
 
@@ -453,9 +453,17 @@ async fn workspace_share_token_is_reusable_until_undelete() {
 #[tokio::test]
 async fn catalog_key_can_be_reused_while_the_old_row_is_in_trash() {
     let db = TestDb::create().await;
+    let defs = braian_synth::definitions(braian_synth::Tier::Light, 3);
+    let human = db
+        .store()
+        .create_principal(PrincipalKind::Human, "ada")
+        .await
+        .unwrap();
+    let who = actor(human);
+    db.store().put_definitions(&who, &defs).await.unwrap();
     let old = CatalogId::new();
     db.store()
-        .create_catalog(old, "temp", "Temporary", CatalogKind::Source, true)
+        .create_catalog(&who, old, "temp", "Temporary", "item", true)
         .await
         .unwrap();
     let (client, connection) = tokio_postgres::connect(&db.database_url(), tokio_postgres::NoTls)
@@ -474,7 +482,7 @@ async fn catalog_key_can_be_reused_while_the_old_row_is_in_trash() {
     assert!(db.store().catalog_by_key("temp").await.unwrap().is_none());
     let renewed = CatalogId::new();
     db.store()
-        .create_catalog(renewed, "temp", "Again", CatalogKind::Source, true)
+        .create_catalog(&who, renewed, "temp", "Again", "item", true)
         .await
         .unwrap();
     let error = db.store().restore_catalog(old.as_uuid()).await.unwrap_err();

@@ -179,6 +179,18 @@ pub fn store_status(error: StoreError) -> Problem {
             "unknown_type",
             id.to_string(),
         ),
+        StoreError::UnknownTypeKey(key) => Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unknown_type",
+            format!("unknown type {key}"),
+        ),
+        StoreError::CatalogType { bound, got } => Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "catalog_type",
+            format!(
+                "catalog is bound to {bound}, not {got}. Link objects may still be stored in the from-catalog."
+            ),
+        ),
         StoreError::AgentRequiresBehalf(id) => Problem::new(
             StatusCode::FORBIDDEN,
             "agent_requires_behalf",

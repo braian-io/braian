@@ -13,7 +13,7 @@ async function login(page: Page) {
 test('the delete dialog is keyboard only and uses a plain danger confirm', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
-  const created = await page.request.post('/v1/structures/food/groups', {
+  const created = await page.request.post('/v1/catalogs/master/structures/food/groups', {
     data: { key: 'temp_delete', label: 'Temp delete' },
   })
   expect(created.ok()).toBeTruthy()

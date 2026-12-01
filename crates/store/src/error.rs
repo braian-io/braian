@@ -61,6 +61,12 @@ pub enum Error {
     BadKey(ObjectId),
     #[error("unknown type {0}")]
     UnknownType(TypeId),
+    #[error("unknown type {0}")]
+    UnknownTypeKey(String),
+    /// A typed catalog rejected an object whose type is not the bound one.
+    /// Link objects are allowed in the from-catalog and do not use this error.
+    #[error("catalog is bound to {bound}, not {got}")]
+    CatalogType { bound: String, got: String },
     #[error("no definitions stored")]
     NoDefinitions,
     #[error("catalog {0} was not found")]

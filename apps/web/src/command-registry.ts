@@ -44,7 +44,6 @@ export type CommandTarget = {
   familyKey?: string
   unitCode?: string
   catalogKey?: string
-  catalogKind?: string
   workspaceId?: string
   feedbackEnabled?: boolean
   hiddenColumns?: Array<{ id: string; header: string }>
@@ -415,22 +414,14 @@ export const registryCommands: RegistryCommand[] = [
     contexts: ['model-catalog'],
     group: 'object',
     danger: true,
-    when: (target) => Boolean(target.catalogKey) && target.catalogKind !== 'master',
+    when: (target) => Boolean(target.catalogKey),
   },
   {
     id: 'catalog:infer',
     title: copy.inferModel,
     contexts: ['model-catalog'],
     group: 'object',
-    when: (target) => target.catalogKind === 'source' && Boolean(target.catalogKey),
-  },
-  {
-    id: 'catalog:cleanup',
-    title: copy.cleanupCatalog,
-    contexts: ['model-catalog'],
-    group: 'object',
-    danger: true,
-    when: (target) => target.catalogKind === 'source' && Boolean(target.catalogKey),
+    when: (target) => Boolean(target.catalogKey),
   },
   {
     id: 'model:new-list',

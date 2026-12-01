@@ -262,6 +262,7 @@ impl HttpClient {
         extra: &[(&str, &str)],
         body: Option<&[u8]>,
     ) -> anyhow::Result<(u16, Vec<u8>)> {
+        let path = braian_api::scoped_data_path(path);
         let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\nConnection: keep-alive\r\n",
             self.token

@@ -14,9 +14,9 @@ async function login(page: Page) {
 }
 
 async function stageAndSave(page: Page, steps: Array<Record<string, unknown>>) {
-  const staged = await page.request.post('/v1/model/draft/steps', { data: { steps } })
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { steps } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -46,7 +46,7 @@ test.describe('detail field description tooltip and language tag alignment', () 
     let original = ''
     try {
       await login(page)
-      const defs = (await (await page.request.get('/v1/definitions')).json()) as {
+      const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
         attributes?: Array<{ key?: string; description?: string }>
       }
       const attr = defs.attributes?.find((item) => item.key === 'ingredients')
@@ -100,7 +100,7 @@ test.describe('detail field description tooltip and language tag alignment', () 
       } catch {
         // Restore best effort after a failed assertion.
       }
-      await page.request.delete('/v1/model/draft').catch(() => undefined)
+      await page.request.delete('/v1/catalogs/master/model/draft').catch(() => undefined)
     }
   })
 })

@@ -11,7 +11,7 @@ async function login(page: Page) {
 }
 
 async function saveModelDraft(page: Page) {
-  const saved = await page.request.post('/v1/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const body = (await saved.json()) as { seq?: number }
   return body.seq ?? 0
@@ -19,13 +19,13 @@ async function saveModelDraft(page: Page) {
 
 async function waitIndexed(page: Page, seq: number) {
   if (seq <= 0) return
-  const response = await page.request.get(`/v1/search?q=*&per_page=1&wait_seq=${seq}`)
+  const response = await page.request.get(`/v1/catalogs/master/search?q=*&per_page=1&wait_seq=${seq}`)
   expect(response.ok(), await response.text()).toBeTruthy()
 }
 
 async function searchFound(page: Page, filter: string, seq: number) {
   const response = await page.request.get(
-    `/v1/search?q=*&filter=${encodeURIComponent(filter)}&per_page=1&wait_seq=${seq}`,
+    `/v1/catalogs/master/search?q=*&filter=${encodeURIComponent(filter)}&per_page=1&wait_seq=${seq}`,
   )
   if (!response.ok()) return -1
   const body = (await response.json()) as { found?: number }
@@ -33,7 +33,7 @@ async function searchFound(page: Page, filter: string, seq: number) {
 }
 
 async function stageOperation(page: Page, operation: string, args: Record<string, unknown>) {
-  const staged = await page.request.post('/v1/model/draft/steps', { data: { operation, args } })
+  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { operation, args } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
 }
 
@@ -50,7 +50,7 @@ test('row307 temperature family filters match across celsius and fahrenheit', as
   const skuB = `ROW307-B-${stamp}`
 
   await login(page)
-  await page.request.delete('/v1/model/draft').catch(() => {})
+  await page.request.delete('/v1/catalogs/master/model/draft').catch(() => {})
 
   await stageOperation(page, 'model.create_unit_family', {
     key: familyKey,
@@ -82,12 +82,12 @@ test('row307 temperature family filters match across celsius and fahrenheit', as
   const modelSeq = await saveModelDraft(page)
   await waitIndexed(page, modelSeq)
 
-  const defs = (await (await page.request.get('/v1/definitions')).json()) as Definitions
+  const defs = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as Definitions
   const attribute = defs.attributes?.find((item) => item.key === attributeKey)
   expect(attribute?.id).toBeTruthy()
   const field = `a_${String(attribute?.id).replaceAll('-', '_')}`
 
-  const createdA = await page.request.post('/v1/objects', {
+  const createdA = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -101,7 +101,7 @@ test('row307 temperature family filters match across celsius and fahrenheit', as
   })
   expect(createdA.ok(), await createdA.text()).toBeTruthy()
 
-  const createdB = await page.request.post('/v1/objects', {
+  const createdB = await page.request.post('/v1/catalogs/master/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },
@@ -128,7 +128,7 @@ test('row307 temperature family filters match across celsius and fahrenheit', as
   }, { timeout: 90_000 }).toBe(1)
 
   const docA = await page.request.get(
-    `/v1/search?q=*&filter=${encodeURIComponent(baseFilter(skuA))}&per_page=1&wait_seq=${writeSeq}`,
+    `/v1/catalogs/master/search?q=*&filter=${encodeURIComponent(baseFilter(skuA))}&per_page=1&wait_seq=${writeSeq}`,
   )
   expect(docA.ok(), await docA.text()).toBeTruthy()
   const hitA = ((await docA.json()) as { hits?: Array<{ document?: Record<string, unknown> }> }).hits?.[0]
@@ -138,7 +138,7 @@ test('row307 temperature family filters match across celsius and fahrenheit', as
   expect(hitA?.[field] as number).toBeLessThan(105)
 
   const docB = await page.request.get(
-    `/v1/search?q=*&filter=${encodeURIComponent(baseFilter(skuB))}&per_page=1&wait_seq=${writeSeq}`,
+    `/v1/catalogs/master/search?q=*&filter=${encodeURIComponent(baseFilter(skuB))}&per_page=1&wait_seq=${writeSeq}`,
   )
   expect(docB.ok(), await docB.text()).toBeTruthy()
   const hitB = ((await docB.json()) as { hits?: Array<{ document?: Record<string, unknown> }> }).hits?.[0]

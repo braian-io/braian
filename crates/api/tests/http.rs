@@ -52,6 +52,7 @@ async fn call(
     extra: &[(&str, &str)],
     body: Option<&str>,
 ) -> (StatusCode, BTreeMap<String, String>, Value) {
+    let path = braian_api::scoped_data_path(path);
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(token) = token {
         builder = builder.header("authorization", format!("Bearer {token}"));
@@ -6321,7 +6322,7 @@ fn update_row(object: &Value, key: &str, name: &str) -> Value {
 }
 
 async fn create_source_catalog(app: &axum::Router, key: &str) -> Value {
-    let body = json!({ "key": key, "name": "Other source", "kind": "source", "editable": true });
+    let body = json!({ "key": key, "name": "Other source", "type_key": "item", "editable": true });
     let (status, _, proposed) = call(
         app,
         "POST",

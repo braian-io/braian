@@ -75,7 +75,7 @@ test.describe('cell editor unloaded path-values (Notion 111)', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route('**/v1/objects:pathValues**', async (route: Route) => {
+    await page.route('**/v1/catalogs/master/objects:pathValues**', async (route: Route) => {
       await gate
       await route.continue()
     })
