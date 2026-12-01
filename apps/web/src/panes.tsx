@@ -9,7 +9,7 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { activeCatalog, catalogKeyOf, inCatalog, peerLinkCatalog, workspaceCatalogRef } from './catalog-scope'
+import { catalogKeyOf, inCatalog, peerLinkCatalog, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -3685,13 +3685,13 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     staleTime: objectQueryStaleTime(previewCached),
   })
   const objectCatalog = typeof object.data?.catalog === 'string' ? object.data.catalog : ''
-  const detailCatalog = objectCatalog || activeCatalog()
+  // A peer from another catalog carries its catalog key. Until that key is
+  // known, Detail keeps the session definitions so the form can render.
   const defs = useQuery({
-    queryKey: ['definitions', detailCatalog],
-    queryFn: () => detailCatalog
-      ? inCatalog(detailCatalog, () => api.get('/v1/definitions'))
+    queryKey: objectCatalog ? ['definitions', objectCatalog] : ['definitions'],
+    queryFn: () => objectCatalog
+      ? inCatalog(objectCatalog, () => api.get('/v1/definitions'))
       : api.get('/v1/definitions'),
-    enabled: detailCatalog.length > 0,
   })
   const suggestions = useQuery({
     queryKey: ['proposals', 'detail', session.objectId],
