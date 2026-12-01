@@ -736,7 +736,7 @@ function waitExit(child) {
 async function warmDefinitions(apiPort) {
   const token = process.env.BRAIAN_DEMO_TOKEN
   if (!token) return
-  const url = `http://127.0.0.1:${apiPort}/v1/definitions`
+  const url = `http://127.0.0.1:${apiPort}/v1/catalogs/master/definitions`
   const headers = { Authorization: `Bearer ${token}` }
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {

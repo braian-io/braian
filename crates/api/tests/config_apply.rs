@@ -185,8 +185,12 @@ async fn seed_catalog_history(
         kind: braian_store::BatchKind::Interactive,
         source: "test".into(),
     };
-    let defs: braian_model::DefinitionSet =
+    let mut defs: braian_model::DefinitionSet =
         serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
+    // create_catalog already wrote revision 1 for the bound type.
+    if let Ok(existing) = scoped.definition_set().await {
+        defs.model_revision = existing.model_revision + 1;
+    }
     scoped.put_definitions(&actor, &defs).await.unwrap();
 
     let proposal = uuid::Uuid::now_v7();
