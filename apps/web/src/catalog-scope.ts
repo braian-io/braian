@@ -37,19 +37,24 @@ type CatalogTypeRow = { id?: string; key?: string; type_key?: string | null }
  * workspace catalog's type reads the single catalog bound to that type. Two
  * catalogs of the same type stay on the workspace catalog.
  */
+const TYPE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function tableCatalogKey(
   state: unknown,
   workspaceCatalog: CatalogRef | null,
   catalogs: readonly CatalogTypeRow[] | undefined,
+  resolvedTypeKey = '',
 ): string {
   const idToKey: Record<string, string> = {}
   for (const row of catalogs ?? []) {
     if (row.id && row.key) idToKey[row.id] = row.key
   }
   if (viewCatalogOverrideRef(state)) return catalogKeyOf(state, workspaceCatalog, idToKey)
-  const typeKey = state && typeof state === 'object' && typeof (state as { type_key?: unknown }).type_key === 'string'
+  const stored = state && typeof state === 'object' && typeof (state as { type_key?: unknown }).type_key === 'string'
     ? (state as { type_key: string }).type_key
     : ''
+  // Saved views store the type id in type_key. Catalogs are bound by the key.
+  const typeKey = resolvedTypeKey || (stored && !TYPE_ID.test(stored) ? stored : '')
   const workspaceId = workspaceCatalog?.catalogId ?? ''
   const workspaceType = (catalogs ?? []).find((row) => row.id === workspaceId)?.type_key ?? null
   if (typeKey && workspaceType && workspaceType !== typeKey) {
@@ -65,19 +70,30 @@ export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
 }
 
 /**
- * Runs `fn` so the API fetch wrapper scopes it to `catalog` key.
- * The catalog is read synchronously when the request starts, before the first await.
+ * Catalogs for requests started inside `inCatalog`.
+ * The OpenAPI client awaits its middleware before calling fetch, so a module
+ * flag restored in `finally` is already gone when the URL is built. The API
+ * client takes a slot synchronously and stamps it on the request instead.
+ */
+const requestSlots: string[] = []
+
+/**
+ * Runs `fn` so the API client scopes the request it starts to `catalog`.
+ * `fn` must start that request before its first await.
  */
 export function inCatalog<T>(catalog: string, fn: () => Promise<T>): Promise<T> {
-  const previous = active
-  active = catalog
-  let pending: Promise<T>
+  if (!catalog) return fn()
+  requestSlots.push(catalog)
   try {
-    pending = fn()
+    return fn()
   } finally {
-    active = previous
+    if (requestSlots[requestSlots.length - 1] === catalog) requestSlots.pop()
   }
-  return pending
+}
+
+/** Catalog for the request `api.get`/`post` is building right now, if `inCatalog` started it. */
+export function takeRequestCatalog(): string | undefined {
+  return requestSlots.shift()
 }
 
 export function activeCatalog(): string {
@@ -156,8 +172,8 @@ export function linkSearchCatalogs(
   return matched.length > 0 ? matched : [active]
 }
 
-/** Prefixes a data path with the active catalog key. */
-export function scopePath(pathname: string): string {
-  if (!active || !needsCatalog(pathname)) return pathname
-  return `/v1/catalogs/${active}${pathname.slice(3)}`
+/** Prefixes a data path with a catalog key. Defaults to the shell catalog. */
+export function scopePath(pathname: string, catalog = active): string {
+  if (!catalog || !needsCatalog(pathname)) return pathname
+  return `/v1/catalogs/${catalog}${pathname.slice(3)}`
 }

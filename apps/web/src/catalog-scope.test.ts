@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MASTER_CATALOG_ID, SAP_CATALOG_ID } from './catalog-ref'
-import { bindCatalog, catalogKeyOf, linkSearchCatalogs, peerLinkCatalog, scopePath, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { bindCatalog, catalogKeyOf, inCatalog, linkSearchCatalogs, peerLinkCatalog, scopePath, tableCatalogKey, takeRequestCatalog, workspaceCatalogRef } from './catalog-scope'
 
 const keys = {
   [MASTER_CATALOG_ID]: 'product',
@@ -73,6 +73,16 @@ describe('tableCatalogKey', () => {
       catalogs,
     )).toBe('product')
   })
+
+  it('uses the resolved type key when the saved view stores a type id', () => {
+    const one = catalogs.filter((row) => row.key !== 'sap')
+    expect(tableCatalogKey(
+      { type_key: '018f0000-0000-7000-8000-000000000201' },
+      { catalogId: MASTER_CATALOG_ID },
+      one,
+      'article',
+    )).toBe('item')
+  })
 })
 
 describe('peerLinkCatalog', () => {
@@ -100,6 +110,27 @@ describe('linkSearchCatalogs', () => {
 
   it('keeps the active catalog when the relation names no type', () => {
     expect(linkSearchCatalogs(rows, 'product', undefined)).toEqual(['product'])
+  })
+})
+
+describe('inCatalog request slots', () => {
+  it('hands each request the catalog that started it, in order', () => {
+    const seen: string[] = []
+    inCatalog('item', () => {
+      seen.push(takeRequestCatalog() ?? '')
+      return Promise.resolve()
+    })
+    inCatalog('supplier', () => {
+      seen.push(takeRequestCatalog() ?? '')
+      return Promise.resolve()
+    })
+    expect(seen).toEqual(['item', 'supplier'])
+    expect(takeRequestCatalog()).toBeUndefined()
+  })
+
+  it('drops a slot when the call does not start a request', () => {
+    inCatalog('item', () => Promise.resolve())
+    expect(takeRequestCatalog()).toBeUndefined()
   })
 })
 

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { demoCredentials } from './demo'
-import { demoWorkspaceName, mainTable } from './ui'
+import { mainTable, openDemoWorkspace } from './ui'
 
 const shots = process.env.BRAIAN_ROW128B_SHOTS
   ? resolve(process.env.BRAIAN_ROW128B_SHOTS)
@@ -22,13 +22,7 @@ async function login(page: Page) {
 }
 
 async function openObjectGraph(page: Page, title: 'Articles' | 'Products', key: string) {
-  const workspace = demoWorkspaceName(title)
-  const existing = page.locator('section.pane').filter({
-    has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: title }),
-  })
-  if (workspace === title || (await existing.count()) === 0) {
-    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
-  }
+  await openDemoWorkspace(page, title)
   const pane = page.locator('section.pane').filter({
     has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: title }),
   })

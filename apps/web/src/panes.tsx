@@ -9,7 +9,7 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { inCatalog, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { catalogKeyOf, inCatalog, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -490,7 +490,26 @@ export function ObjectTable({
   const hasColumnOverride = columnPrefsHasOverride(prefs.data)
 
   const catalogs = useCatalogsQuery()
-  const catalogKey = tableCatalogKey(view.state, workspaceCatalogRef(workspace), catalogs.data)
+  const workspaceCatalog = workspaceCatalogRef(workspace)
+  const catalogIds = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const row of catalogs.data ?? []) {
+      if (row.id && row.key) map[row.id] = row.key
+    }
+    return map
+  }, [catalogs.data])
+  // Definitions of the workspace catalog still name every type. A saved view
+  // stores the type id, so the table catalog is chosen only after that id
+  // becomes a key. Keying this query on the final catalog would flip back
+  // while the other catalog's definitions load.
+  const baseCatalogKey = catalogKeyOf(view.state, workspaceCatalog, catalogIds)
+  const baseDefs = useQuery({
+    queryKey: ['definitions', baseCatalogKey],
+    queryFn: () => inCatalog(baseCatalogKey, () => api.get('/v1/definitions')),
+    enabled: baseCatalogKey.length > 0,
+  })
+  const resolvedTypeKey = typeOfView(view, typeNames(baseDefs.data, uiLanguage))?.key ?? ''
+  const catalogKey = tableCatalogKey(view.state, workspaceCatalog, catalogs.data, resolvedTypeKey)
   const catalogReady = catalogKey.length > 0
   const defs = useQuery({
     queryKey: ['definitions', catalogKey],
@@ -605,8 +624,13 @@ export function ObjectTable({
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
     : peerRows
+  const sourceTypeKey = peerSourceView
+    ? (typeOfView(peerSourceView, typeNames(baseDefs.data, uiLanguage))?.key
+      ?? typeOfView(peerSourceView, names)?.key
+      ?? '')
+    : ''
   const sourceCatalogKey = peerSourceView
-    ? tableCatalogKey(peerSourceView.state, workspaceCatalogRef(workspace), catalogs.data)
+    ? tableCatalogKey(peerSourceView.state, workspaceCatalog, catalogs.data, sourceTypeKey)
     : ''
   const peerIds = useQuery({
     queryKey: [

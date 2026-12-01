@@ -168,12 +168,13 @@ pub fn project_bound_type(
         .ok_or_else(|| Error::UnknownTypeKey(type_key.to_owned()))?;
     let mut type_ids = HashSet::new();
     type_ids.insert(bound.id);
+    // Outbound links live here. Inbound links live in the other catalog, but
+    // this catalog still has to know them so an object can offer that relation.
     for ty in &source.types {
         if ty.is_link()
-            && ty
-                .link
-                .as_ref()
-                .is_some_and(|link| link.from_types.contains(&bound.id))
+            && ty.link.as_ref().is_some_and(|link| {
+                link.from_types.contains(&bound.id) || link.to_types.contains(&bound.id)
+            })
         {
             type_ids.insert(ty.id);
         }

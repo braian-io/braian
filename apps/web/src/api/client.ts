@@ -1,7 +1,9 @@
 import createClient from 'openapi-fetch'
 import type { FetchResponse, MaybeOptionalInit } from 'openapi-fetch'
 import type { paths } from './schema'
-import { scopePath } from '../catalog-scope'
+import { scopePath, takeRequestCatalog } from '../catalog-scope'
+
+const CATALOG_HEADER = 'x-braian-catalog'
 
 import { isWrite, writeSettled, writeStarted } from '../write-status'
 
@@ -18,13 +20,15 @@ export const client = createClient<paths>({
   credentials: 'include',
   fetch: async (request) => {
     const url = new URL(request.url)
-    const pathname = scopePath(url.pathname)
-    const method = request.method.toUpperCase()
-    const raw = method === 'GET' || method === 'HEAD' ? '' : await request.text()
     // `new Headers` here, not `request.headers`: openapi-fetch's Request is built
     // in the library realm, and column-prefs tests tell a TanStack mutate apart
     // from keepaliveJsonPut by `init.headers instanceof Headers`.
     const headers = new Headers(request.headers)
+    const stamped = headers.get(CATALOG_HEADER) ?? ''
+    headers.delete(CATALOG_HEADER)
+    const pathname = scopePath(url.pathname, stamped || undefined)
+    const method = request.method.toUpperCase()
+    const raw = method === 'GET' || method === 'HEAD' ? '' : await request.text()
     return fetch(`${pathname}${url.search}`, {
       method,
       headers,
@@ -106,39 +110,48 @@ async function settle<T extends Settled>(pending: Promise<T>): Promise<Ok<T>> {
   return result.data as Ok<T>
 }
 
+function withCatalog<Init>(init: InitParam<Init>): InitParam<Init> {
+  const catalog = takeRequestCatalog()
+  if (!catalog) return init
+  const [first, ...rest] = init
+  const headers = new Headers((first as { headers?: HeadersInit } | undefined)?.headers)
+  headers.set(CATALOG_HEADER, catalog)
+  return [{ ...(first ?? {}), headers }, ...rest] as unknown as InitParam<Init>
+}
+
 export function get<Path extends PathsWith<'get'>, Init extends MaybeOptionalInit<paths[Path], 'get'>>(
   path: Path,
   ...init: InitParam<Init>
 ): Promise<Data<Path, 'get', Init>> {
-  return settle(client.GET<Path, Init>(path, ...init))
+  return settle(client.GET<Path, Init>(path, ...withCatalog(init)))
 }
 
 export function post<Path extends PathsWith<'post'>, Init extends MaybeOptionalInit<paths[Path], 'post'>>(
   path: Path,
   ...init: InitParam<Init>
 ): Promise<Data<Path, 'post', Init>> {
-  return settle(client.POST<Path, Init>(path, ...init))
+  return settle(client.POST<Path, Init>(path, ...withCatalog(init)))
 }
 
 export function put<Path extends PathsWith<'put'>, Init extends MaybeOptionalInit<paths[Path], 'put'>>(
   path: Path,
   ...init: InitParam<Init>
 ): Promise<Data<Path, 'put', Init>> {
-  return settle(client.PUT<Path, Init>(path, ...init))
+  return settle(client.PUT<Path, Init>(path, ...withCatalog(init)))
 }
 
 export function patch<Path extends PathsWith<'patch'>, Init extends MaybeOptionalInit<paths[Path], 'patch'>>(
   path: Path,
   ...init: InitParam<Init>
 ): Promise<Data<Path, 'patch', Init>> {
-  return settle(client.PATCH<Path, Init>(path, ...init))
+  return settle(client.PATCH<Path, Init>(path, ...withCatalog(init)))
 }
 
 export function del<Path extends PathsWith<'delete'>, Init extends MaybeOptionalInit<paths[Path], 'delete'>>(
   path: Path,
   ...init: InitParam<Init>
 ): Promise<Data<Path, 'delete', Init>> {
-  return settle(client.DELETE<Path, Init>(path, ...init))
+  return settle(client.DELETE<Path, Init>(path, ...withCatalog(init)))
 }
 
 /** Fire-and-forget JSON PUT that survives tab close. A failed response is toasted. */

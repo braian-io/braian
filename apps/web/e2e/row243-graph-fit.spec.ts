@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { demoCredentials } from './demo'
-import { demoWorkspaceName, paneWithTab } from './ui'
+import { openDemoWorkspace, paneWithTab } from './ui'
 
 const ARTICLE = { key: 'ART-CHOC-100', id: '018f1000-0000-7000-8000-000000000025' }
 
@@ -134,10 +134,7 @@ async function waitCameraStill(page: Page) {
 }
 
 async function openGraph(page: Page, title: string, key: string) {
-  const workspace = demoWorkspaceName(title)
-  if (workspace === title || (await paneWithTab(page, title).count()) === 0) {
-    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
-  }
+  await openDemoWorkspace(page, title)
   const pane = paneWithTab(page, title)
   await expect(pane, `${title} object table pane is in the layout`).toBeVisible({ timeout: 30_000 })
   const filter = pane.getByTestId('quick-filter')

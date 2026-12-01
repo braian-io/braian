@@ -9,7 +9,7 @@ import { Portal } from './components/ui/portal'
 import { MetaChip } from './chips'
 import { readFrecency, touch } from './frecency'
 import { copy, uiLanguage } from './i18n'
-import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerRows, visibleText, type LinkDirection, type LinkHit } from './link-choices'
+import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerRows, resolveTypeTokens, visibleText, type LinkDirection, type LinkHit } from './link-choices'
 import { pushLinkUi } from './link-ui'
 import { paletteKeyEffect, type PaletteKeyEffect } from './palette-core'
 import { groupTitle, readPaletteMemory, rememberPaletteItem, resultAnnouncement, type PaletteItem } from './palette-model'
@@ -57,9 +57,13 @@ export function LinkObjectPicker({
     return () => window.clearTimeout(timer)
   }, [query])
   const catalogs = useCatalogsQuery()
+  const targetTypes = useMemo(
+    () => resolveTypeTokens(defs, relation?.targetTypes),
+    [defs, relation?.targetTypes],
+  )
   const searchCatalogs = useMemo(
-    () => linkSearchCatalogs(catalogs.data, activeCatalog(), relation?.targetTypes),
-    [catalogs.data, relation?.targetTypes],
+    () => linkSearchCatalogs(catalogs.data, activeCatalog(), targetTypes),
+    [catalogs.data, targetTypes],
   )
   const found = useQuery({
     queryKey: ['link-search', debounced, searchCatalogs],
@@ -71,8 +75,8 @@ export function LinkObjectPicker({
     const rows = ((found.data?.hits as Json[]) ?? [])
       .map((hit) => linkHitFromDocument((hit.document as Json) ?? hit, defs))
       .filter((hit): hit is LinkHit => hit != null)
-    return filterLinkCandidates(rows, relation?.targetTypes, excluded)
-  }, [found.data, defs, excluded, relation?.targetTypes])
+    return filterLinkCandidates(rows, targetTypes, excluded)
+  }, [found.data, defs, excluded, targetTypes])
   const frecency = useMemo(() => readFrecency(), [query])
   const memory = useMemo(
     () =>
@@ -82,10 +86,10 @@ export function LinkObjectPicker({
           title: visibleText(item.title) || copy.nodeObject,
           subtitle: visibleText(item.subtitle),
         })),
-        relation?.targetTypes,
+        targetTypes,
         new Set(),
       ).filter((item) => !excluded.has(selectedId(item) ?? '')),
-    [query, excluded, relation?.targetTypes],
+    [query, excluded, targetTypes],
   )
   const rows = useMemo(
     () => linkPickerRows({ hits, query: debounced, frecency, memory, defs }),

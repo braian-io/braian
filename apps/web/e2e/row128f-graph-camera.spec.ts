@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
-import { demoWorkspaceName, paneWithTab } from './ui'
+import { openDemoWorkspace, paneWithTab } from './ui'
 
 const PRODUCT = { key: 'PROD-CHOC', id: '018f1000-0000-7000-8000-000000000014' }
 const ARTICLE = { key: 'ART-CHOC-100', id: '018f1000-0000-7000-8000-000000000025' }
@@ -81,10 +81,7 @@ async function applyLayout(page: Page, layout: LayoutNode, workspaceName = 'Prod
 }
 
 async function openGraph(page: Page, title: string, key: string) {
-  const workspace = demoWorkspaceName(title)
-  if (workspace === title || (await paneWithTab(page, title).count()) === 0) {
-    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
-  }
+  await openDemoWorkspace(page, title)
   const pane = paneWithTab(page, title)
   await pane.getByTestId('quick-filter').fill(key)
   const row = pane.getByTestId('object-row').filter({ hasText: key }).first()
