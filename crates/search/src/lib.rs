@@ -354,8 +354,16 @@ impl Typesense {
             params.push(("sort_by", query.sort_by.clone()));
         }
         if !query.group_by.is_empty() {
-            params.push(("group_by", query.group_by.clone()));
-            params.push(("group_limit", "20".to_owned()));
+            // `groups` is a string array. Grouping that field buckets a document
+            // by the whole list, so one object in Dairy and Fruit leaves both
+            // node counts. A facet counts each value on its own.
+            if query.group_by == "groups" {
+                params.push(("facet_by", "groups".to_owned()));
+                params.push(("max_facet_values", "250".to_owned()));
+            } else {
+                params.push(("group_by", query.group_by.clone()));
+                params.push(("group_limit", "20".to_owned()));
+            }
         }
         let response = self
             .client
@@ -688,6 +696,29 @@ fn prefer_newer(docs: &[Value]) -> Vec<Value> {
     out
 }
 
+/// Typesense `group_key` is a list, one entry per `group_by` field.
+/// A string field is a string. A string array is itself a list, so a groups
+/// facet arrives as `[["food:cheese"]]` rather than `["food:cheese"]`.
+fn group_key_text(key: &Value) -> String {
+    match key {
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Array(inner) => inner
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
 fn parse_page(body: &Value) -> SearchPage {
     let found = body.get("found").and_then(Value::as_u64).unwrap_or(0) as u32;
     let hits = body
@@ -695,7 +726,7 @@ fn parse_page(body: &Value) -> SearchPage {
         .and_then(Value::as_array)
         .map(|hits| hits.iter().filter_map(parse_hit).collect())
         .unwrap_or_default();
-    let groups = body
+    let grouped = body
         .get("grouped_hits")
         .and_then(Value::as_array)
         .map(|groups| {
@@ -704,14 +735,7 @@ fn parse_page(body: &Value) -> SearchPage {
                 .map(|group| SearchGroup {
                     key: group
                         .get("group_key")
-                        .map(|key| match key {
-                            Value::Array(items) => items
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .collect::<Vec<_>>()
-                                .join(","),
-                            other => other.to_string(),
-                        })
+                        .map(group_key_text)
                         .unwrap_or_default(),
                     found: group.get("found").and_then(Value::as_u64).unwrap_or(0) as u32,
                     hits: group
@@ -723,11 +747,39 @@ fn parse_page(body: &Value) -> SearchPage {
                 .collect()
         })
         .unwrap_or_default();
+    let facets = facet_groups(body);
     SearchPage {
         found,
         hits,
-        groups,
+        groups: if facets.is_empty() { grouped } else { facets },
     }
+}
+
+/// One group per facet value. A document in several groups is counted in each.
+fn facet_groups(body: &Value) -> Vec<SearchGroup> {
+    let Some(facets) = body.get("facet_counts").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut groups = Vec::new();
+    for facet in facets {
+        let Some(counts) = facet.get("counts").and_then(Value::as_array) else {
+            continue;
+        };
+        for count in counts {
+            let Some(key) = count.get("value").and_then(Value::as_str) else {
+                continue;
+            };
+            if key.is_empty() {
+                continue;
+            }
+            groups.push(SearchGroup {
+                key: key.to_owned(),
+                found: count.get("count").and_then(Value::as_u64).unwrap_or(0) as u32,
+                hits: Vec::new(),
+            });
+        }
+    }
+    groups
 }
 
 fn parse_hit(value: &Value) -> Option<SearchHit> {
@@ -1196,6 +1248,55 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_string_array_group_key_is_the_facet_token() {
+        let page = parse_page(&json!({
+            "found": 2,
+            "grouped_hits": [
+                {
+                    "found": 4,
+                    "group_key": [["food:cheese"]],
+                    "hits": [{ "document": { "id": "a" } }]
+                },
+                {
+                    "found": 1,
+                    "group_key": ["food:bread"],
+                    "hits": [{ "document": { "id": "b" } }]
+                }
+            ]
+        }));
+        assert_eq!(page.groups.len(), 2);
+        assert_eq!(page.groups[0].key, "food:cheese");
+        assert_eq!(page.groups[0].found, 4);
+        assert_eq!(page.groups[1].key, "food:bread");
+    }
+
+    #[test]
+    fn facet_counts_keep_each_membership_of_one_object() {
+        let page = parse_page(&json!({
+            "found": 1,
+            "facet_counts": [{
+                "field_name": "groups",
+                "counts": [
+                    { "value": "food:bread", "count": 17 },
+                    { "value": "food:cheese", "count": 16 }
+                ]
+            }],
+            "grouped_hits": [{
+                "found": 1,
+                "group_key": [["food:cheese", "food:bread"]],
+                "hits": [{ "document": { "id": "a" } }]
+            }]
+        }));
+        let counts: Vec<(&str, u32)> = page
+            .groups
+            .iter()
+            .map(|group| (group.key.as_str(), group.found))
+            .collect();
+        assert_eq!(counts, vec![("food:bread", 17), ("food:cheese", 16)]);
+        assert!(page.groups.iter().all(|group| group.hits.is_empty()));
+    }
+
+    #[test]
     fn an_older_seq_does_not_replace_a_newer_document() {
         assert_eq!(seq_decision(Some(10), 4), SeqDecision::Skip);
         assert_eq!(seq_decision(Some(10), 10), SeqDecision::Skip);
@@ -1263,7 +1364,7 @@ mod tests {
             id: braian_model::ObjectId::from_uuid(uuid::Uuid::now_v7()),
             type_id: model.type_id("item").expect("type"),
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: braian_model::Memberships::new(),
             values,
         };
         let doc = document(&model, &defs, &object, "SKU-1", "item", 1, 4, false);
@@ -1535,7 +1636,7 @@ mod tests {
             id: braian_model::ObjectId::from_uuid(uuid::Uuid::now_v7()),
             type_id: model.type_id("article").expect("type"),
             model_revision: defs.model_revision,
-            groups: BTreeMap::new(),
+            groups: braian_model::Memberships::new(),
             values,
         };
         document(model, defs, &object, "A-1", "article", 1, 1, false)

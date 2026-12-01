@@ -266,7 +266,7 @@ test.describe('cross-table group and label selections (Notion row 273)', () => {
       const milk = tree.getByRole('treeitem').filter({ hasText: 'Milk' }).first()
       await milk.click()
       await expect(milk).toHaveAttribute('aria-selected', 'true')
-      const cheese = tree.getByRole('treeitem').filter({ hasText: /^Cheese$/ }).first()
+      const cheese = tree.getByRole('treeitem').filter({ has: page.locator('.tree-label', { hasText: /^Cheese$/ }) }).first()
 
       await openSelection(page, all, selectionName)
       const peerChip = peer.getByTestId('assortment').filter({ hasText: selectionName })

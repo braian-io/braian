@@ -1,4 +1,5 @@
 import { recordNumber, recordTitle, textValue, type Json } from './api'
+import { groupMemberships } from './detail-fields'
 import { formatTimestamp } from './format'
 import { optionLabel, typeLabel } from './chips'
 import { copy, uiLanguage } from './i18n'
@@ -490,9 +491,7 @@ export function buildScene(input: {
     ],
   })
 
-  const groups = (input.graph.groups as Json) ?? {}
-  for (const [structure, groupKey] of Object.entries(groups)) {
-    if (typeof groupKey !== 'string' || !groupKey) continue
+  for (const { structure, group: groupKey } of groupMemberships(input.graph.groups)) {
     const groupId = `group:${structure}:${groupKey}`
     const structureId = `structure:${structure}`
     putNode(nodes, groupNode(structure, groupKey, input.defs))

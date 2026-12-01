@@ -21,20 +21,29 @@ export type TreeDropDecision =
       hint: string
       /** Plain count question when more than one row is dropped. One row writes directly. */
       confirm: string | null
-      /** One group in this structure. Other structures are left untouched. */
-      groups: Record<string, string | null>
+      /** One structure. Add keeps the other nodes; move replaces them. */
+      groups: Record<string, GroupPatchValue>
     }
   | { accept: false; reason: 'loading' | 'denied'; hint: string }
 
 type StructureRef = { id: string; key: string }
 
+/** A placement write for one structure. A string replaces. `add` keeps the other nodes. */
+export type GroupPatchValue = string | { add: string } | { remove: string } | null
+
 /**
- * Within one structure, Add and Shift=Move are the same write: set
- * `groups[structure]` to that node. `unplaced` clears this structure only.
+ * Add keeps every other node in this structure. Move leaves the object only
+ * in the target node. `unplaced` clears this structure either way.
  */
-export function treeDropGroups(structureKey: string, groupKey: string): Record<string, string | null> {
+export function treeDropGroups(
+  structureKey: string,
+  groupKey: string,
+  mode: TreeDropMode,
+): Record<string, GroupPatchValue> {
   if (!structureKey) return {}
-  return { [structureKey]: groupKey === 'unplaced' ? null : groupKey }
+  if (groupKey === 'unplaced') return { [structureKey]: null }
+  if (mode === 'add') return { [structureKey]: { add: groupKey } }
+  return { [structureKey]: groupKey }
 }
 
 export function treeDropNeedsConfirm(count: number): boolean {
@@ -123,7 +132,7 @@ export function treeDropDecision(input: {
     confirm: treeDropNeedsConfirm(count)
       ? treeDropConfirmMessage(input.mode, input.groupLabel, count, noun)
       : null,
-    groups: treeDropGroups(input.structureKey, input.groupKey),
+    groups: treeDropGroups(input.structureKey, input.groupKey, input.mode),
   }
 }
 
@@ -133,7 +142,7 @@ export function treeDropDecision(input: {
  */
 export async function commitTreeDrop(input: {
   targets: SetFieldTarget[]
-  groups: Record<string, string | null>
+  groups: Record<string, GroupPatchValue>
   onSaved?: (saved: Json, id: string) => Promise<void>
 }): Promise<SetFieldWriteResult> {
   return writeSetField({

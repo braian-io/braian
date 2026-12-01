@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use braian_model::{
-    Attribute, AttributeId, AttributeKind, AttributePatch, IndexFlags, Object, ObjectType, TypeId,
-    Uuid, ValuePatch, apply_value_patch,
+    Attribute, AttributeId, AttributeKind, AttributePatch, GroupChange, IndexFlags, Memberships,
+    Object, ObjectType, TypeId, Uuid, ValuePatch, apply_value_patch,
 };
 use braian_rules::CompiledModel;
 use braian_store::testing::TestDb;
@@ -580,7 +580,7 @@ async fn edits_merge_per_attribute_language_and_structure() {
                 id: object.id,
                 patch: braian_model::ObjectPatch {
                     values: ValuePatch::default(),
-                    groups: BTreeMap::from([(catalog, Some(root))]),
+                    groups: BTreeMap::from([(catalog, GroupChange::replace(root))]),
                 },
                 base_version: 4,
                 read_version: 4,
@@ -595,7 +595,7 @@ async fn edits_merge_per_attribute_language_and_structure() {
                 id: object.id,
                 patch: braian_model::ObjectPatch {
                     values: ValuePatch::default(),
-                    groups: BTreeMap::from([(channel, None)]),
+                    groups: BTreeMap::from([(channel, GroupChange::Clear)]),
                 },
                 base_version: 4,
                 read_version: 5,
@@ -604,7 +604,7 @@ async fn edits_merge_per_attribute_language_and_structure() {
         .await
         .unwrap();
     let stored = db.store().get_object(object.id).await.unwrap().unwrap();
-    assert_eq!(stored.object.groups.get(&catalog), Some(&root));
+    assert_eq!(stored.object.groups.sole(&catalog), Some(root));
     assert!(!stored.object.groups.contains_key(&channel));
     assert_eq!(stored.object.model_revision, defs.model_revision);
 
@@ -616,7 +616,10 @@ async fn edits_merge_per_attribute_language_and_structure() {
                 id: object.id,
                 patch: braian_model::ObjectPatch {
                     values: ValuePatch::default(),
-                    groups: BTreeMap::from([(catalog, Some(defs.structures[0].groups[1].id))]),
+                    groups: BTreeMap::from([(
+                        catalog,
+                        GroupChange::replace(defs.structures[0].groups[1].id),
+                    )]),
                 },
                 base_version: 4,
                 read_version: 6,
@@ -1301,7 +1304,7 @@ async fn a_link_is_visible_from_both_ends_and_dies_with_its_object() {
         id: braian_model::ObjectId::from_uuid(Uuid::now_v7()),
         type_id: link_type,
         model_revision: defs.model_revision,
-        groups: BTreeMap::new(),
+        groups: Memberships::new(),
         values: BTreeMap::new(),
     };
     db.store()
@@ -1331,7 +1334,7 @@ async fn a_link_is_visible_from_both_ends_and_dies_with_its_object() {
         id: braian_model::ObjectId::from_uuid(Uuid::now_v7()),
         type_id: link_type,
         model_revision: defs.model_revision,
-        groups: BTreeMap::new(),
+        groups: Memberships::new(),
         values: BTreeMap::new(),
     };
     let rejected = db
@@ -1363,6 +1366,94 @@ async fn a_link_is_visible_from_both_ends_and_dies_with_its_object() {
     let gone = db.store().get_object(link.id).await.unwrap().unwrap();
     assert!(gone.deleted_at.is_some());
     assert!(db.store().links_for(sample[1].id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn one_structure_keeps_several_groups_until_a_move_replaces_them() {
+    let (db, defs, who) = setup(Tier::Light, 11).await;
+    let mut sample = objects(&defs, Tier::Light, 11, 1);
+    let mut object = sample.remove(0);
+    object.groups = Memberships::new();
+    db.store()
+        .write_batch(&who, vec![ObjectOp::Create(object.clone())])
+        .await
+        .unwrap();
+
+    let catalog = defs.structures[0].id;
+    let root = defs.structures[0].groups[0].id;
+    let leaf = defs.structures[0].groups[2].id;
+    let channel = defs.structures[1].id;
+    let flat = defs.structures[1].groups[0].id;
+
+    let write = |groups, base, read| ObjectOp::Update {
+        id: object.id,
+        patch: braian_model::ObjectPatch {
+            values: ValuePatch::default(),
+            groups,
+        },
+        base_version: base,
+        read_version: read,
+    };
+
+    db.store()
+        .write_batch(
+            &who,
+            vec![write(
+                BTreeMap::from([(catalog, GroupChange::add(root))]),
+                1,
+                1,
+            )],
+        )
+        .await
+        .unwrap();
+    db.store()
+        .write_batch(
+            &who,
+            vec![write(
+                BTreeMap::from([
+                    (catalog, GroupChange::add(leaf)),
+                    (channel, GroupChange::add(flat)),
+                ]),
+                2,
+                2,
+            )],
+        )
+        .await
+        .unwrap();
+    let both = db.store().get_object(object.id).await.unwrap().unwrap();
+    let catalog_groups = both.object.groups.get(&catalog).unwrap();
+    assert!(catalog_groups.contains(&root) && catalog_groups.contains(&leaf));
+    assert_eq!(both.object.groups.sole(&channel), Some(flat));
+
+    db.store()
+        .write_batch(
+            &who,
+            vec![write(
+                BTreeMap::from([(catalog, GroupChange::remove(root))]),
+                3,
+                3,
+            )],
+        )
+        .await
+        .unwrap();
+    let kept = db.store().get_object(object.id).await.unwrap().unwrap();
+    assert_eq!(kept.object.groups.sole(&catalog), Some(leaf));
+    assert_eq!(kept.object.groups.sole(&channel), Some(flat));
+
+    db.store()
+        .write_batch(
+            &who,
+            vec![write(
+                BTreeMap::from([(catalog, GroupChange::replace(root))]),
+                4,
+                4,
+            )],
+        )
+        .await
+        .unwrap();
+    let moved = db.store().get_object(object.id).await.unwrap().unwrap();
+    assert_eq!(moved.object.groups.sole(&catalog), Some(root));
+    assert_eq!(moved.object.groups.sole(&channel), Some(flat));
 }
 
 fn parts_containing(parts: &BTreeMap<String, serde_json::Value>, id: AttributeId) -> Vec<String> {

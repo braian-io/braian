@@ -470,6 +470,7 @@ export const copy = {
   showMembers: 'Show members',
   collapse: 'Collapse',
   group: 'Group',
+  removeFromGroup: 'Remove from group',
   send: 'Send',
   before: 'Before',
   after: 'After',

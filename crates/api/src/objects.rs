@@ -18,8 +18,8 @@ use crate::headers::{etag, if_match, require_if_match};
 use crate::problem::{ConflictBody, Problem, store_status};
 use crate::state::{AppState, CachedModel};
 use crate::wire::{
-    create_values, groups_to_wire, object_id, patch_from_wire, resolve_group, resolve_structure,
-    resolve_type, type_key, values_to_wire,
+    WireGroupPatch, WireGroupSet, create_values, groups_to_wire, object_id, patch_from_wire,
+    resolve_group, resolve_structure, resolve_type, type_key, values_to_wire,
 };
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -28,7 +28,7 @@ pub struct CreateObject {
     #[serde(rename = "type")]
     pub object_type: String,
     #[serde(default)]
-    pub groups: BTreeMap<String, String>,
+    pub groups: BTreeMap<String, WireGroupSet>,
     #[serde(default)]
     #[schema(value_type = crate::http_schema::FreeObject)]
     pub values: BTreeMap<String, Value>,
@@ -70,7 +70,7 @@ pub struct PatchObject {
     #[schema(value_type = crate::http_schema::FreeObject)]
     pub values: BTreeMap<String, Value>,
     #[serde(default)]
-    pub groups: BTreeMap<String, Option<String>>,
+    pub groups: BTreeMap<String, WireGroupPatch>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -78,7 +78,7 @@ pub struct ObjectResponse {
     pub id: Uuid,
     #[serde(rename = "type")]
     pub object_type: String,
-    pub groups: BTreeMap<String, String>,
+    pub groups: BTreeMap<String, WireGroupSet>,
     #[schema(value_type = crate::http_schema::FreeObject)]
     pub values: BTreeMap<String, Value>,
     pub version: u64,
@@ -159,10 +159,12 @@ pub async fn create_object(
 ) -> Result<Response, Problem> {
     let cached = state.models.get(&state.store).await?;
     let type_id = resolve_type(&cached.model, &body.object_type)?;
-    let mut groups = BTreeMap::new();
+    let mut groups = braian_model::Memberships::new();
     for (structure, group) in &body.groups {
         let structure = resolve_structure(&cached.model, &cached.defs, structure)?;
-        groups.insert(structure, resolve_group(&cached.defs, structure, group)?);
+        for key in group.keys() {
+            groups.insert(structure, resolve_group(&cached.defs, structure, &key)?);
+        }
     }
     let mut values = create_values(&cached.model, &body.values)?;
     braian_model::apply_defaults(&cached.defs, type_id, &mut values);

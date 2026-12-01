@@ -163,10 +163,8 @@ fn demo_files_roundtrip_through_rust_validation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn groups(
-    model: &CompiledModel,
-) -> std::collections::BTreeMap<braian_model::StructureId, braian_model::GroupId> {
-    std::collections::BTreeMap::from([
+fn groups(model: &CompiledModel) -> braian_model::Memberships {
+    braian_model::Memberships::from([
         (
             model.structure_id("assortment").unwrap(),
             model.group_id("assortment", "leaf").unwrap(),

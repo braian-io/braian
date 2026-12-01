@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use braian_model::{
-    AttributeId, Cardinality, DefinitionSet, LanguageTag, ModelChange, Object, ObjectId, TypeId,
-    UnitFamily, UnitFamilyId, UnitSpec, apply_all,
+    AttributeId, Cardinality, DefinitionSet, LanguageTag, Memberships, ModelChange, Object,
+    ObjectId, TypeId, UnitFamily, UnitFamilyId, UnitSpec, apply_all,
 };
 use braian_rules::CompiledModel;
 use braian_search::Typesense;
@@ -98,9 +98,9 @@ pub async fn run(store: &Store, search: Option<&Typesense>) -> anyhow::Result<()
                 let group = model
                     .group_id("food", group_key)
                     .ok_or_else(|| anyhow::anyhow!("unknown group {group_key}"))?;
-                BTreeMap::from([(structure, group)])
+                Memberships::from([(structure, group)])
             }
-            None => BTreeMap::new(),
+            None => Memberships::new(),
         };
         let mut values = BTreeMap::new();
         let Some(raw) = row["values"].as_object() else {
@@ -234,7 +234,7 @@ async fn seed_source_file(
         .ok_or_else(|| anyhow::anyhow!("product type is missing"))?;
     // An upgraded model may not carry every demo attribute. Keep the values that apply.
     let applicable: HashSet<AttributeId> = model
-        .applicable_ids(type_id, &BTreeMap::new())
+        .applicable_ids(type_id, &Memberships::new())
         .unwrap_or_default()
         .into_iter()
         .collect();
@@ -261,7 +261,7 @@ async fn seed_source_file(
             id: ObjectId::from_uuid(Uuid::parse_str(row["id"].as_str().unwrap_or_default())?),
             type_id,
             model_revision: revision,
-            groups: BTreeMap::new(),
+            groups: Memberships::new(),
             values,
         };
         let errors = model.validate(&object);
@@ -1790,9 +1790,9 @@ fn synthetic_object(
         let group = model
             .group_id("food", group_key)
             .ok_or_else(|| anyhow::anyhow!("unknown group {group_key}"))?;
-        BTreeMap::from([(structure, group)])
+        Memberships::from([(structure, group)])
     } else {
-        BTreeMap::new()
+        Memberships::new()
     };
     let values = fill_values(model, &slot)?;
     Ok(Object {
@@ -2032,7 +2032,7 @@ fn plan_link(
                 id,
                 type_id: object_type.id,
                 model_revision: links.revision,
-                groups: BTreeMap::new(),
+                groups: Memberships::new(),
                 values,
             },
             from_id,
@@ -2537,9 +2537,9 @@ mod tests {
                 Some(group_key) => {
                     let structure = compiled.structure_id("food").unwrap();
                     let group = compiled.group_id("food", group_key).unwrap();
-                    BTreeMap::from([(structure, group)])
+                    Memberships::from([(structure, group)])
                 }
-                None => BTreeMap::new(),
+                None => Memberships::new(),
             };
             let mut values = BTreeMap::new();
             for (name, value) in row["values"].as_object().unwrap() {
@@ -3642,9 +3642,9 @@ mod tests {
             Some(group_key) => {
                 let structure = compiled.structure_id("food").unwrap();
                 let group = compiled.group_id("food", group_key).unwrap();
-                BTreeMap::from([(structure, group)])
+                Memberships::from([(structure, group)])
             }
-            None => BTreeMap::new(),
+            None => Memberships::new(),
         };
         let mut values = BTreeMap::new();
         for (name, value) in row["values"].as_object().unwrap() {

@@ -9122,7 +9122,7 @@
           "groups": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "$ref": "#/components/schemas/WireGroupSet"
             },
             "propertyNames": {
               "type": "string"
@@ -11319,7 +11319,7 @@
           "groups": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "$ref": "#/components/schemas/WireGroupSet"
             },
             "propertyNames": {
               "type": "string"
@@ -11412,7 +11412,7 @@
           "groups": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "$ref": "#/components/schemas/WireGroupSet"
             },
             "propertyNames": {
               "type": "string"
@@ -11653,10 +11653,7 @@
           "groups": {
             "type": "object",
             "additionalProperties": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "$ref": "#/components/schemas/WireGroupPatch"
             },
             "propertyNames": {
               "type": "string"
@@ -13392,6 +13389,71 @@
             "type": "string"
           }
         }
+      },
+      "WireGroupPatch": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "object",
+            "description": "Add or remove memberships in one structure.",
+            "properties": {
+              "add": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "Group keys for one structure. One key is a string. Several keys are a list."
+              },
+              "remove": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "Group keys for one structure. One key is a string. Several keys are a list."
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "A placement patch. A string or a list replaces that structure's memberships. Null clears them. add and remove change one membership and keep the rest."
+      },
+      "WireGroupSet": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Group keys for one structure. One key is a string. Several keys are a list."
       },
       "WorkspaceBody": {
         "type": "object",

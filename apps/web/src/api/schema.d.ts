@@ -2228,7 +2228,7 @@ export interface components {
         };
         CreateObject: {
             groups?: {
-                [key: string]: string;
+                [key: string]: components["schemas"]["WireGroupSet"];
             };
             /** Format: uuid */
             id?: string | null;
@@ -2790,7 +2790,7 @@ export interface components {
         ObjectGraph: {
             attributes: components["schemas"]["GraphAttribute"][];
             groups: {
-                [key: string]: string;
+                [key: string]: components["schemas"]["WireGroupSet"];
             };
             /** Format: uuid */
             id: string;
@@ -2813,7 +2813,7 @@ export interface components {
         ObjectResponse: {
             created_at?: string | null;
             groups: {
-                [key: string]: string;
+                [key: string]: components["schemas"]["WireGroupSet"];
             };
             /** Format: uuid */
             id: string;
@@ -2897,7 +2897,7 @@ export interface components {
         };
         PatchObject: {
             groups?: {
-                [key: string]: string | null;
+                [key: string]: components["schemas"]["WireGroupPatch"];
             };
             values?: components["schemas"]["FreeObject"];
         };
@@ -3419,6 +3419,15 @@ export interface components {
             id: string;
             url: string;
         };
+        /** @description A placement patch. A string or a list replaces that structure's memberships. Null clears them. add and remove change one membership and keep the rest. */
+        WireGroupPatch: string | string[] | {
+            /** @description Group keys for one structure. One key is a string. Several keys are a list. */
+            add?: string | string[];
+            /** @description Group keys for one structure. One key is a string. Several keys are a list. */
+            remove?: string | string[];
+        } | null;
+        /** @description Group keys for one structure. One key is a string. Several keys are a list. */
+        WireGroupSet: string | string[];
         WorkspaceBody: {
             catalog?: null | components["schemas"]["FreeObject"];
             /** Format: uuid */

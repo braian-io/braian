@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
@@ -650,7 +650,7 @@ impl Store {
                         ],
                     )
                     .await?;
-                    let marker = split::create_marker(&BTreeMap::new());
+                    let marker = split::create_marker(&braian_model::Memberships::new());
                     insert_change(
                         &tx,
                         receipt.batch_id,
@@ -1916,23 +1916,52 @@ impl Store {
         let from_ids: Vec<Uuid> = from.iter().map(|id| id.as_uuid()).collect();
         let rows = tx
             .query(
-                "SELECT o.id, s.group_id
+                "SELECT o.id
                  FROM objects o
-                 JOIN object_structures s ON s.object_id = o.id
-                 WHERE o.catalog_id = braian_catalog() AND o.deleted_at IS NULL AND s.structure_id = $1 AND s.group_id = ANY($2)
-                 FOR UPDATE OF o",
+                 WHERE o.catalog_id = braian_catalog()
+                   AND o.deleted_at IS NULL
+                   AND o.id IN (
+                     SELECT s.object_id
+                     FROM object_structures s
+                     WHERE s.structure_id = $1 AND s.group_id = ANY($2)
+                   )
+                 FOR UPDATE",
                 &[&structure.as_uuid(), &from_ids],
             )
             .await?;
         let mut moved = 0u64;
         for row in &rows {
             let object_id: Uuid = row.get(0);
-            let before: Uuid = row.get(1);
-            tx.execute(
-                "UPDATE object_structures SET group_id = $3 WHERE object_id = $1 AND structure_id = $2",
-                &[&object_id, &structure.as_uuid(), &to.as_uuid()],
-            )
-            .await?;
+            let membership = tx
+                .query(
+                    "SELECT group_id FROM object_structures WHERE object_id = $1 AND structure_id = $2",
+                    &[&object_id, &structure.as_uuid()],
+                )
+                .await?;
+            let mut before = BTreeSet::new();
+            for item in &membership {
+                before.insert(GroupId::from_uuid(item.get("group_id")));
+            }
+            let mut after = before.clone();
+            for group in from {
+                after.remove(group);
+            }
+            after.insert(to);
+            for group in before.difference(&after) {
+                tx.execute(
+                    "DELETE FROM object_structures WHERE object_id = $1 AND structure_id = $2 AND group_id = $3",
+                    &[&object_id, &structure.as_uuid(), &group.as_uuid()],
+                )
+                .await?;
+            }
+            for group in after.difference(&before) {
+                tx.execute(
+                    "INSERT INTO object_structures (object_id, structure_id, group_id) VALUES ($1, $2, $3)
+                     ON CONFLICT (object_id, structure_id, group_id) DO NOTHING",
+                    &[&object_id, &structure.as_uuid(), &group.as_uuid()],
+                )
+                .await?;
+            }
             let version_row = tx
                 .query_one(
                     "UPDATE objects SET version = version + 1, updated_at = now(), updated_by = $2 WHERE id = $1 RETURNING version",
@@ -1943,8 +1972,8 @@ impl Store {
             let diff = serde_json::json!({
                 "$groups": {
                     structure.as_uuid().to_string(): {
-                        "before": before.to_string(),
-                        "after": to.as_uuid().to_string(),
+                        "before": braian_model::group_ids_json(&before),
+                        "after": braian_model::group_ids_json(&after),
                     }
                 }
             });
@@ -3486,47 +3515,52 @@ async fn apply_groups(
             &[&id.as_uuid()],
         )
         .await?;
-    let mut current = HashMap::new();
+    let mut current: BTreeMap<braian_model::StructureId, BTreeSet<GroupId>> = BTreeMap::new();
     for row in &rows {
-        current.insert(
-            braian_model::StructureId::from_uuid(row.get("structure_id")),
-            braian_model::GroupId::from_uuid(row.get("group_id")),
-        );
+        current
+            .entry(braian_model::StructureId::from_uuid(
+                row.get("structure_id"),
+            ))
+            .or_default()
+            .insert(GroupId::from_uuid(row.get("group_id")));
     }
     let mut diff = Map::new();
-    for (structure, group) in &patch.groups {
-        let before = current.get(structure).copied();
-        match group {
-            Some(group) => {
-                tx.execute(
-                    "INSERT INTO object_structures (object_id, structure_id, group_id) VALUES ($1, $2, $3)
-                     ON CONFLICT (object_id, structure_id) DO UPDATE SET group_id = EXCLUDED.group_id",
-                    &[&id.as_uuid(), &structure.as_uuid(), &group.as_uuid()],
-                )
-                .await?;
-            }
-            None => {
-                tx.execute(
-                    "DELETE FROM object_structures WHERE object_id = $1 AND structure_id = $2",
-                    &[&id.as_uuid(), &structure.as_uuid()],
-                )
-                .await?;
-            }
+    for (structure, change) in &patch.groups {
+        let before = current.get(structure).cloned().unwrap_or_default();
+        let mut owned = braian_model::Memberships::new();
+        for (placed_structure, groups) in &current {
+            owned.set_all(*placed_structure, groups.clone());
+        }
+        owned.apply_change(*structure, change);
+        let after = owned.get(structure).cloned().unwrap_or_default();
+        if before == after {
+            continue;
+        }
+        for group in before.difference(&after) {
+            tx.execute(
+                "DELETE FROM object_structures WHERE object_id = $1 AND structure_id = $2 AND group_id = $3",
+                &[&id.as_uuid(), &structure.as_uuid(), &group.as_uuid()],
+            )
+            .await?;
+        }
+        for group in after.difference(&before) {
+            tx.execute(
+                "INSERT INTO object_structures (object_id, structure_id, group_id) VALUES ($1, $2, $3)
+                 ON CONFLICT (object_id, structure_id, group_id) DO NOTHING",
+                &[&id.as_uuid(), &structure.as_uuid(), &group.as_uuid()],
+            )
+            .await?;
+        }
+        if after.is_empty() {
+            current.remove(structure);
+        } else {
+            current.insert(*structure, after.clone());
         }
         let mut entry = Map::new();
-        if let Some(before) = before {
-            entry.insert(
-                "before".to_owned(),
-                Value::String(before.as_uuid().to_string()),
-            );
+        if !before.is_empty() {
+            entry.insert("before".to_owned(), braian_model::group_ids_json(&before));
         }
-        entry.insert(
-            "after".to_owned(),
-            match group {
-                Some(group) => Value::String(group.as_uuid().to_string()),
-                None => Value::Null,
-            },
-        );
+        entry.insert("after".to_owned(), braian_model::group_ids_json(&after));
         diff.insert(structure.as_uuid().to_string(), Value::Object(entry));
     }
     Ok(diff)

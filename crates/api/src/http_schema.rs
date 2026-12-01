@@ -722,7 +722,7 @@ pub struct ObjectGraph {
     pub key: String,
     #[serde(rename = "type")]
     pub object_type: String,
-    pub groups: BTreeMap<String, String>,
+    pub groups: BTreeMap<String, crate::wire::WireGroupSet>,
     pub links: Vec<GraphLink>,
     pub attributes: Vec<GraphAttribute>,
 }
