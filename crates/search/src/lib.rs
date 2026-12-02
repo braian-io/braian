@@ -103,10 +103,13 @@ impl Typesense {
         &self.alias
     }
 
-    /// Search client for one catalog. The master keeps this client's alias so
-    /// existing collections stay put. A source catalog gets its own alias.
+    /// Search client for one catalog.
+    ///
+    /// The installation catalog keeps this client's alias so the collection
+    /// that already exists stays put. Its key is `master` until the demo
+    /// split renames it to `product`. Every other catalog is `{alias}_{key}`.
     pub fn for_catalog(&self, key: &str) -> Self {
-        if key == "master" {
+        if key == "master" || key == "product" {
             return self.clone();
         }
         let alias = format!("{}_{key}", self.alias);

@@ -12,7 +12,8 @@ added. That includes the installation row
 than one type. A null type is not enforced. New catalogs require a type. A
 new catalog receives a definition revision for that type, taken from the
 model of the catalog the caller is already in. Link types that start from
-the bound type are included so a link object can be stored here. They are
+the bound type, and link types that point at it, are included so an object
+can offer that relation. The other end is stored as a type key. They are
 not a second primary type.
 
 List, create, search, import and definition routes are
@@ -22,8 +23,19 @@ object route that names an id stays unscoped and uses the catalog stored on
 that object. An unscoped data route returns `catalog_required`. It does not
 pick a reserved catalog.
 
-Search keeps one collection per catalog. A catalog other than the one whose
-key is `master` is indexed at `{alias}_{key}`.
+Search keeps one collection per catalog. The installation catalog (`master`,
+and `product` after the demo split) keeps the unprefixed alias. Every other
+catalog is indexed at `{alias}_{key}`.
+
+The food demo stays one mixed installation catalog until someone asks for the
+split. `braian split-demo-catalogs` renames that row to `product`, creates
+Item and Supplier, moves articles, suppliers and their from-side link objects,
+retires `sap`, `supplier-nordic` and `supplier-alpine`, and retargets
+workspaces. `braian seed` does the same only when `BRAIAN_DEMO_CATALOG_SPLIT=on`.
+API startup does not. `V53__demo_catalog_key.sql` is the same rename, and it
+updates a row only when the session setting `braian.demo_catalog_split` is
+`on` at migrate time. The command applies the rename itself, because a
+migration that already ran does not run again.
 
 Merge profiles, matching, survivorship, per-attribute ownership and merge runs
 are not part of the core. Several catalogs stay. `changes.origin` and the

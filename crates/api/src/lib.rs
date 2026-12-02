@@ -252,6 +252,13 @@ async fn scope_catalog(
     {
         return braian_store::Store::scope_catalog(catalog, next.run(request)).await;
     }
+    // A proposal id follows the catalog stamped at insert. A `/v1/catalogs/{key}`
+    // prefix is resolved above, so naming another catalog still cannot reach it.
+    if let Some(id) = proposal_id_in(&path)
+        && let Ok(Some(catalog)) = state.store.proposal_catalog(id).await
+    {
+        return braian_store::Store::scope_catalog(catalog, next.run(request)).await;
+    }
     if data_route_needs_catalog(&path) {
         return crate::problem::Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -333,6 +340,12 @@ fn catalog_prefix(path: &str) -> Option<(String, String)> {
 
 fn object_id_in(path: &str) -> Option<uuid::Uuid> {
     let rest = path.strip_prefix("/v1/objects/")?;
+    let id = rest.split('/').next()?;
+    uuid::Uuid::parse_str(id).ok()
+}
+
+fn proposal_id_in(path: &str) -> Option<uuid::Uuid> {
+    let rest = path.strip_prefix("/v1/proposals/")?;
     let id = rest.split('/').next()?;
     uuid::Uuid::parse_str(id).ok()
 }
