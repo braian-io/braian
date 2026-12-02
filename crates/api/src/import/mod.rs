@@ -307,6 +307,7 @@ async fn remap(
                 .map(manual_from_proposal)
                 .unwrap_or_default()
         });
+    reject_object_type(&state, &body.type_key).await?;
     let id_column = match body.id_column.as_deref() {
         Some("none") => Some(None),
         Some(value) => Some(
@@ -371,6 +372,7 @@ async fn apply_saved(
                     "That mapping does not exist.",
                 )
             })?;
+        reject_object_type(&state, &saved.type_key).await?;
         if saved.header_signature != saved::signature(&session.headers) {
             return Err(Problem::new(
                 StatusCode::CONFLICT,
@@ -425,6 +427,7 @@ async fn put_mapping(
             "Choose an object type.",
         )
     })?;
+    reject_object_type(&state, type_key).await?;
     let targets = targets_for(&cached.defs, type_key);
     validate_mapping(&body, &targets, &cached)?;
     let mut stored = body.clone();
@@ -452,6 +455,14 @@ async fn approve(
             "Approve needs a saved mapping.",
         ));
     };
+    let type_key = mapping.get("type").and_then(Value::as_str).ok_or_else(|| {
+        Problem::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_mapping",
+            "Choose an object type.",
+        )
+    })?;
+    reject_object_type(&state, type_key).await?;
     if state
         .store
         .import_mapping_in_progress(id, &mapping)
@@ -625,7 +636,7 @@ pub(crate) async fn accept_import(
         .await
         .map_err(store_status)?;
     let actor = identity.actor.clone();
-    let job_state = state.clone();
+    let job_state = pin_catalog(state);
     tokio::spawn(async move {
         reservation
             .finish(save::run(job_state, session_id, job_id, actor))
@@ -1312,6 +1323,18 @@ async fn load(
                 "That import does not exist.",
             )
         })?;
+    let stored = state
+        .store
+        .import_session_catalog(id)
+        .await
+        .map_err(store_status)?;
+    if stored != Some(state.store.catalog_id()) {
+        return Err(Problem::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "That import does not exist.",
+        ));
+    }
     if session.owner != identity.actor.actor.as_uuid() && identity.role != Role::Admin {
         return Err(Problem::new(
             StatusCode::NOT_FOUND,
@@ -1341,6 +1364,60 @@ async fn ensure_revision(
     } else {
         Ok(())
     }
+}
+
+/// A bound catalog only stores its object type, plus link objects that start here.
+/// Model-entity imports are not objects. A null `type_key` is not enforced.
+pub(crate) async fn reject_object_type(state: &AppState, type_key: &str) -> Result<(), Problem> {
+    if entity::is_model(type_key) {
+        return Ok(());
+    }
+    let Some(catalog) = state
+        .store
+        .catalog_by_id(state.store.catalog_id())
+        .await
+        .map_err(store_status)?
+    else {
+        return Ok(());
+    };
+    let Some(bound) = catalog
+        .type_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+    else {
+        return Ok(());
+    };
+    let cached = state.models.get(&state.store).await?;
+    if let Some(object_type) = cached.defs.types.iter().find(|item| {
+        item.key == type_key || item.id.as_uuid().to_string().eq_ignore_ascii_case(type_key)
+    }) {
+        if object_type.is_link() || object_type.key == bound {
+            return Ok(());
+        }
+        return Err(catalog_type_problem(bound, &object_type.key));
+    }
+    if type_key == bound {
+        return Ok(());
+    }
+    Err(catalog_type_problem(bound, type_key))
+}
+
+fn catalog_type_problem(bound: &str, got: &str) -> Problem {
+    Problem::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "catalog_type",
+        format!(
+            "catalog is bound to {bound}, not {got}. Link objects may still be stored in the from-catalog."
+        ),
+    )
+}
+
+/// Background import work does not keep the request's catalog task-local.
+fn pin_catalog(state: &AppState) -> AppState {
+    let mut pinned = state.clone();
+    pinned.store = state.store.scoped();
+    pinned
 }
 
 fn require(identity: &Identity, role: Role) -> Result<(), Problem> {

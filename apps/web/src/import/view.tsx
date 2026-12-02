@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { api, jsonRecord } from '../api'
-import { scopePath } from '../catalog-scope'
+import { inCatalog, scopePath } from '../catalog-scope'
 import { CreateDialog, requireText } from '../create-dialog'
 import { writeErrorMessage } from '../write-error'
 import { Button } from '../components/ui/button'
@@ -326,9 +326,9 @@ function Mapping() {
   const [savedNote, setSavedNote] = useState('')
   const signature = headerSignature(session.headers ?? [])
   const savedList = useQuery({
-    queryKey: ['import-mappings'],
-    queryFn: () => api.get('/v1/import-mappings'),
-    enabled: session.id !== 'fixture',
+    queryKey: ['import-mappings', snap.catalogKey],
+    queryFn: () => inCatalog(snap.catalogKey, () => api.get('/v1/import-mappings')),
+    enabled: session.id !== 'fixture' && snap.catalogKey.length > 0,
   })
   const savedRows = ((savedList.data?.mappings ?? []) as SavedMappingRow[]).filter(
     (row) => !row.header_signature || row.header_signature === signature,
@@ -663,7 +663,7 @@ function Preview() {
         <div className="import-actions-start">
           <Button type="button" variant="ghost" onClick={backToMapping}>{copy.importBack}</Button>
           {failed > 0 ? (
-            <a className="import-link" href={fixture ? undefined : scopePath(`/v1/imports/${session.id}/failed.xlsx`)}>{copy.importFailedDownload}</a>
+            <a className="import-link" href={fixture ? undefined : scopePath(`/v1/imports/${session.id}/failed.xlsx`, snap.catalogKey)}>{copy.importFailedDownload}</a>
           ) : null}
         </div>
         {snap.phase === 'done' ? (

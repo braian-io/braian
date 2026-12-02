@@ -1,5 +1,5 @@
 import { ApiError, api, jsonRecord, type Schemas } from '../api'
-import { scopePath } from '../catalog-scope'
+import { activeCatalog, inCatalog, scopePath } from '../catalog-scope'
 import { acceptProposal } from '../object-draft-save'
 import { reportWriteError, writeErrorMessage } from '../write-error'
 import {
@@ -85,6 +85,8 @@ export type ImportSnapshot = {
   savedMappingId: string | null
   /** Shown inside a workspace pane instead of the full-screen dialog. */
   embedded: boolean
+  /** Catalog key captured when the session started. Later calls stay on it. */
+  catalogKey: string
 }
 
 const initial: ImportSnapshot = {
@@ -110,6 +112,7 @@ const initial: ImportSnapshot = {
   emptyClears: false,
   savedMappingId: null,
   embedded: false,
+  catalogKey: '',
 }
 
 let state: ImportSnapshot = initial
@@ -118,6 +121,23 @@ let poll: ReturnType<typeof setInterval> | undefined
 let generation = 0
 /** Drops a refresh that started before a save or apply finished. */
 let savedTicket = 0
+/** Workspace catalog, or the focused view's catalog when that view overrides it. */
+let selectedCatalog = ''
+
+/** The shell reports the catalog the open workspace or focused view is using. */
+export function setImportCatalog(key: string) {
+  selectedCatalog = key
+}
+
+function currentCatalog(): string {
+  return selectedCatalog || activeCatalog()
+}
+
+function scoped<T>(fn: () => Promise<T>): Promise<T> {
+  const key = state.catalogKey
+  if (!key) return fn()
+  return inCatalog(key, fn)
+}
 
 function emit() {
   for (const listener of listeners) listener()
@@ -183,7 +203,7 @@ async function abandonImport() {
   const session = state.session
   if (session && session.id !== 'fixture') {
     try {
-      await api.delete('/v1/imports/{id}', { params: { path: { id: session.id } } })
+      await scoped(() => api.delete('/v1/imports/{id}', { params: { path: { id: session.id } } }))
     } catch (reason) {
       reportWriteError(reason)
       return
@@ -197,8 +217,9 @@ async function abandonImport() {
 
 function forgetImport() {
   const url = new URL(window.location.href)
-  if (!url.searchParams.has('import')) return
+  if (!url.searchParams.has('import') && !url.searchParams.has('importCatalog')) return
   url.searchParams.delete('import')
+  url.searchParams.delete('importCatalog')
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
@@ -218,7 +239,7 @@ export function setImportType(typeKey: string) {
   patch({ typeKey })
   const id = state.session?.id
   if (!id) return
-  void api.post('/v1/imports/{id}/remap', {
+  void scoped(() => api.post('/v1/imports/{id}/remap', {
     params: { path: { id } },
     body: {
       type: typeKey,
@@ -228,7 +249,7 @@ export function setImportType(typeKey: string) {
         target: column.target,
       })),
     },
-  }).then((session) => adopt(sessionFromApi(session))).catch((error: unknown) => {
+  })).then((session) => adopt(sessionFromApi(session))).catch((error: unknown) => {
     patch({ error: error instanceof Error ? error.message : 'The mapping could not be updated.' })
   })
 }
@@ -241,7 +262,7 @@ export async function saveImportMapping(name: string) {
   const mine = ++savedTicket
   const session = await persistMapping()
   if (!session) return null
-  const saved = await api.post('/v1/import-mappings', { body: { session_id: session.id, name } })
+  const saved = await scoped(() => api.post('/v1/import-mappings', { body: { session_id: session.id, name } }))
   if (mine !== savedTicket) return { id: saved.id, name: saved.name }
   const current = state.session
   patch({
@@ -273,10 +294,10 @@ export async function applySavedImportMapping(mappingId: string | null) {
   const previous = state.savedMappingId
   patch({ savedMappingId: mappingId, error: '' })
   try {
-    const next = await api.post('/v1/imports/{id}/saved-mapping', {
+    const next = await scoped(() => api.post('/v1/imports/{id}/saved-mapping', {
       params: { path: { id: session.id } },
       body: { mapping_id: mappingId },
-    })
+    }))
     if (mine !== savedTicket) return
     patch({ dirty: false })
     adopt(sessionFromApi(next))
@@ -355,32 +376,32 @@ async function persistMapping() {
   const session = state.session
   if (!session) return null
   const idColumn = state.idColumn.startsWith('col:') ? Number(state.idColumn.slice(4)) : null
-  await api.put('/v1/imports/{id}/mapping', { params: { path: { id: session.id } }, body: {
+  await scoped(() => api.put('/v1/imports/{id}/mapping', { params: { path: { id: session.id } }, body: {
       type: state.typeKey,
       id_column: idColumn,
       empty_clears: state.emptyClears,
       skip_invalid: session.mapping?.skip_invalid ?? false,
       columns: state.columns.map((column) => ({ col: column.col, target: column.target })),
-    } })
+    } }))
   return session
 }
 
 /** Turns "leave out invalid cells" on or off for a draft and checks the rows again. */
 export async function setSkipInvalid(sessionId: string, value: boolean) {
-  const raw = (await api.get('/v1/imports/{id}', { params: { path: { id: sessionId } } })) as { mapping?: Record<string, unknown> | null }
+  const raw = (await scoped(() => api.get('/v1/imports/{id}', { params: { path: { id: sessionId } } }))) as { mapping?: Record<string, unknown> | null }
   if (!raw.mapping) return
-  await api.put('/v1/imports/{id}/mapping', {
+  await scoped(() => api.put('/v1/imports/{id}/mapping', {
     params: { path: { id: sessionId } },
     body: { ...raw.mapping, skip_invalid: value } as never,
-  })
-  await api.post('/v1/imports/{id}/approve', { params: { path: { id: sessionId } } })
+  }))
+  await scoped(() => api.post('/v1/imports/{id}/approve', { params: { path: { id: sessionId } } }))
   if (state.session?.id === sessionId) await refresh(sessionId)
 }
 
 export async function approveImport() {
   const session = await persistMapping()
   if (!session) return
-  await api.post('/v1/imports/{id}/approve', { params: { path: { id: session.id } } })
+  await scoped(() => api.post('/v1/imports/{id}/approve', { params: { path: { id: session.id } } }))
   patch({ phase: 'preview', dirty: false, filter: 'all' })
   await refresh(session.id)
 }
@@ -391,7 +412,7 @@ export async function saveImport(excluded: number[] = []) {
   const draftId = session.draft_id
   if (!draftId) throw new Error('The draft is not ready yet.')
   const failed = Number(session.counters.failed ?? 0)
-  const body = await acceptProposal(draftId, { skip_failed: failed > 0, exclude_rows: excluded }) as { job_id?: string }
+  const body = await scoped(() => acceptProposal(draftId, { skip_failed: failed > 0, exclude_rows: excluded })) as { job_id?: string }
   patch({ phase: 'saving', session: { ...session, job_id: body.job_id ?? null, status: 'saving' } })
 }
 /** Works through an import draft inside a workspace pane (no dialog). */
@@ -400,7 +421,7 @@ export async function attachImport(id: string) {
   if (state.embedded && state.session?.id === id) return
   generation += 1
   stopPoll()
-  patch({ ...initial, embedded: true, phase: 'preview' })
+  patch({ ...initial, embedded: true, phase: 'preview', catalogKey: currentCatalog() })
   try {
     await refresh(id)
   } catch (error) {
@@ -416,7 +437,8 @@ export function detachImport() {
 }
 
 export async function resumeImport(id: string) {
-  patch({ open: true, phase: 'mapping', error: '' })
+  const fromUrl = new URL(window.location.href).searchParams.get('importCatalog') ?? ''
+  patch({ open: true, phase: 'mapping', error: '', catalogKey: fromUrl || currentCatalog() })
   try {
     await refresh(id)
   } catch (error) {
@@ -596,7 +618,7 @@ function adopt(session: ImportSession) {
 async function refresh(id: string) {
   const ticket = generation
   const saved = savedTicket
-  const session = await api.get('/v1/imports/{id}', { params: { path: { id: id } } })
+  const session = await scoped(() => api.get('/v1/imports/{id}', { params: { path: { id: id } } }))
   if (ticket !== generation || saved !== savedTicket) return
   adopt(sessionFromApi(session))
 }
@@ -618,12 +640,25 @@ function remember(id: string) {
   const url = new URL(window.location.href)
   if (url.searchParams.get('import') === id) return
   url.searchParams.set('import', id)
+  if (state.catalogKey) url.searchParams.set('importCatalog', state.catalogKey)
   window.history.replaceState({}, '', url)
 }
 
 function beginUpload(file: File) {
   const ticket = ++generation
+  const catalogKey = currentCatalog()
   stopPoll()
+  if (!catalogKey) {
+    patch({
+      open: true,
+      embedded: false,
+      phase: 'error',
+      fileName: file.name,
+      error: 'Choose a catalog before importing.',
+      catalogKey: '',
+    })
+    return
+  }
   patch({
     open: true,
     embedded: false,
@@ -639,11 +674,12 @@ function beginUpload(file: File) {
     selected: null,
     confirm: null,
     pendingFile: null,
+    catalogKey,
   })
   uploadFile(file, (upload) => patch({ upload }))
     .then(async (created) => {
       if (ticket !== generation) {
-        void api.delete('/v1/imports/{id}', { params: { path: { id: created.id } } }).catch(() => undefined)
+        void inCatalog(catalogKey, () => api.delete('/v1/imports/{id}', { params: { path: { id: created.id } } })).catch(() => undefined)
         return
       }
       patch({ phase: 'mapping' })
@@ -658,7 +694,7 @@ function beginUpload(file: File) {
 function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ id: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', scopePath('/v1/imports'))
+    xhr.open('POST', scopePath('/v1/imports', state.catalogKey))
     xhr.withCredentials = true
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name))
     xhr.setRequestHeader('Content-Type', 'application/octet-stream')
@@ -770,5 +806,6 @@ export function showImportFixture(kind: 'map' | 'diff') {
     dirty: false,
     error: '',
     notice: '',
+    catalogKey: '',
   })
 }

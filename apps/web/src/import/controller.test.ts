@@ -87,3 +87,60 @@ describe('import session deletion', () => {
     expect(controller.getImportSnapshot().session?.id).toBe('sess-1')
   })
 })
+
+describe('import catalog', () => {
+  beforeEach(() => {
+    for (const fn of Object.values(mocks)) fn.mockReset()
+    mocks.get.mockImplementation(() => Promise.resolve(sessionView))
+    mocks.post.mockResolvedValue(sessionView)
+    mocks.delete.mockResolvedValue(undefined)
+  })
+
+  it('uploads and follows the catalog selected when the file was chosen', async () => {
+    const opened: string[] = []
+    class FakeXHR {
+      upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
+      status = 201
+      statusText = 'Created'
+      responseText = JSON.stringify({ id: 'sess-1' })
+      withCredentials = false
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      open(_method: string, url: string) {
+        opened.push(url)
+      }
+      setRequestHeader() {}
+      send() {
+        this.onload?.()
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    try {
+      const controller = await loadController()
+      const scope = await import('../catalog-scope')
+      const seen: string[] = []
+      const catalogOf = () => scope.takeRequestCatalog() ?? ''
+      mocks.get.mockImplementation(() => {
+        seen.push(catalogOf())
+        return Promise.resolve(sessionView)
+      })
+      mocks.post.mockImplementation(() => {
+        seen.push(catalogOf())
+        return Promise.resolve(sessionView)
+      })
+      controller.setImportCatalog('item')
+      controller.dropImportFiles([new File(['sku,name\nA,Chair\n'], 'rows.csv', { type: 'text/csv' })])
+
+      await vi.waitFor(() => expect(opened).toEqual(['/v1/catalogs/item/imports']))
+      await vi.waitFor(() => expect(seen).toContain('item'))
+      expect(controller.getImportSnapshot().catalogKey).toBe('item')
+
+      controller.setImportCatalog('product')
+      controller.setImportType('item')
+      await vi.waitFor(() => expect(mocks.post).toHaveBeenCalled())
+      expect(seen.at(-1)).toBe('item')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

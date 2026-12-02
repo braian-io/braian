@@ -1062,3 +1062,326 @@ async fn a_model_sheet_becomes_one_revision_when_approved() {
     let before = revision_before["model_revision"].as_i64().unwrap_or(0);
     assert_eq!(after["model_revision"].as_i64().unwrap_or(0), before + 1);
 }
+
+async fn call_at(
+    app: &axum::Router,
+    catalog: &str,
+    method: &str,
+    path: &str,
+    token: &str,
+    extra: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+) -> (StatusCode, Value) {
+    let (path_only, query) = match path.split_once('?') {
+        Some((path_only, query)) => (path_only, Some(query)),
+        None => (path, None),
+    };
+    let scoped = if braian_api::data_route_needs_catalog(path_only) {
+        format!(
+            "/v1/catalogs/{catalog}{}",
+            path_only.trim_start_matches("/v1")
+        )
+    } else {
+        path_only.to_owned()
+    };
+    let uri = match query {
+        Some(query) => format!("{scoped}?{query}"),
+        None => scoped,
+    };
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"));
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    let request = builder
+        .body(match body {
+            Some(body) => Body::from(body),
+            None => Body::empty(),
+        })
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let json = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)))
+    };
+    (status, json)
+}
+
+async fn upload_csv_at(app: &axum::Router, catalog: &str, name: &str, body: &str) -> String {
+    let (status, uploaded) = call_at(
+        app,
+        catalog,
+        "POST",
+        "/v1/imports",
+        HUMAN,
+        &[
+            ("content-type", "application/octet-stream"),
+            ("x-file-name", name),
+        ],
+        Some(body.as_bytes().to_vec()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+    uploaded["id"].as_str().unwrap().to_owned()
+}
+
+async fn until_at(app: &axum::Router, catalog: &str, id: &str, want: &[&str]) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut last = Value::Null;
+    while Instant::now() < deadline {
+        let (status, body) = call_at(
+            app,
+            catalog,
+            "GET",
+            &format!("/v1/imports/{id}"),
+            HUMAN,
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        last = body;
+        let current = last["status"].as_str().unwrap_or("");
+        if want.contains(&current) {
+            return last;
+        }
+        if current == "failed" {
+            panic!("import failed: {last}");
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    panic!("timed out waiting for {want:?}: {last}");
+}
+
+#[tokio::test]
+async fn a_saved_mapping_stays_in_its_catalog() {
+    let (db, _state, app, _live) = harness().await;
+    let actor_id = db
+        .store()
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
+    let actor = braian_store::Actor {
+        actor: actor_id,
+        on_behalf_of: None,
+        kind: braian_store::BatchKind::Interactive,
+        source: "test".into(),
+    };
+    let catalog_id = braian_store::CatalogId::from_uuid(Uuid::now_v7());
+    db.store()
+        .create_catalog(&actor, catalog_id, "items", "Items", "item", true)
+        .await
+        .unwrap();
+
+    let first = upload_csv(&app, "master.csv", "sku,name\nNEW-1,Chair\n").await;
+    until(&app, &first, &["ready"]).await;
+    put_mapping(&app, &first, true).await;
+    let (status, saved) = call(
+        &app,
+        "POST",
+        "/v1/import-mappings",
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(
+            json!({ "session_id": first, "name": "Master items" })
+                .to_string()
+                .into_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+
+    let second = upload_csv_at(&app, "items", "items.csv", "sku,name\nNEW-2,Table\n").await;
+    let ready = until_at(&app, "items", &second, &["ready"]).await;
+    let ai = ready["proposal"]["ai"].as_str().unwrap_or("");
+    assert!(
+        !ai.starts_with("saved:"),
+        "a master mapping was applied in items: {ready}"
+    );
+    assert!(ready["proposal"]["saved_mapping"].is_null(), "{ready}");
+
+    let (status, listed) = call_at(
+        &app,
+        "items",
+        "GET",
+        "/v1/import-mappings",
+        HUMAN,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed["mappings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["name"] != "Master items"),
+        "{listed}"
+    );
+    let (status, master_list) = call(&app, "GET", "/v1/import-mappings", HUMAN, &[], None).await;
+    assert_eq!(status, StatusCode::OK, "{master_list}");
+    assert!(
+        master_list["mappings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["name"] == "Master items"),
+        "{master_list}"
+    );
+
+    let (status, hidden) = call(
+        &app,
+        "GET",
+        &format!("/v1/imports/{second}"),
+        HUMAN,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+
+    let third = upload_csv_at(&app, "items", "again.csv", "sku,name\nNEW-3,Lamp\n").await;
+    until_at(&app, "items", &third, &["ready"]).await;
+    let (status, item_saved) = call_at(
+        &app,
+        "items",
+        "POST",
+        "/v1/import-mappings",
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(b"{}".to_vec()),
+    )
+    .await;
+    assert!(
+        status.is_client_error(),
+        "saving needs a mapping first: {item_saved}"
+    );
+    let (status, mapped) = call_at(
+        &app,
+        "items",
+        "PUT",
+        &format!("/v1/imports/{third}/mapping"),
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(
+            json!({
+                "type": "item",
+                "id_column": 0,
+                "columns": [
+                    { "col": 0, "target": "type:sku" },
+                    { "col": 1, "target": "type:name" }
+                ],
+            })
+            .to_string()
+            .into_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{mapped}");
+    let (status, saved_here) = call_at(
+        &app,
+        "items",
+        "POST",
+        "/v1/import-mappings",
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(
+            json!({ "session_id": third, "name": "Item rows" })
+                .to_string()
+                .into_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved_here}");
+    let fourth = upload_csv(&app, "master-again.csv", "sku,name\nNEW-4,Stool\n").await;
+    let master_ready = until(&app, &fourth, &["ready"]).await;
+    assert_ne!(
+        master_ready["proposal"]["ai"], "saved: Item rows",
+        "{master_ready}"
+    );
+    assert_eq!(master_ready["proposal"]["ai"], "saved: Master items");
+}
+
+#[tokio::test]
+async fn import_rejects_an_object_type_the_catalog_does_not_store() {
+    let (db, _state, app, _live) = harness().await;
+    let actor_id = db
+        .store()
+        .principal_by_handle("ada")
+        .await
+        .unwrap()
+        .expect("ada");
+    let actor = braian_store::Actor {
+        actor: actor_id,
+        on_behalf_of: None,
+        kind: braian_store::BatchKind::Interactive,
+        source: "test".into(),
+    };
+    let catalog_id = braian_store::CatalogId::from_uuid(Uuid::now_v7());
+    db.store()
+        .create_catalog(&actor, catalog_id, "items", "Items", "item", true)
+        .await
+        .unwrap();
+    let id = upload_csv_at(&app, "items", "wrong.csv", "sku,name\nNEW-1,Chair\n").await;
+    until_at(&app, "items", &id, &["ready"]).await;
+    let (status, rejected) = call_at(
+        &app,
+        "items",
+        "PUT",
+        &format!("/v1/imports/{id}/mapping"),
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(
+            json!({
+                "type": "vendor",
+                "id_column": 0,
+                "columns": [{ "col": 0, "target": "type:sku" }],
+            })
+            .to_string()
+            .into_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["code"], "catalog_type");
+
+    let session_id = Uuid::parse_str(&id).unwrap();
+    db.store()
+        .with_catalog(catalog_id)
+        .update_import_mapping(
+            session_id,
+            &json!({
+                "type": "vendor",
+                "columns": [{ "col": 0, "target": "type:sku" }],
+            }),
+        )
+        .await
+        .unwrap();
+    let (status, approved) = call_at(
+        &app,
+        "items",
+        "POST",
+        &format!("/v1/imports/{id}/approve"),
+        HUMAN,
+        &[("content-type", "application/json")],
+        Some(b"{}".to_vec()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{approved}");
+    assert_eq!(approved["code"], "catalog_type");
+    let type_id = Uuid::parse_str("018f0000-0000-7000-8000-000000000200").unwrap();
+    let keys = db
+        .store()
+        .with_catalog(catalog_id)
+        .live_keys(type_id)
+        .await
+        .unwrap();
+    assert!(keys.is_empty(), "{keys:?}");
+}
