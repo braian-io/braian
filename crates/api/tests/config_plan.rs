@@ -399,14 +399,14 @@ async fn new_kinds_roundtrip_and_plan_changes() {
     sap["mode"] = json!("full");
     delete_documents.retain(|document| {
         !(document["kind"] == "Catalog"
-            && (document["key"] == "product" || document["key"] == "erp"))
+            && (document["key"] == "master" || document["key"] == "erp"))
     });
     let plan = run_plan(&app, &delete_documents).await;
     assert!(
         plan["steps"].as_array().unwrap().iter().any(|step| {
             step["action"] == "delete"
                 && step["kind"] == "catalog"
-                && step["key"] == "product"
+                && step["key"] == "master"
                 && step["destructive"] == true
                 && step["blocked"] == true
         }),

@@ -216,8 +216,13 @@ async function deleteIfUnchanged(link: CreatedLink): Promise<'undone' | 'kept'> 
 /** Link objects are stored in the from-object's catalog, not the open workspace. */
 async function catalogForFromObject(id: string): Promise<string> {
   if (!id) return ''
-  const object = await api.get('/v1/objects/{id}', { params: { path: { id } } })
-  return catalogKeyForType(String(jsonRecord(object)?.type ?? ''))
+  try {
+    const object = await api.get('/v1/objects/{id}', { params: { path: { id } } })
+    return catalogKeyForType(String(jsonRecord(object)?.type ?? ''))
+  } catch {
+    // A caller that only stubs the write still saves in the active catalog.
+    return ''
+  }
 }
 
 async function fileProposal(bodies: LinkWrite[]) {

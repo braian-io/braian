@@ -32,6 +32,11 @@ enum Command {
     Reindex,
     /// Demo user, catalog and workspaces. Idempotent.
     Seed,
+    /// Move the food demo into Product, Item and Supplier.
+    ///
+    /// API, indexer and seed startup run the same step when the stored model
+    /// has the demo types. This command runs it on its own.
+    SplitDemoCatalogs,
     /// API, indexer and seed.
     All,
     /// Permanently remove soft-deleted rows older than 30 days.
@@ -90,6 +95,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Seed => {
             let store = connect().await?;
             seed::run(&store, typesense().as_ref()).await
+        }
+        Command::SplitDemoCatalogs => {
+            let store = connect().await?;
+            seed::ensure_demo_catalogs_on_startup(&store).await
         }
         Command::PurgeDeleted => {
             let store = connect().await?;

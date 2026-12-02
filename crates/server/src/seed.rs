@@ -244,6 +244,9 @@ async fn split_demo_catalogs(
     if !demo_model(defs) {
         return Ok(None);
     }
+    // V53 renames this row only when the migrate-time setting is on. The split
+    // applies the same rename so a normal deploy still ends on key `product`.
+    store.rename_installation_catalog().await?;
     let product = store
         .catalog_by_id(MASTER_CATALOG_ID)
         .await?
@@ -4207,6 +4210,12 @@ mod tests {
             ("BRAIAN_SEED_COUNT", "0"),
         ]);
         let db = braian_store::testing::TestDb::create().await;
+        let before = db.store().catalogs().await.expect("catalogs");
+        let installation = before
+            .iter()
+            .find(|catalog| catalog.id == MASTER_CATALOG_ID)
+            .expect("installation catalog");
+        assert_eq!(installation.key, "master", "migrate leaves the key alone");
         run(db.store(), None).await.expect("first seed");
         assert_split_demo(db.store()).await;
         run(db.store(), None).await.expect("second seed");

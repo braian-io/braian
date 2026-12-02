@@ -252,8 +252,8 @@ async fn scope_catalog(
     {
         return braian_store::Store::scope_catalog(catalog, next.run(request)).await;
     }
-    // A proposal id follows the catalog stamped at insert. The list is not
-    // catalog-filtered, so discard and accept must not stay on the default catalog.
+    // A proposal id follows the catalog stamped at insert. A `/v1/catalogs/{key}`
+    // prefix is resolved above, so naming another catalog still cannot reach it.
     if let Some(id) = proposal_id_in(&path)
         && let Ok(Some(catalog)) = state.store.proposal_catalog(id).await
     {
@@ -315,10 +315,7 @@ pub fn scoped_data_path(path: &str) -> String {
         None => (path, None),
     };
     let scoped = if data_route_needs_catalog(path_only) {
-        format!(
-            "/v1/catalogs/product{}",
-            path_only.trim_start_matches("/v1")
-        )
+        format!("/v1/catalogs/master{}", path_only.trim_start_matches("/v1"))
     } else {
         path_only.to_owned()
     };

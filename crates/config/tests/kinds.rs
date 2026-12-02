@@ -20,10 +20,10 @@ fn extras() -> ConfigExtras {
             CatalogDocument {
                 api_version: ApiVersion::BraianIoV1,
                 kind: CatalogKind::Catalog,
-                key: "product".into(),
+                key: "master".into(),
                 renamed_from: None,
                 mode: None,
-                name: "Product".into(),
+                name: "Master catalog".into(),
                 type_key: None,
                 editable: true,
             },
@@ -159,7 +159,7 @@ fn new_kinds_plan_create_update_rename_and_delete() {
         }
     }
     delete_documents.retain(|document| {
-        !matches!(document, ConfigDocument::Catalog(catalog) if catalog.key == "product" || catalog.key == "erp")
+        !matches!(document, ConfigDocument::Catalog(catalog) if catalog.key == "master" || catalog.key == "erp")
     });
     let blocked_delete = plan_documents_with(&defs, &extras, &delete_documents).expect("plan");
     let catalog = blocked_delete
@@ -167,7 +167,7 @@ fn new_kinds_plan_create_update_rename_and_delete() {
         .iter()
         .find(|step| step.kind == PlanKind::Catalog && step.action == PlanAction::Delete)
         .expect("catalog delete");
-    assert_eq!(catalog.key, "product");
+    assert_eq!(catalog.key, "master");
     assert!(catalog.destructive);
     assert!(catalog.purge.is_some());
 }

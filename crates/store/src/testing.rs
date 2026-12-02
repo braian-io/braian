@@ -203,6 +203,7 @@ fn template_name() -> String {
         include_str!("../migrations/V50__multi_membership.sql"),
         include_str!("../migrations/V51__remove_merge.sql"),
         include_str!("../migrations/V52__catalog_type.sql"),
+        include_str!("../migrations/V53__demo_catalog_key.sql"),
     ];
     for sql in sqls {
         for byte in sql.as_bytes() {

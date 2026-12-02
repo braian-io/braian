@@ -418,10 +418,25 @@ impl Store {
             .ok_or_else(|| Error::CatalogNotFound(key.to_owned()))
     }
 
-    /// Creates a catalog of `type_key` and a definition revision for that type.
+    /// One-time rename of the installation catalog from `master` to `product`.
     ///
-    /// The type is taken from the model of the catalog this store is already
-    /// scoped to. The new catalog gets its own indexer cursor at sequence 0.
+    /// The API rejects a key change. This update is the exception used by the
+    /// demo split. A row that is already `product`, or that is not the
+    /// installation id, is left alone. Returns whether this call renamed it.
+    pub async fn rename_installation_catalog(&self) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let renamed = client
+            .execute(
+                "UPDATE catalogs
+                 SET key = 'product',
+                     name = CASE WHEN name = 'Master catalog' THEN 'Product' ELSE name END
+                 WHERE id = $1 AND key = 'master' AND deleted_at IS NULL",
+                &[&crate::ids::MASTER_CATALOG_ID.as_uuid()],
+            )
+            .await?;
+        Ok(renamed > 0)
+    }
+
     /// Sets `type_key` without going through the catalog-key lock.
     ///
     /// The demo split uses this after objects of other types have moved out.
@@ -596,6 +611,10 @@ impl Store {
         Ok(true)
     }
 
+    /// Creates a catalog of `type_key` and a definition revision for that type.
+    ///
+    /// The type is taken from the model of the catalog this store is already
+    /// scoped to. The new catalog gets its own indexer cursor at sequence 0.
     pub async fn create_catalog(
         &self,
         actor: &Actor,
