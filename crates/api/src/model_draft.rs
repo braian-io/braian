@@ -957,8 +957,9 @@ async fn copy_link_types_into_bound_catalogs(
         if mine.is_empty() {
             continue;
         }
-        let scoped = state.store.with_catalog(catalog.id);
-        let current = match scoped.definition_set().await {
+        // `with_catalog` does not move `braian.catalog()` while this request is
+        // scoped, so the read is by id and the write runs inside that catalog.
+        let current = match state.store.definition_set_of(catalog.id).await {
             Ok(defs) => defs,
             Err(Error::NoDefinitions) => continue,
             Err(error) => return Err(store_status(error)),
@@ -977,8 +978,10 @@ async fn copy_link_types_into_bound_catalogs(
                 }
                 _ => {}
             }
-            for id in &ty.attributes {
-                let Some(attr) = after.attributes.iter().find(|attr| &attr.id == id) else {
+            let mut attribute_ids = ty.attributes.clone();
+            attribute_ids.push(ty.key_attribute);
+            for id in attribute_ids {
+                let Some(attr) = after.attributes.iter().find(|attr| attr.id == id) else {
                     continue;
                 };
                 match next.attributes.iter_mut().find(|item| item.id == attr.id) {
@@ -999,8 +1002,7 @@ async fn copy_link_types_into_bound_catalogs(
         }
         CompiledModel::compile(&next).map_err(Problem::definitions)?;
         next.model_revision = current.model_revision + 1;
-        scoped
-            .put_definitions(actor, &next)
+        braian_store::Store::scope_catalog(catalog.id, state.store.put_definitions(actor, &next))
             .await
             .map_err(store_status)?;
     }

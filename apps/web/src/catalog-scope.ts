@@ -159,16 +159,23 @@ export function peerLinkCatalog(sourceCatalog: string, viewCatalog: string): str
 /**
  * Catalog keys a link picker should search.
  *
- * The active catalog is enough when it already stores the target type, or when
- * the relation does not name a type. Otherwise search the catalogs bound to
- * the target type. Names are not special; only `type_key` is.
+ * The active catalog is enough when it already stores the target type.
+ * A relation that names no type searches every catalog, with the active one
+ * first. Otherwise search the catalogs bound to the target type. Names are
+ * not special; only `type_key` is.
  */
 export function linkSearchCatalogs(
   rows: readonly { key?: string; type_key?: string | null }[] | undefined,
   active: string,
   targetTypes: readonly string[] | undefined,
 ): string[] {
-  if (!targetTypes || targetTypes.length === 0) return [active]
+  // A picker that has not named a target type still has to see peers that
+  // live in another catalog. The active catalog stays first.
+  if (!targetTypes || targetTypes.length === 0) {
+    const keys = (rows ?? []).flatMap((row) => (row.key ? [row.key] : []))
+    if (keys.length === 0) return [active]
+    return keys.includes(active) ? [active, ...keys.filter((key) => key !== active)] : keys
+  }
   const activeType = rows?.find((row) => row.key === active)?.type_key
   if (activeType && targetTypes.includes(activeType)) return [active]
   const matched = (rows ?? [])

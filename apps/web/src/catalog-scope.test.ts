@@ -108,8 +108,9 @@ describe('linkSearchCatalogs', () => {
     expect(linkSearchCatalogs(rows, 'item', ['product', 'supplier'])).toEqual(['product', 'supplier'])
   })
 
-  it('keeps the active catalog when the relation names no type', () => {
-    expect(linkSearchCatalogs(rows, 'product', undefined)).toEqual(['product'])
+  it('searches every catalog when the relation names no type', () => {
+    expect(linkSearchCatalogs(rows, 'product', undefined)).toEqual(['product', 'item', 'supplier'])
+    expect(linkSearchCatalogs(undefined, 'product', undefined)).toEqual(['product'])
   })
 })
 
