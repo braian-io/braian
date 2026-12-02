@@ -119,7 +119,7 @@ describe('import catalog', () => {
       const controller = await loadController()
       const scope = await import('../catalog-scope')
       const seen: string[] = []
-      const catalogOf = () => ('takeRequestCatalog' in scope ? scope.takeRequestCatalog() : scope.activeCatalog()) ?? ''
+      const catalogOf = () => scope.takeRequestCatalog() ?? ''
       mocks.get.mockImplementation(() => {
         seen.push(catalogOf())
         return Promise.resolve(sessionView)
