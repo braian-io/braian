@@ -967,9 +967,15 @@ async fn copy_link_types_into_bound_catalogs(
         let mut next = current.clone();
         let mut dirty = false;
         for ty in mine {
-            match next.types.iter_mut().find(|item| item.key == ty.key) {
-                Some(existing) if existing != ty => {
-                    *existing = ty.clone();
+            // Match the id so a renamed link type replaces the copy instead of
+            // inserting a second type with the same id.
+            match next
+                .types
+                .iter()
+                .position(|item| item.id == ty.id || item.key == ty.key)
+            {
+                Some(index) if next.types[index] != *ty => {
+                    next.types[index] = ty.clone();
                     dirty = true;
                 }
                 None => {

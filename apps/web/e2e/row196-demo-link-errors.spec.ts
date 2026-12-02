@@ -18,7 +18,8 @@ async function login(page: Page) {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string): Promise<Created> {
-  const response = await page.request.post('/v1/catalogs/product/objects', {
+  const catalog = type === 'article' ? 'item' : 'product'
+  const response = await page.request.post(`/v1/catalogs/${catalog}/objects`, {
     data: {
       type,
       groups: { food: type === 'product' ? 'bread' : 'cheese' },

@@ -18,7 +18,8 @@ function pane(page: Page, viewId: string): Locator {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string) {
-  const response = await page.request.post('/v1/catalogs/product/objects', {
+  const catalog = type === 'article' ? 'item' : 'product'
+  const response = await page.request.post(`/v1/catalogs/${catalog}/objects`, {
     data: {
       type,
       groups: { food: 'bread' },
