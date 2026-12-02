@@ -19,10 +19,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function catalogs() {
+function catalogs(rows?: unknown) {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (String(url).includes('/v1/catalogs')) {
-      return new Response(JSON.stringify([
+      return new Response(JSON.stringify(rows ?? [
         { id: MASTER_CATALOG_ID, key: 'product', name: 'Product' },
       ]))
     }
@@ -42,9 +42,11 @@ function setup(
   extra: {
     objectTypeKey?: string | null
     viewTypeKey?: (viewId: string) => string | null
+    catalogRows?: unknown
+    catalogId?: string
   } = {},
 ) {
-  catalogs()
+  catalogs(extra.catalogRows)
   const navigate = vi.fn()
   const applyObject = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -62,7 +64,7 @@ function setup(
         viewId: view,
         views: [{ id: view, label: 'Products' }],
         openViewIds: [view],
-        catalogId: MASTER_CATALOG_ID,
+        catalogId: extra.catalogId ?? MASTER_CATALOG_ID,
         objectTypeKey: extra.objectTypeKey === undefined ? 'product' : extra.objectTypeKey,
         viewTypeKey: extra.viewTypeKey,
         objectId: props.objectId,
@@ -193,6 +195,35 @@ describe('readable URL sync', () => {
     }, list)
     await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(product))
     expect(hook.applyObject).not.toHaveBeenCalledWith(article)
+  })
+
+  it('opens a short id when the same key lives in another catalog', async () => {
+    const rows = [
+      { id: product, key: 'DUP' },
+      { id: article, key: 'DUP' },
+    ]
+    const token = objectTokenFor({ id: article, key: 'DUP' }, rows)
+    expect(token).toContain('~')
+    const list = vi.fn(async (catalog: string) => {
+      if (catalog === 'product') return page([{ id: product, key: 'DUP' }])
+      if (catalog === 'item') return page([{ id: article, key: 'DUP' }])
+      return page([])
+    })
+    const hook = setup({
+      ws: 'products',
+      view: 'products',
+      catalog: 'item',
+      object: token!,
+    }, list, async () => page([]), {
+      objectTypeKey: null,
+      catalogId: '018f1000-0000-7000-8000-00000000c011',
+      catalogRows: [
+        { id: MASTER_CATALOG_ID, key: 'product', name: 'Product', type_key: 'product' },
+        { id: '018f1000-0000-7000-8000-00000000c011', key: 'item', name: 'Item', type_key: 'article' },
+      ],
+    })
+    await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(article))
+    expect(hook.applyObject).not.toHaveBeenCalledWith(product)
   })
 
   it('opens a keyless row through its short id fallback', async () => {

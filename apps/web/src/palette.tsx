@@ -59,6 +59,7 @@ import {
   switchCatalogSubmenuRows,
 } from './palette-switch-catalog'
 import { useCatalogsQuery } from './catalog-list'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { catalogDeleteAvailable, catalogSelection, subscribeCatalogSelection } from './catalog-selection'
 import { publishProposal } from './proposal-bus'
 import { modelFocus, openModelDialog, requestDiscardDraft, requestReview, stageModel } from './model-stage'
@@ -92,6 +93,47 @@ import { readFieldsHost, subscribeFieldsHost } from './fields-host'
 import { makeViewColumn, parseColumnId } from './fields/columns'
 import { requestDeleteObjects } from './delete-objects'
 import { viewingAgentRunId } from './agent-session'
+
+/** Root palette search. The open catalog is first; the other catalogs add their hits. */
+async function searchPaletteObjects(
+  query: string,
+  options: { perPage: number; filter?: string; signal: AbortSignal; catalogs: readonly string[] },
+): Promise<Json> {
+  const request = {
+    params: {
+      query: {
+        q: query,
+        per_page: options.perPage,
+        lang: uiLanguage,
+        ...(options.filter ? { filter: options.filter } : {}),
+      },
+    },
+    signal: options.signal,
+  }
+  const primary = (await api.get('/v1/search', request)) as Json
+  const restKeys = options.catalogs.filter((key) => key && key !== activeCatalog())
+  if (restKeys.length === 0) return primary
+  const rest = await Promise.all(restKeys.map(async (key) => {
+    try {
+      return (await inCatalog(key, () => api.get('/v1/search', request))) as Json
+    } catch {
+      return null
+    }
+  }))
+  const hits: Json[] = []
+  const seen = new Set<string>()
+  for (const page of [primary, ...rest]) {
+    if (!page) continue
+    for (const hit of (page.hits as Json[] | undefined) ?? []) {
+      const document = (hit.document as Json | undefined) ?? hit
+      const id = String(document.id ?? '')
+      if (id && seen.has(id)) continue
+      if (id) seen.add(id)
+      hits.push(hit)
+    }
+  }
+  return { ...primary, hits }
+}
 
 type SessionLike = {
   objectId: string | null
@@ -211,19 +253,16 @@ export function CommandPalette({
   const topFrame = stack.at(-1)
   const objectParam = isObjectParam(topFrame?.paramType) ? topFrame?.paramType : undefined
   const searchFilter = objectTypeFilter(objectParam)
+  const paletteCatalogs = useCatalogsQuery(mode === 'list')
+  const paletteCatalogKeys = (paletteCatalogs.data ?? []).flatMap((row) => (row.key ? [row.key] : []))
   const found = useQuery({
-    queryKey: ['palette', debouncedQuery, searchFilter ?? ''],
+    queryKey: ['palette', debouncedQuery, searchFilter ?? '', paletteCatalogKeys.join(',')],
     queryFn: ({ signal }) =>
-      api.get('/v1/search', {
-        params: {
-          query: {
-            q: debouncedQuery,
-            per_page: objectParam ? 20 : 8,
-            lang: uiLanguage,
-            ...(searchFilter ? { filter: searchFilter } : {}),
-          },
-        },
+      searchPaletteObjects(debouncedQuery, {
+        perPage: objectParam ? 20 : 8,
+        filter: searchFilter,
         signal,
+        catalogs: paletteCatalogKeys,
       }),
     enabled: mode === 'list' && (Boolean(objectParam) || (debouncedQuery.trim().length > 0 && stack.length === 0)),
   })

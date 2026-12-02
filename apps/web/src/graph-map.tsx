@@ -1795,7 +1795,7 @@ export function GraphMap({
       focusNodeButton(hit.id, canvas)
       openGraphNodeMenu(
         hit,
-        defsRef.current,
+        defsFor(hit.typeKey),
         anchor.x,
         anchor.y,
         openAddLink,

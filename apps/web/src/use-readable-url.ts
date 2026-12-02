@@ -222,10 +222,33 @@ export function useReadableUrl(input: {
     const seq = lookupSeq.current + 1
     lookupSeq.current = seq
     let cancel = false
+    const tokenSplit = splitObjectToken(token)
     void (async () => {
+      const list = listRef.current ?? listObjectsWithKey
+      // A suffix is unique among every catalog that stores the key. Each
+      // catalog on its own would emit the bare key, so the suffix only
+      // resolves against the combined rows.
+      const combined: KeyedId[] = []
       for (const key of keys) {
+        if (tokenSplit?.key && tokenSplit.short) {
+          const page = await list(key, tokenSplit.key, typeFilter)
+          if (cancel || seq !== lookupSeq.current) return
+          if (!page.complete) {
+            resolving.current = false
+            return
+          }
+          const local = resolveObjectToken(page.rows, token)
+          if (local) {
+            resolving.current = false
+            appliedObject.current = local
+            applyObjectRef.current(local)
+            return
+          }
+          combined.push(...page.rows)
+          continue
+        }
         const found = await lookupObjectToken(
-          listRef.current ?? listObjectsWithKey,
+          list,
           listByIdRef.current ?? listObjectsByIdSuffix,
           key,
           token,
@@ -240,6 +263,16 @@ export function useReadableUrl(input: {
           resolving.current = false
           appliedObject.current = found.id
           applyObjectRef.current(found.id)
+          return
+        }
+      }
+      if (tokenSplit?.key && tokenSplit.short) {
+        const id = resolveObjectToken(combined, token)
+        if (cancel || seq !== lookupSeq.current) return
+        if (id) {
+          resolving.current = false
+          appliedObject.current = id
+          applyObjectRef.current(id)
           return
         }
       }
