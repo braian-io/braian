@@ -144,16 +144,6 @@ pub async fn run(state: AppState, session_id: Uuid, job_id: Uuid, mut actor: Act
     } else {
         "saved"
     };
-    let _ = store
-        .finish_job_run(
-            job_id,
-            status,
-            done,
-            &format!("{done} rows saved"),
-            &Value::Array(errors.clone()),
-        )
-        .await;
-    emit_job(&state, job_id, status, done, total_i);
     let mut final_counters = counters.clone();
     if let Ok(counts) = state.store.import_status_counts(session_id).await {
         for key in ["new", "changed", "failed", "stale", "excluded"] {
@@ -161,16 +151,8 @@ pub async fn run(state: AppState, session_id: Uuid, job_id: Uuid, mut actor: Act
         }
         final_counters["written"] = json!(done);
     }
-    let _ = state
-        .store
-        .update_import_job(
-            session_id,
-            session_status,
-            Some(job_id),
-            &final_counters,
-            None,
-        )
-        .await;
+    // Close the proposal before the session and job report success. A reader
+    // that sees "saved" or a succeeded job must not still find the proposal open.
     let _ = state
         .store
         .close_import_proposal(
@@ -183,6 +165,26 @@ pub async fn run(state: AppState, session_id: Uuid, job_id: Uuid, mut actor: Act
             Some(&final_counters),
         )
         .await;
+    let _ = state
+        .store
+        .update_import_job(
+            session_id,
+            session_status,
+            Some(job_id),
+            &final_counters,
+            None,
+        )
+        .await;
+    let _ = store
+        .finish_job_run(
+            job_id,
+            status,
+            done,
+            &format!("{done} rows saved"),
+            &Value::Array(errors.clone()),
+        )
+        .await;
+    emit_job(&state, job_id, status, done, total_i);
     if let Ok(Some(session)) = state.store.import_session(session_id).await {
         emit_import(&state, &session);
     }
