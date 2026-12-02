@@ -23,7 +23,7 @@ import { isListPreview, loadObjectDetail, objectQueryStaleTime } from './object-
 import { clearObjectGone, markObjectGone, objectFetchQueryOptions } from './object-gone'
 import { useObjectLand } from './use-object-land'
 import { ImportScreen } from './import/view'
-import { dropImportFiles, onImportLive, openImport, resumeImport, setImportDrag } from './import/controller'
+import { dropImportFiles, onImportLive, openImport, resumeImport, setImportCatalog, setImportDrag } from './import/controller'
 import { importRefreshesObjects, isFileDrag } from './import/model'
 import { SearchRefresh } from './live-refresh'
 import { Button } from './components/ui/button'
@@ -571,6 +571,8 @@ export function Shell() {
     },
     enabled: Boolean(workspaceId),
   })
+  const importFocus = viewRows(workspace.data?.views).find((view) => view.id === doc?.focus)
+  setImportCatalog(catalogKeyOf(importFocus?.state ?? null, workspaceCatalogRef(catalogSource), catalogIdToKey))
   useEffect(() => {
     if (!doc || !workspace.data || workspace.data.id !== workspaceId || !defs.data) return
     if (linkedOpenTreesRef.current) return
@@ -3382,7 +3384,7 @@ function ViewBody({ view, session, workspace }: { view: View; session: Session; 
   if (view.type === 'trash') return <TrashTable onOpenObject={(id) => session.openTrashObject(id)} />
   if (view.type === 'proposal') return <ProposalView session={session} />
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
-  if (view.type === 'import_mappings') return <ImportMappingsView />
+  if (view.type === 'import_mappings') return <ImportMappingsView view={view} workspace={workspace} />
   if (view.type === 'catalogs') return <CatalogsView />
   if (view.type === 'batch_log') return <BatchLog />
   if (view.type === 'job_history') return <JobHistory view={view} />

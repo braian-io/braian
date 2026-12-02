@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '../api/client'
+import { catalogKeyOf, inCatalog, workspaceCatalogRef } from '../catalog-scope'
+import { useCatalogIdToKey } from '../catalog-list'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog'
 import { formatTimestamp } from '../format'
@@ -32,19 +34,25 @@ function canChange(row: Saved) {
   return row.can_edit !== false
 }
 
-/** Saved import mappings: shared by everyone, listed here so they can be renamed or deleted. */
-export function ImportMappingsView() {
+/** Saved import mappings for this view's catalog. Shared inside that catalog. */
+export function ImportMappingsView({ view, workspace }: { view: { state?: unknown }; workspace: unknown }) {
   const queryClient = useQueryClient()
+  const idToKey = useCatalogIdToKey()
+  const catalogKey = catalogKeyOf(view.state, workspaceCatalogRef(workspace), idToKey)
   const [filter, setFilter] = useState('')
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Saved>>({})
   const [error, setError] = useState('')
   const [pending, setPending] = useState<Saved | null>(null)
-  const list = useQuery({ queryKey: ['import-mappings'], queryFn: () => api.get('/v1/import-mappings') })
+  const list = useQuery({
+    queryKey: ['import-mappings', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/import-mappings')),
+    enabled: catalogKey.length > 0,
+  })
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['import-mappings'] })
   const rename = useMutation({
     mutationFn: (item: { id: string; name: string }) =>
-      api.patch('/v1/import-mappings/{id}', { params: { path: { id: item.id } }, body: { name: item.name } }),
+      inCatalog(catalogKey, () => api.patch('/v1/import-mappings/{id}', { params: { path: { id: item.id } }, body: { name: item.name } })),
     onSuccess: () => {
       setError('')
       void refresh()
@@ -57,7 +65,7 @@ export function ImportMappingsView() {
       }),
   })
   const remove = useMutation({
-    mutationFn: (id: string) => api.del('/v1/import-mappings/{id}', { params: { path: { id } } }),
+    mutationFn: (id: string) => inCatalog(catalogKey, () => api.del('/v1/import-mappings/{id}', { params: { path: { id } } })),
     onSuccess: () => {
       setError('')
       setPending(null)

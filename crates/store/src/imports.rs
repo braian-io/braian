@@ -7,6 +7,7 @@ use tokio_postgres::types::{ToSql, Type};
 use uuid::Uuid;
 
 use crate::error::Error;
+use crate::ids::CatalogId;
 use crate::session::Store;
 
 #[derive(Debug, Clone)]
@@ -177,6 +178,18 @@ impl Store {
             error: row.get("error"),
             decisions_usage: row.get("decisions_usage"),
         }))
+    }
+
+    /// Catalog stamped on the session, so a request for another catalog cannot read it.
+    pub async fn import_session_catalog(&self, id: Uuid) -> Result<Option<CatalogId>, Error> {
+        let client = self.checkout().await?;
+        let row = client
+            .query_opt(
+                "SELECT catalog_id FROM import_sessions WHERE id = $1",
+                &[&id],
+            )
+            .await?;
+        Ok(row.map(|row| CatalogId::from_uuid(row.get(0))))
     }
 
     pub async fn update_import_upload(
@@ -967,12 +980,14 @@ impl Store {
     }
 
     pub async fn list_import_mappings(&self) -> Result<Vec<SavedMapping>, Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         let rows = client
             .query(
                 &format!(
                     "SELECT {SAVED_MAPPING_COLUMNS}
-                     FROM import_mappings WHERE deleted_at IS NULL ORDER BY name"
+                     FROM import_mappings
+                     WHERE catalog_id = braian_catalog() AND deleted_at IS NULL
+                     ORDER BY name"
                 ),
                 &[],
             )
@@ -981,12 +996,13 @@ impl Store {
     }
 
     pub async fn import_mapping(&self, id: Uuid) -> Result<Option<SavedMapping>, Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         let row = client
             .query_opt(
                 &format!(
                     "SELECT {SAVED_MAPPING_COLUMNS}
-                     FROM import_mappings WHERE id = $1 AND deleted_at IS NULL"
+                     FROM import_mappings
+                     WHERE id = $1 AND catalog_id = braian_catalog() AND deleted_at IS NULL"
                 ),
                 &[&id],
             )
@@ -998,13 +1014,13 @@ impl Store {
         &self,
         signature: &str,
     ) -> Result<Vec<SavedMapping>, Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         let rows = client
             .query(
                 &format!(
                     "SELECT {SAVED_MAPPING_COLUMNS}
                      FROM import_mappings
-                     WHERE header_signature = $1 AND deleted_at IS NULL
+                     WHERE header_signature = $1 AND catalog_id = braian_catalog() AND deleted_at IS NULL
                      ORDER BY updated_at DESC"
                 ),
                 &[&signature],
@@ -1014,7 +1030,7 @@ impl Store {
     }
 
     pub async fn save_import_mapping(&self, saved: &SavedMapping) -> Result<(), Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         client
             .execute(
                 "INSERT INTO import_mappings (id, name, type_key, header_signature, headers, mapping, created_by)
@@ -1034,11 +1050,11 @@ impl Store {
     }
 
     pub async fn rename_import_mapping(&self, id: Uuid, name: &str) -> Result<bool, Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         let n = client
             .execute(
                 "UPDATE import_mappings SET name = $2, updated_at = now()
-                 WHERE id = $1 AND deleted_at IS NULL",
+                 WHERE id = $1 AND catalog_id = braian_catalog() AND deleted_at IS NULL",
                 &[&id, &name],
             )
             .await?;
@@ -1046,11 +1062,11 @@ impl Store {
     }
 
     pub async fn delete_import_mapping(&self, id: Uuid) -> Result<bool, Error> {
-        let client = self.pool().get().await?;
+        let client = self.checkout().await?;
         let n = client
             .execute(
                 "UPDATE import_mappings SET deleted_at = now()
-                 WHERE id = $1 AND deleted_at IS NULL",
+                 WHERE id = $1 AND catalog_id = braian_catalog() AND deleted_at IS NULL",
                 &[&id],
             )
             .await?;

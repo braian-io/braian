@@ -37,6 +37,27 @@ pub async fn run(state: AppState, session_id: Uuid, job_id: Uuid, mut actor: Act
     }) else {
         return;
     };
+    if let Some(type_key) = session
+        .mapping
+        .as_ref()
+        .and_then(|mapping| mapping.get("type"))
+        .and_then(Value::as_str)
+        && let Err(problem) = super::reject_object_type(&state, type_key).await
+    {
+        finish(
+            &state,
+            &store,
+            session_id,
+            job_id,
+            "failed",
+            0,
+            0,
+            &problem.detail,
+            &json!([]),
+        )
+        .await;
+        return;
+    }
     let counters = session.counters.clone();
     let total =
         counter(&counters, "new") + counter(&counters, "changed") + counter(&counters, "delete");

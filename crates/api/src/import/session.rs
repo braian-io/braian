@@ -81,6 +81,7 @@ fn prepare_gate(id: Uuid) -> Arc<PrepareGate> {
 }
 
 pub fn spawn_prepare(state: AppState, id: Uuid, kind: FileKind, sheet: Option<usize>) {
+    let state = super::pin_catalog(&state);
     tokio::spawn(async move {
         let gate = prepare_gate(id);
         let _guard = gate.lock.lock().await;
@@ -182,7 +183,11 @@ async fn prepare(
         .find(|sheet| sheet.index == outcome.sheet_index)
         .map(|sheet| sheet.name.clone())
         .unwrap_or_else(|| "Sheet".into());
-    if let Some(reuse) = super::saved::find_for(state, &headers_json(&outcome.headers)).await {
+    if let Some(reuse) = super::saved::find_for(state, &headers_json(&outcome.headers)).await
+        && super::reject_object_type(state, &reuse.type_key)
+            .await
+            .is_ok()
+    {
         let (mut proposal, usage) = mapping::propose::<HttpDecider>(
             None,
             &cached.defs,
@@ -341,6 +346,7 @@ impl From<String> for DiffError {
 }
 
 pub fn spawn_diff(state: AppState, id: Uuid, generation: i64) {
+    let state = super::pin_catalog(&state);
     tokio::spawn(async move {
         match diff_session(&state, id, generation).await {
             Ok(()) => {}
@@ -424,6 +430,9 @@ async fn diff_session(state: &AppState, id: Uuid, generation: i64) -> Result<(),
     // The saved mapping stores the type id. Classification looks the type up by key.
     let type_id = object_type.id;
     let type_key = object_type.key.clone();
+    super::reject_object_type(state, &type_key)
+        .await
+        .map_err(|problem| problem.detail)?;
     let overrides = state
         .store
         .import_overrides(id)
