@@ -68,8 +68,8 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await page.getByTestId('palette-input').fill('Switch catalog')
   await expect(palette.getByRole('option', { name: /^Switch catalog/ })).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(palette.getByRole('option', { name: /^Item$/ })).toBeVisible()
-  await palette.getByRole('option', { name: /^Item$/ }).click()
+  await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
+  await palette.getByRole('option', { name: /^Item\b/ }).click()
   await overrideSave
 
   await expect(label).toHaveText('All Products · Food · Item')
