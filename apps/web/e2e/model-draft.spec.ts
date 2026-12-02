@@ -113,7 +113,7 @@ test('a type is built in a draft, saved, and deleted from the keyboard', async (
   await expect(typeRow).toBeVisible()
 
   const persistedKind = async () => {
-    const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+    const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
       attributes?: Array<{ key?: string; kind?: Record<string, unknown> }>
     }
     return body.attributes?.find((item) => item.key === 'servings')?.kind

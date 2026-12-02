@@ -118,7 +118,7 @@ test('a partial multi-drop names the failure and does not create the saved link 
   await unlink(page, articles, 'ART-COFFEE-250', 'product_articles')
   await unlink(page, articles, 'ART-CHOC-100', 'product_articles')
   const posted: string[] = []
-  await page.route('**/v1/catalogs/master/links', async (route) => {
+  await page.route('**/v1/catalogs/product/links', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.continue()
       return
@@ -164,7 +164,7 @@ test('a non-numeric sort order stops at its field without writing', async ({ pag
   const articles = mainTable(page, 'Articles')
   await unlink(page, articles, 'ART-OAT-1L', 'product_articles')
   let posted = 0
-  await page.route('**/v1/catalogs/master/links', async (route) => {
+  await page.route('**/v1/catalogs/product/links', async (route) => {
     if (route.request().method() === 'POST') posted += 1
     await route.continue()
   })
@@ -241,7 +241,7 @@ test('Remove link still works after the link values changed', async ({ page }) =
   const link = await page.request.get(`/v1/objects/${linkId}`)
   expect(link.ok()).toBeTruthy()
   const version = Number(((await link.json()) as { version?: number }).version ?? 0)
-  const patched = await page.request.patch(`/v1/catalogs/master/links/${linkId}`, {
+  const patched = await page.request.patch(`/v1/catalogs/product/links/${linkId}`, {
     headers: { 'If-Match': String(version) },
     data: { values: { sort_order: { value: '9' } } },
   })
@@ -347,7 +347,7 @@ test('the light theme shows the drag highlight, dialogs, and toast', async ({ pa
 })
 
 async function openArticles(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Articles/ }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
   const table = mainTable(page, 'Articles')
   const search = table.getByPlaceholder('Search')
   if (await search.inputValue()) await search.fill('')
@@ -398,7 +398,7 @@ async function unlink(page: Page, table: Locator, key: string, linkType: string)
     if (side.link_type !== linkType) continue
     for (const link of side.links ?? []) {
       if (!link.id) continue
-      const deleted = await page.request.delete(`/v1/catalogs/master/links/${link.id}`)
+      const deleted = await page.request.delete(`/v1/catalogs/product/links/${link.id}`)
       expect(deleted.ok()).toBeTruthy()
     }
   }

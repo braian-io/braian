@@ -22,7 +22,7 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
   const productNumber = `RP-${stamp}`
   const articleNumber = `RA-${stamp}`
 
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: {
       steps: [
         {
@@ -37,7 +37,7 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 
   const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{

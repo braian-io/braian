@@ -118,7 +118,7 @@ import { healDataModelWorkspace, isDataModelWorkspace, isKnownViewType, layoutHa
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
 import { persistWorkspaceMigration } from './workspace-migration-persist'
-import { commandPlaceholder, displayViewTitle, migrateSavedWorkspace, singularOf, typeNames, typeOfView } from './type-labels'
+import { commandPlaceholder, displayViewTitle, migrateSavedWorkspace, singularOf, typeNames, typeNamesFromSets, typeOfView } from './type-labels'
 import {
   applyPeerSource,
   applyTypeSource,
@@ -145,7 +145,7 @@ import {
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
 import { bindCatalog, catalogKeyOf, inCatalog, workspaceCatalogRef } from './catalog-scope'
-import { useCatalogIdToKey, useCatalogNamesById } from './catalog-list'
+import { useCatalogIdToKey, useCatalogNamesById, useCatalogsQuery } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
   panesFromCatalog,
@@ -498,6 +498,19 @@ export function Shell() {
     queryFn: () => inCatalog(shellCatalogKey, () => api.get('/v1/definitions')),
     enabled: booted && me.isSuccess && shellCatalogKey.length > 0,
     staleTime: 60_000,
+  })
+  const catalogRows = useCatalogsQuery(booted && me.isSuccess)
+  const otherCatalogKeys = useMemo(
+    () => (catalogRows.data ?? []).flatMap((row) => (row.key && row.key !== shellCatalogKey ? [row.key] : [])),
+    [catalogRows.data, shellCatalogKey],
+  )
+  const otherDefs = useQueries({
+    queries: otherCatalogKeys.map((key) => ({
+      queryKey: ['definitions', key],
+      queryFn: () => inCatalog(key, () => api.get('/v1/definitions')),
+      enabled: booted && me.isSuccess,
+      staleTime: 60_000,
+    })),
   })
 
   workspaceIdRef.current = workspaceId
@@ -872,7 +885,12 @@ export function Shell() {
     source.onopen = () => setLiveState('open')
     source.onmessage = (event) => {
       setLiveState('message')
-      if (isModelLiveEvent(event.data)) emitModelLiveEvent(event.data)
+      if (isModelLiveEvent(event.data)) {
+        emitModelLiveEvent(event.data)
+        // Catalog create/delete commits with the model. Refresh the cached list
+        // so a second catalog of the same type shows up without a remount.
+        void queryClient.invalidateQueries({ queryKey: ['catalogs'] })
+      }
       const id = objectIdFromLive(event.data)
       if (id) flashObject(id)
       onImportLive(event.data)
@@ -2205,7 +2223,7 @@ export function Shell() {
     }
     runLayout()
   }
-  const typeCatalog = typeNames(defs.data)
+  const typeCatalog = typeNamesFromSets([defs.data, ...otherDefs.map((query) => query.data)])
   const openTypeKey = String(opened.data?.type ?? '')
 
   const peerLabelFor = (view: View) => {
@@ -2237,7 +2255,9 @@ export function Shell() {
     try {
     const surfaceNow = workspaceRef.current
     if (!surfaceNow || surfaceNow.locked) return
-    const types = typeNames(queryClient.getQueryData<Json>(['definitions']))
+    const types = typeNamesFromSets(
+      queryClient.getQueriesData<Json>({ queryKey: ['definitions'] }).map(([, data]) => data),
+    )
     const type = types.find((item) => item.id === typeToken || item.key === typeToken)
     if (!type || type.kind === 'link') return
     const focus = viewId || docRef.current?.focus

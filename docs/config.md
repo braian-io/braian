@@ -160,9 +160,9 @@ that is not bound to one type. `editable` is a boolean.
 ```yaml
 apiVersion: braian.io/v1
 kind: Catalog
-key: sap
-name: SAP ERP
-typeKey: product
+key: item
+name: Item
+typeKey: article
 editable: true
 ```
 
@@ -333,7 +333,7 @@ finished import sessions (`saved`, `cancelled`, `failed`), non-open proposals
 other than the one being accepted, and batches. The delete also removes the
 catalog's definition revisions and attribute parts.
 
-The master catalog cannot be deleted.
+A catalog that still has objects, open proposals, workspaces or a model draft cannot be deleted. The demo Product catalog is the installation row (key `product`).
 
 ## Proposals and Review
 

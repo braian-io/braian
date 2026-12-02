@@ -37,22 +37,22 @@ type Definitions = {
 }
 
 async function readDefinitions(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/definitions')
+  const response = await page.request.get('/v1/catalogs/product/definitions')
   expect(response.ok()).toBeTruthy()
   return (await response.json()) as Definitions
 }
 
 async function stageAndSave(page: Page, steps: Array<Record<string, unknown>>) {
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', { data: { steps } })
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', { data: { steps } })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
 test.describe('type attributes draft patch persist (row 422)', () => {
   test.afterEach(async ({ page }) => {
     try {
-      await page.request.delete('/v1/catalogs/master/model/draft')
+      await page.request.delete('/v1/catalogs/product/model/draft')
     } catch {
       // Login may have failed.
     }
@@ -68,7 +68,7 @@ test.describe('type attributes draft patch persist (row 422)', () => {
     const brandFilterable = Boolean(brandBefore?.index?.filterable)
 
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' }).click()
     const commitBody = (await saved).request().postDataJSON() as { steps?: Array<Record<string, unknown>> }
     const update = commitBody.steps?.find((step) => step.op === 'update_attribute' && step.key === 'brand')
@@ -110,7 +110,7 @@ test.describe('type attributes draft patch persist (row 422)', () => {
     const before = await readDefinitions(page)
     const brandSearchable = Boolean(before.attributes?.find((item) => item.key === 'brand')?.index?.searchable)
 
-    await page.route('**/v1/catalogs/master/model/commit', async (route) => {
+    await page.route('**/v1/catalogs/product/model/commit', async (route) => {
       await route.fulfill({
         status: 409,
         contentType: 'application/problem+json',
@@ -120,7 +120,7 @@ test.describe('type attributes draft patch persist (row 422)', () => {
     await table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' }).click()
     await expect(table.locator('[data-key="brand"]').getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
-    await page.unroute('**/v1/catalogs/master/model/commit')
+    await page.unroute('**/v1/catalogs/product/model/commit')
 
     // Same field updated on the server away from the stored base triggers a conflict drop.
     await stageAndSave(page, [{ op: 'update_attribute', key: 'brand', searchable: !brandSearchable }])

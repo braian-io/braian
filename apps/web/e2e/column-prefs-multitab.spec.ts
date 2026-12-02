@@ -49,7 +49,7 @@ async function seedProductsColumnPrefs(page: Page, { brandVisible = true }: { br
   const table = views.find((view) => isTable(view) && isProduct(view)) ?? views.find(isTable)
   if (!table) throw new Error('missing Products object table')
   // Seed a personal document instead of relying on default columns. Defaults
-  // are derived from /v1/catalogs/master/definitions, and the table can apply prefs before that
+  // are derived from /v1/catalogs/product/definitions, and the table can apply prefs before that
   // GET lands, which seeds the builtin chrome (no Brand) and keeps it.
   const seeded = await page.request.put(
     `/v1/views/${table.id}/column-prefs?environment=default`,

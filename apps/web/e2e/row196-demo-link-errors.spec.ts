@@ -18,7 +18,8 @@ async function login(page: Page) {
 }
 
 async function createObject(page: Page, type: 'product' | 'article', number: string): Promise<Created> {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const catalog = type === 'article' ? 'item' : 'product'
+  const response = await page.request.post(`/v1/catalogs/${catalog}/objects`, {
     data: {
       type,
       groups: { food: type === 'product' ? 'bread' : 'cheese' },
@@ -30,7 +31,7 @@ async function createObject(page: Page, type: 'product' | 'article', number: str
 }
 
 async function link(page: Page, from: string, to: string) {
-  const response = await page.request.post('/v1/catalogs/master/links', {
+  const response = await page.request.post('/v1/catalogs/product/links', {
     data: { type: 'product_articles', from_id: from, to_id: to },
   })
   expect(response.ok(), await response.text()).toBeTruthy()
@@ -50,7 +51,7 @@ async function productPeers(page: Page, articleId: string): Promise<string[]> {
 }
 
 async function openArticles(page: Page, filter: string) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Articles/ }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
   const table = mainTable(page, 'Articles')
   const quick = table.getByTestId('quick-filter').first()
   await quick.fill(filter)

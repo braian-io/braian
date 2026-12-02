@@ -59,7 +59,7 @@ type AttributeKind = {
 }
 
 async function attributeKind(page: Page, key: string) {
-  const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+  const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
     attributes?: Array<{ key?: string; kind?: AttributeKind; multiple?: boolean; index?: { filterable?: boolean } }>
   }
   const row = body.attributes?.find((item) => item.key === key)
@@ -126,7 +126,7 @@ test('type attribute rule columns stage, save, and restore (row 47)', async ({ p
   await create.getByTestId('create-object').click()
   const colorRow = attributes.locator('[data-key="row47_color"]')
   const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
   await colorRow.getByRole('checkbox', { name: 'Multiple' }).click()
   expect((await saved).ok()).toBeTruthy()
   await expect(attributes.getByTestId('review-and-save')).toHaveCount(0)
@@ -159,7 +159,7 @@ test('type attribute rule columns stage, save, and restore (row 47)', async ({ p
   const maxEditor = countReloaded.getByTestId('standard-cell-editor')
   await maxEditor.fill('')
   const cleared = page.waitForResponse((response) =>
-    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
   await maxEditor.press('Enter')
   expect((await cleared).ok()).toBeTruthy()
   await expect(reloaded.getByTestId('review-and-save')).toHaveCount(0)

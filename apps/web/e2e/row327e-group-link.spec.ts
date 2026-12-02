@@ -47,7 +47,7 @@ test('add to group from the selection bar and menu, with confirm, cancel, and Hi
   const prefix = `R327E-${stamp}`
   const created: string[] = []
   for (const suffix of ['A', 'B']) {
-    const response = await page.request.post('/v1/catalogs/master/objects', {
+    const response = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },
@@ -112,7 +112,7 @@ test('link selected rows from the bar and menu with bulk confirm and cancel', as
   const prefix = `R327E-L-${stamp}`
   const created: string[] = []
   for (const suffix of ['A', 'B']) {
-    const response = await page.request.post('/v1/catalogs/master/objects', {
+    const response = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },

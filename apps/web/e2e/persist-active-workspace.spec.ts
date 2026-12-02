@@ -19,14 +19,14 @@ test('reload restores the active workspace; unknown id falls back', async ({ pag
   await login(page)
 
   const tabs = page.locator('nav.tabs')
-  await expect(tabs.getByRole('button', { name: /^Articles/ })).toBeVisible()
+  await expect(tabs.getByRole('button', { name: /^Items/ })).toBeVisible()
 
   const wsParam = () => new URL(page.url()).searchParams.get('ws')
   const previous = wsParam()
 
   // Non-default workspace.
-  await tabs.getByRole('button', { name: /^Articles/ }).click()
-  await expect(activeTab(page)).toHaveText(/^Articles/)
+  await tabs.getByRole('button', { name: /^Items/ }).click()
+  await expect(activeTab(page)).toHaveText(/^Items/)
   // Wait until the click has reached the URL before reloading it.
   await expect.poll(wsParam, { timeout: 15_000 }).not.toBe(previous)
   const articlesId = wsParam()
@@ -35,13 +35,13 @@ test('reload restores the active workspace; unknown id falls back', async ({ pag
   // Reload with ws in the URL restores that workspace.
   await page.reload()
   await expect(page.getByTestId('dock')).toBeVisible()
-  await expect(activeTab(page)).toHaveText(/^Articles/, { timeout: 30_000 })
+  await expect(activeTab(page)).toHaveText(/^Items/, { timeout: 30_000 })
   await expect.poll(wsParam).toBe(articlesId)
 
   // Reload of '/' restores the stored workspace.
   await page.goto('/')
   await expect(page.getByTestId('dock')).toBeVisible()
-  await expect(activeTab(page)).toHaveText(/^Articles/, { timeout: 30_000 })
+  await expect(activeTab(page)).toHaveText(/^Items/, { timeout: 30_000 })
 
   // Unknown / removed workspace id in the URL falls back to stored/default.
   const me = await page.request.get('/v1/me')

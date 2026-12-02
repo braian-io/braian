@@ -9,8 +9,8 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError } from './write-status'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { catalogKeyOf, inCatalog, peerLinkCatalog, workspaceCatalogRef } from './catalog-scope'
-import { useCatalogIdToKey } from './catalog-list'
+import { catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
 import { newObjectBody } from './new-object'
@@ -489,8 +489,49 @@ export function ObjectTable({
   })
   const hasColumnOverride = columnPrefsHasOverride(prefs.data)
 
-  const idToKey = useCatalogIdToKey()
-  const catalogKey = catalogKeyOf(view.state, workspaceCatalogRef(workspace), idToKey)
+  const catalogs = useCatalogsQuery()
+  const workspaceCatalog = workspaceCatalogRef(workspace)
+  const catalogIds = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const row of catalogs.data ?? []) {
+      if (row.id && row.key) map[row.id] = row.key
+    }
+    return map
+  }, [catalogs.data])
+  // Definitions of the workspace catalog still name every type. A saved view
+  // stores the type id, so the table catalog is chosen only after that id
+  // becomes a key. Keying this query on the final catalog would flip back
+  // while the other catalog's definitions load.
+  const baseCatalogKey = catalogKeyOf(view.state, workspaceCatalog, catalogIds)
+  const baseDefs = useQuery({
+    queryKey: ['definitions', baseCatalogKey],
+    queryFn: () => inCatalog(baseCatalogKey, () => api.get('/v1/definitions')),
+    enabled: baseCatalogKey.length > 0,
+  })
+  const storedTypeToken = view.state && typeof view.state === 'object' && typeof (view.state as { type_key?: unknown }).type_key === 'string'
+    ? (view.state as { type_key: string }).type_key
+    : ''
+  const baseResolved = typeOfView(view, typeNames(baseDefs.data, uiLanguage))?.key ?? ''
+  // A peer table's type id is not in the workspace catalog's projection.
+  // The type key lives on the catalog that is bound to that type.
+  const scanKeys = useMemo(
+    () => (!baseResolved && isTypeId(storedTypeToken)
+      ? (catalogs.data ?? []).flatMap((row) => (row.key && row.key !== baseCatalogKey ? [row.key] : []))
+      : []),
+    [baseResolved, storedTypeToken, catalogs.data, baseCatalogKey],
+  )
+  const scannedDefs = useQueries({
+    queries: scanKeys.map((key) => ({
+      queryKey: ['definitions', key],
+      queryFn: () => inCatalog(key, () => api.get('/v1/definitions')),
+      staleTime: 30_000,
+    })),
+  })
+  const scannedKey = scannedDefs
+    .map((query) => typeOfView(view, typeNames(query.data, uiLanguage))?.key ?? '')
+    .find((key) => key.length > 0) ?? ''
+  const resolvedTypeKey = baseResolved || scannedKey
+  const catalogKey = tableCatalogKey(view.state, workspaceCatalog, catalogs.data, resolvedTypeKey)
   const catalogReady = catalogKey.length > 0
   const defs = useQuery({
     queryKey: ['definitions', catalogKey],
@@ -521,6 +562,10 @@ export function ObjectTable({
   }, [])
   const names = typeNames(defs.data, uiLanguage)
   const bound = typeOfView(view, names) ?? (isGenericObjectTitle(view.title) ? names[0] : undefined)
+  const storedTypeId = view.state && typeof view.state === 'object' && typeof (view.state as { object_type?: unknown }).object_type === 'string'
+    ? (view.state as { object_type: string }).object_type
+    : ''
+  const showAllTypeId = bound?.id || storedTypeId
   const typeKey = bound?.key ?? ''
   const assortments = useQuery({
     queryKey: ['assortments', typeKey],
@@ -605,8 +650,13 @@ export function ObjectTable({
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
     : peerRows
+  const sourceTypeKey = peerSourceView
+    ? (typeOfView(peerSourceView, typeNames(baseDefs.data, uiLanguage))?.key
+      ?? typeOfView(peerSourceView, names)?.key
+      ?? '')
+    : ''
   const sourceCatalogKey = peerSourceView
-    ? catalogKeyOf(peerSourceView.state, workspaceCatalogRef(workspace), idToKey)
+    ? tableCatalogKey(peerSourceView.state, workspaceCatalog, catalogs.data, sourceTypeKey)
     : ''
   const peerIds = useQuery({
     queryKey: [
@@ -2858,12 +2908,12 @@ export function ObjectTable({
         {peerEmpty ? (
           <div className="table-status" data-testid="peer-empty" role="status">
             <p data-testid="peer-empty-text">{peerEmpty.text}</p>
-            {bound ? (
+            {showAllTypeId ? (
               <Button
                 type="button"
                 variant="default"
                 data-testid="peer-show-all"
-                onClick={() => { void runCommand('view:select-source', { typeId: bound.id, viewId: view.id }) }}
+                onClick={() => { void runCommand('view:select-source', { typeId: showAllTypeId, viewId: view.id }) }}
               >
                 {peerEmpty.showAll}
               </Button>
@@ -4717,6 +4767,22 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
   const queryClient = useQueryClient()
   const objectGoneState = objectQueryGone(queryClient, session.objectId)
   const modelSource = String(view?.state?.source ?? '') === 'data_model'
+  const catalogs = useCatalogsQuery(!modelSource)
+  const catalogKeys = useMemo(
+    () => (modelSource ? [] : (catalogs.data ?? []).flatMap((row) => (row.key ? [row.key] : []))),
+    [modelSource, catalogs.data],
+  )
+  const catalogDefs = useQueries({
+    queries: catalogKeys.map((key) => ({
+      queryKey: ['definitions', key],
+      queryFn: () => inCatalog(key, () => api.get('/v1/definitions')),
+      staleTime: 60_000,
+    })),
+  })
+  const defsByKey: Record<string, Json | undefined> = {}
+  catalogKeys.forEach((key, index) => {
+    defsByKey[key] = catalogDefs[index]?.data
+  })
   const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
   const stats = useQuery({
     queryKey: ['stats'],
@@ -4753,12 +4819,17 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
     return <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="graph" />
   }
   if (graph.isError || object.isError) return <StateNote tone="error" title={copy.graphError} testId="graph" />
-  if (!graph.data || !object.data) return <StateNote tone="loading" title={copy.graphLoading} testId="graph" />
+  const peerDefsSettled = catalogs.isFetched && catalogKeys.every((_, index) => {
+    const query = catalogDefs[index]
+    return Boolean(query && (query.isSuccess || query.isError))
+  })
+  if (!graph.data || !object.data || !peerDefsSettled) return <StateNote tone="loading" title={copy.graphLoading} testId="graph" />
   return (
     <GraphMap
       data={graph.data}
       values={(object.data.values as Json) ?? {}}
       defs={defs.data}
+      typeDefs={{ catalogs: catalogs.data ?? [], byKey: defsByKey }}
       onOpen={(id) => {
         if (id) session.setObjectId(id)
       }}

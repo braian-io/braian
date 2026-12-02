@@ -48,7 +48,7 @@ test('set a field on the selection, confirm, and undo it from History', async ({
   const next = `SetBrand-${stamp}`
   const created: string[] = []
   for (const suffix of ['A', 'B']) {
-    const response = await page.request.post('/v1/catalogs/master/objects', {
+    const response = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },

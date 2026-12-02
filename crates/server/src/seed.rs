@@ -23,27 +23,6 @@ const DEFINITIONS: &str = include_str!("../demo/definitions.json");
 const OBJECTS: &str = include_str!("../demo/objects.json");
 
 pub async fn run(store: &Store, search: Option<&Typesense>) -> anyhow::Result<()> {
-    run_seed(store, search, demo_catalog_split_enabled()).await
-}
-
-/// `BRAIAN_DEMO_CATALOG_SPLIT=on` makes `braian seed` run the demo split after
-/// it has written the mixed catalog. Startup does not read this. The
-/// `split-demo-catalogs` command runs the split on its own.
-pub(crate) fn demo_catalog_split_enabled() -> bool {
-    matches!(
-        std::env::var("BRAIAN_DEMO_CATALOG_SPLIT")
-            .ok()
-            .as_deref()
-            .map(str::trim),
-        Some("1" | "true" | "on" | "yes")
-    )
-}
-
-pub(crate) async fn run_seed(
-    store: &Store,
-    search: Option<&Typesense>,
-    split: bool,
-) -> anyhow::Result<()> {
     let email = std::env::var("BRAIAN_DEMO_EMAIL").map_err(|_| {
         anyhow::anyhow!(
             "BRAIAN_DEMO_EMAIL is not set. Copy .env.example to .env; the demo login is documented there."
@@ -88,7 +67,10 @@ pub(crate) async fn run_seed(
     // Install it first so the first seed can store ids, not keys.
     let defs = ensure_definitions(store, &actor).await?;
     let defs = ensure_temperature_family(store, &actor, defs).await?;
-    seed_demo_surface(store, &user, &defs).await?;
+    // Catalogs exist before any object write so type_key can be enforced and
+    // each object lands in the catalog for its type.
+    let demo_catalogs = split_demo_catalogs(store, &actor, &defs).await?;
+    seed_demo_surface(store, &user, &defs, demo_catalogs.as_ref()).await?;
     let model =
         CompiledModel::compile(&defs).map_err(|errors| anyhow::anyhow!("{}", errors[0].message))?;
     let links = LinkSeed {
@@ -108,10 +90,14 @@ pub(crate) async fn run_seed(
                 .map_err(|error| anyhow::anyhow!("object id: {error}"))?,
         );
         // A previous run, or an edit that changed the business key, still owns this id.
-        let present = store.get_object(id).await?.is_some()
-            || store.get_by_key(type_id, key).await?.is_some();
+        let home = demo_catalogs
+            .as_ref()
+            .map(|catalogs| store.with_catalog(catalogs.id_for(type_key)))
+            .unwrap_or_else(|| store.clone());
+        let present =
+            store.get_object(id).await?.is_some() || home.get_by_key(type_id, key).await?.is_some();
         if present {
-            seed_row_links(store, &actor, &links, row).await?;
+            seed_row_links(store, &actor, &links, row, demo_catalogs.as_ref()).await?;
             continue;
         }
         let groups = match row["group"].as_str().filter(|key| !key.is_empty()) {
@@ -151,16 +137,19 @@ pub(crate) async fn run_seed(
                 errors[0].message
             ));
         }
-        store
-            .write_batch(&actor, vec![ObjectOp::Create(object)])
+        home.write_batch(&actor, vec![ObjectOp::Create(object)])
             .await?;
-        seed_row_links(store, &actor, &links, row).await?;
+        seed_row_links(store, &actor, &links, row, demo_catalogs.as_ref()).await?;
     }
 
     // The seeded proposal points at ART-CHED-400. Heroes are written above;
     // seed_demo_surface runs before any of those rows exist, so a first seed
     // against an empty database would otherwise skip the proposal.
-    seed_proposal(store, user.principal_id).await?;
+    let proposal_store = demo_catalogs
+        .as_ref()
+        .map(|catalogs| store.with_catalog(catalogs.item))
+        .unwrap_or_else(|| store.clone());
+    seed_proposal(&proposal_store, user.principal_id).await?;
 
     let target = std::env::var("BRAIAN_SEED_COUNT")
         .ok()
@@ -168,27 +157,6 @@ pub(crate) async fn run_seed(
         .unwrap_or(DEFAULT_SEED_COUNT);
     if target > 0 {
         seed_catalog(store, &actor, &links, target).await?;
-    }
-
-    if split {
-        // Articles and suppliers are written into the installation catalog
-        // above, then moved. The source catalogs are not created.
-        split_demo_catalogs_now(store).await?;
-    } else {
-        seed_sources(store, &actor, &defs, &model).await?;
-        // Sources workspace follows the SAP catalog globally; its SAP table still
-        // carries an explicit catalogOverride so e2e can prove overrides survive a
-        // global switch.
-        let sap = store
-            .catalog_by_key("sap")
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("sap catalog is missing"))?;
-        store
-            .set_workspace_catalog(
-                Uuid::parse_str("018f2000-0000-7000-8000-000000000008")?,
-                sap.id,
-            )
-            .await?;
     }
 
     if let Some(search) = search {
@@ -217,16 +185,33 @@ struct DemoCatalogs {
     supplier: CatalogId,
 }
 
+impl DemoCatalogs {
+    fn id_for(&self, type_key: &str) -> CatalogId {
+        match type_key {
+            "article" => self.item,
+            "supplier" => self.supplier,
+            _ => self.product,
+        }
+    }
+
+    /// Link objects live in the from-catalog.
+    fn for_link(&self, link_type: &str) -> CatalogId {
+        match link_type {
+            "supplier_articles" => self.supplier,
+            "replaces" => self.item,
+            _ => self.product,
+        }
+    }
+}
+
 fn demo_model(defs: &DefinitionSet) -> bool {
     ["product", "article", "supplier"]
         .iter()
         .all(|key| defs.types.iter().any(|ty| ty.key == *key && !ty.is_link()))
 }
 
-/// Moves a mixed installation catalog into Product, Item and Supplier when
-/// that demo model is already stored. A database without those types is left
-/// alone. A second call finds the objects already in place.
-pub(crate) async fn split_demo_catalogs_now(store: &Store) -> anyhow::Result<()> {
+/// Runs on every process start. A database that is not the food demo is unchanged.
+pub(crate) async fn ensure_demo_catalogs_on_startup(store: &Store) -> anyhow::Result<()> {
     let defs = match store.definition_set().await {
         Ok(defs) => defs,
         Err(Error::NoDefinitions) => return Ok(()),
@@ -249,7 +234,8 @@ pub(crate) async fn split_demo_catalogs_now(store: &Store) -> anyhow::Result<()>
 /// Creates Item and Supplier, moves articles and suppliers out of the
 /// installation catalog, and retires the old source catalogs.
 ///
-/// Returns `None` when this database does not hold the demo types.
+/// Returns `None` when this database does not hold the demo types. Safe to
+/// run again: a second pass finds the objects already in place.
 async fn split_demo_catalogs(
     store: &Store,
     actor: &Actor,
@@ -258,6 +244,8 @@ async fn split_demo_catalogs(
     if !demo_model(defs) {
         return Ok(None);
     }
+    // V53 renames this row only when the migrate-time setting is on. The split
+    // applies the same rename so a normal deploy still ends on key `product`.
     store.rename_installation_catalog().await?;
     let product = store
         .catalog_by_id(MASTER_CATALOG_ID)
@@ -422,123 +410,6 @@ async fn point_peer(store: &Store, view_id: &str, catalog: CatalogId) -> anyhow:
     Ok(())
 }
 
-async fn seed_sources(
-    store: &Store,
-    actor: &Actor,
-    defs: &DefinitionSet,
-    model: &CompiledModel,
-) -> anyhow::Result<()> {
-    use braian_store::CatalogId;
-    let sources = [
-        (2u128, "sap", "SAP ERP", include_str!("../demo/sap.json")),
-        (
-            3,
-            "supplier-nordic",
-            "Supplier Nordic",
-            include_str!("../demo/supplier-nordic.json"),
-        ),
-        (
-            4,
-            "supplier-alpine",
-            "Supplier Alpine",
-            include_str!("../demo/supplier-alpine.json"),
-        ),
-    ];
-    for (n, key, name, file) in sources {
-        let id = CatalogId::from_uuid(Uuid::from_u128(
-            0x018f_1000_0000_7000_8000_0000_0000_0000 + n,
-        ));
-        if store.catalog_by_key(key).await?.is_none() {
-            // Demo files are products. The type is data, not a core special case.
-            store
-                .create_catalog(actor, id, key, name, "product", true)
-                .await?;
-        }
-        let catalog = store
-            .catalog_by_key(key)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("{key} catalog is missing"))?;
-        let scoped = store.with_catalog(catalog.id);
-        // A new catalog is bound to `product`. Demo still loads the whole model
-        // so existing screens keep every type until the catalogs are split.
-        let source_revision = match scoped.definition_set().await {
-            Ok(existing) if existing.types.len() == defs.types.len() => existing.model_revision,
-            Ok(existing) => {
-                let mut copy = defs.clone();
-                copy.model_revision = existing.model_revision + 1;
-                scoped.put_definitions(actor, &copy).await?;
-                copy.model_revision
-            }
-            Err(_) => {
-                let mut copy = defs.clone();
-                copy.model_revision = 1;
-                scoped.put_definitions(actor, &copy).await?;
-                1
-            }
-        };
-        let _ = seed_source_file(&scoped, actor, model, source_revision, file).await?;
-    }
-    Ok(())
-}
-
-async fn seed_source_file(
-    store: &Store,
-    actor: &Actor,
-    model: &CompiledModel,
-    revision: u64,
-    file: &str,
-) -> anyhow::Result<bool> {
-    let rows: Vec<Value> = serde_json::from_str(file)?;
-    let type_id = model
-        .type_id("product")
-        .ok_or_else(|| anyhow::anyhow!("product type is missing"))?;
-    // An upgraded model may not carry every demo attribute. Keep the values that apply.
-    let applicable: HashSet<AttributeId> = model
-        .applicable_ids(type_id, &Memberships::new())
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
-    let mut created = false;
-    for row in rows {
-        let key = row["key"].as_str().unwrap_or("");
-        if key.is_empty() || store.get_by_key(type_id, key).await?.is_some() {
-            continue;
-        }
-        let mut values = BTreeMap::new();
-        let Some(raw) = row["values"].as_object() else {
-            continue;
-        };
-        for (name, value) in raw {
-            let Some(attribute) = model.attribute_by_key(name) else {
-                continue;
-            };
-            if !applicable.contains(&attribute.id) {
-                continue;
-            }
-            values.insert(attribute.id, value.clone());
-        }
-        let object = Object {
-            id: ObjectId::from_uuid(Uuid::parse_str(row["id"].as_str().unwrap_or_default())?),
-            type_id,
-            model_revision: revision,
-            groups: Memberships::new(),
-            values,
-        };
-        let errors = model.validate(&object);
-        if !errors.is_empty() {
-            return Err(anyhow::anyhow!(
-                "source {key} failed validation: {}",
-                errors[0].message
-            ));
-        }
-        store
-            .write_batch(actor, vec![ObjectOp::Create(object)])
-            .await?;
-        created = true;
-    }
-    Ok(created)
-}
-
 async fn ensure_definitions(store: &Store, actor: &Actor) -> anyhow::Result<DefinitionSet> {
     match store.definition_set().await {
         Ok(defs) => Ok(defs),
@@ -693,6 +564,7 @@ async fn seed_demo_surface(
     store: &Store,
     user: &braian_store::UserRecord,
     defs: &DefinitionSet,
+    catalogs: Option<&DemoCatalogs>,
 ) -> anyhow::Result<()> {
     // Removed demo workspace: drop it from databases seeded before.
     store
@@ -713,7 +585,7 @@ async fn seed_demo_surface(
         ),
         (
             "018f2000-0000-7000-8000-000000000005",
-            "Articles",
+            "Items",
             false,
             "braian-type-article",
         ),
@@ -731,9 +603,9 @@ async fn seed_demo_surface(
         ),
         (
             "018f2000-0000-7000-8000-000000000008",
-            "Sources",
+            "Catalogs",
             false,
-            "braian-sources",
+            "braian-catalogs",
         ),
     ];
     for (id, name, locked, share) in workspaces {
@@ -747,24 +619,6 @@ async fn seed_demo_surface(
                 &layout(id),
             )
             .await?;
-    }
-    // Workspace-global catalog (Notion 117 UI). Standard workspaces stay on
-    // master (INSERT stamp). Sources is pointed at SAP after seed_sources
-    // creates that catalog — see seed() below.
-    {
-        use braian_store::MASTER_CATALOG_ID;
-        for id in [
-            "018f2000-0000-7000-8000-000000000002", // Data model
-            "018f2000-0000-7000-8000-000000000003", // Products
-            "018f2000-0000-7000-8000-000000000005", // Articles
-            "018f2000-0000-7000-8000-000000000007", // Suppliers
-            "018f2000-0000-7000-8000-000000000004", // Review
-            "018f2000-0000-7000-8000-000000000008", // Sources (master until seed_sources)
-        ] {
-            store
-                .set_workspace_catalog(Uuid::parse_str(id)?, MASTER_CATALOG_ID)
-                .await?;
-        }
     }
     // Removed demo views: drop them from databases seeded before. View first, then its type.
     store
@@ -820,6 +674,10 @@ async fn seed_demo_surface(
         user.principal_id,
     )
     .await?;
+    if let Some(catalogs) = catalogs {
+        // Views exist now, including on a database seeded before the split.
+        align_demo_workspaces(store, catalogs).await?;
+    }
     Ok(())
 }
 
@@ -913,12 +771,7 @@ fn layout(workspace: &str) -> Value {
                 tabs(&["018f2000-0000-7000-8000-000000000203"]),
             ),
         ),
-        "018f2000-0000-7000-8000-000000000008" => split(
-            "horizontal",
-            0.22,
-            tabs(&["018f2000-0000-7000-8000-000000000802"]),
-            tabs(&["018f2000-0000-7000-8000-000000000801"]),
-        ),
+        "018f2000-0000-7000-8000-000000000008" => tabs(&["018f2000-0000-7000-8000-000000000802"]),
         "018f2000-0000-7000-8000-000000000004" => split(
             "horizontal",
             0.3,
@@ -1068,7 +921,7 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             "Articles",
             "center",
             1,
-            json!({"columns": ["number", "name", "gtin", "storage", "status"], "sort": "number", "object_type": "018f0000-0000-7000-8000-000000000201", "type_key": "article", "source": {"kind": "peer", "viewId": "018f2000-0000-7000-8000-000000000302", "selection": "row"}}),
+            json!({"columns": ["number", "name", "gtin", "storage", "status"], "sort": "number", "object_type": "018f0000-0000-7000-8000-000000000201", "type_key": "article", "source": {"kind": "peer", "viewId": "018f2000-0000-7000-8000-000000000302", "selection": "row"}, "catalogOverride": {"catalogId": "018f1000-0000-7000-8000-00000000c011"}}),
         ),
         (
             "018f2000-0000-7000-8000-000000000303",
@@ -1149,7 +1002,7 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             "Products",
             "center",
             2,
-            json!({"columns": ["number", "name", "brand", "nutriscore", "status"], "sort": "number", "object_type": "018f0000-0000-7000-8000-000000000200", "type_key": "product", "source": {"kind": "peer", "viewId": "018f2000-0000-7000-8000-000000000306", "selection": "row"}}),
+            json!({"columns": ["number", "name", "brand", "nutriscore", "status"], "sort": "number", "object_type": "018f0000-0000-7000-8000-000000000200", "type_key": "product", "source": {"kind": "peer", "viewId": "018f2000-0000-7000-8000-000000000306", "selection": "row"}, "catalogOverride": {"catalogId": "018f1000-0000-7000-8000-000000000001"}}),
         ),
         (
             "018f2000-0000-7000-8000-000000000702",
@@ -1258,23 +1111,6 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             "right",
             2,
             json!({}),
-        ),
-        (
-            "018f2000-0000-7000-8000-000000000801",
-            "018f2000-0000-7000-8000-000000000008",
-            "object_table",
-            "SAP",
-            "center",
-            0,
-            json!({
-                "columns": ["number", "name", "brand"],
-                "sort": "number",
-                "object_type": "product",
-                "type_key": "product",
-                "catalogOverride": {
-                    "catalogId": "018f1000-0000-7000-8000-000000000002"
-                }
-            }),
         ),
         (
             "018f2000-0000-7000-8000-000000000802",
@@ -2135,8 +1971,9 @@ async fn seed_catalog_with_plan(
         ..actor.clone()
     };
     let store = store.on_bulk();
-    let batch = store.open_batch(&bulk).await?;
-    let mut pending = Vec::new();
+    let demo = lookup_demo_catalogs(&store).await?;
+    let mut batches = HashMap::new();
+    let mut pending: HashMap<CatalogId, Vec<ObjectOp>> = HashMap::new();
     let mut inserted = 0u32;
     for index in 0..target {
         let key = format!("SYN-{index:06}");
@@ -2152,17 +1989,26 @@ async fn seed_catalog_with_plan(
                 errors[0].message
             ));
         }
+        let slot = slot_for(index, suppliers, products);
+        let catalog = demo
+            .as_ref()
+            .map(|catalogs| catalogs.id_for(slot.type_key))
+            .unwrap_or_else(|| store.catalog_id());
         types.insert(object.id, object.type_id);
-        pending.push(ObjectOp::Create(object));
-        if pending.len() == 400 {
-            let chunk = std::mem::take(&mut pending);
+        let bucket = pending.entry(catalog).or_default();
+        bucket.push(ObjectOp::Create(object));
+        if bucket.len() == 400 {
+            let chunk = std::mem::take(bucket);
             inserted += u32::try_from(chunk.len()).unwrap_or(0);
-            store.write_ops(batch, &bulk, chunk).await?;
+            write_bucket(&store, &bulk, &mut batches, catalog, chunk).await?;
         }
     }
-    if !pending.is_empty() {
-        inserted += u32::try_from(pending.len()).unwrap_or(0);
-        store.write_ops(batch, &bulk, pending).await?;
+    for (catalog, bucket) in pending {
+        if bucket.is_empty() {
+            continue;
+        }
+        inserted += u32::try_from(bucket.len()).unwrap_or(0);
+        write_bucket(&store, &bulk, &mut batches, catalog, bucket).await?;
     }
     println!(
         "seed catalog inserted {inserted} synthetic objects (target {target}, {suppliers} suppliers, {products} products, {articles} articles)"
@@ -2170,12 +2016,54 @@ async fn seed_catalog_with_plan(
     seed_catalog_links(
         &store,
         &bulk,
-        batch,
+        &mut batches,
+        demo.as_ref(),
         links,
         (suppliers, products, articles),
         &types,
     )
     .await?;
+    Ok(())
+}
+
+async fn lookup_demo_catalogs(store: &Store) -> anyhow::Result<Option<DemoCatalogs>> {
+    let (Some(product), Some(item), Some(supplier)) = (
+        store.catalog_by_key("product").await?,
+        store.catalog_by_key("item").await?,
+        store.catalog_by_key("supplier").await?,
+    ) else {
+        return Ok(None);
+    };
+    if product.id != MASTER_CATALOG_ID {
+        return Ok(None);
+    }
+    Ok(Some(DemoCatalogs {
+        product: product.id,
+        item: item.id,
+        supplier: supplier.id,
+    }))
+}
+
+async fn write_bucket(
+    store: &Store,
+    actor: &Actor,
+    batches: &mut HashMap<CatalogId, braian_store::BatchId>,
+    catalog: CatalogId,
+    ops: Vec<ObjectOp>,
+) -> anyhow::Result<()> {
+    if ops.is_empty() {
+        return Ok(());
+    }
+    let scoped = store.with_catalog(catalog);
+    let batch = match batches.get(&catalog).copied() {
+        Some(batch) => batch,
+        None => {
+            let batch = scoped.open_batch(actor).await?;
+            batches.insert(catalog, batch);
+            batch
+        }
+    };
+    scoped.write_ops(batch, actor, ops).await?;
     Ok(())
 }
 
@@ -2228,6 +2116,7 @@ async fn seed_row_links(
     actor: &Actor,
     links: &LinkSeed<'_>,
     row: &Value,
+    catalogs: Option<&DemoCatalogs>,
 ) -> anyhow::Result<()> {
     let Some(rows) = row.get("links").and_then(Value::as_array) else {
         return Ok(());
@@ -2258,7 +2147,11 @@ async fn seed_row_links(
             continue;
         }
         seen.remember(&plan);
-        store.write_batch(actor, vec![plan.op]).await?;
+        let link_type = link["type"].as_str().unwrap_or("");
+        let home = catalogs
+            .map(|catalogs| store.with_catalog(catalogs.for_link(link_type)))
+            .unwrap_or_else(|| store.clone());
+        home.write_batch(actor, vec![plan.op]).await?;
     }
     Ok(())
 }
@@ -2341,13 +2234,14 @@ fn synthetic_link_id(kind: u8, index: u32) -> ObjectId {
 async fn seed_catalog_links(
     store: &Store,
     actor: &Actor,
-    batch: braian_store::BatchId,
+    batches: &mut HashMap<CatalogId, braian_store::BatchId>,
+    catalogs: Option<&DemoCatalogs>,
     links: &LinkSeed<'_>,
     counts: (u32, u32, u32),
     types: &HashMap<ObjectId, TypeId>,
 ) -> anyhow::Result<()> {
     let (suppliers, products, articles) = counts;
-    let mut pending = Vec::new();
+    let mut pending: HashMap<CatalogId, Vec<ObjectOp>> = HashMap::new();
     let mut seen = LinkSeen {
         pairs: HashSet::new(),
         froms: HashSet::new(),
@@ -2364,6 +2258,7 @@ async fn seed_catalog_links(
                 links,
                 &mut seen,
                 &mut pending,
+                catalogs,
                 types,
                 LinkRequest {
                     id: synthetic_link_id(1, index),
@@ -2381,6 +2276,7 @@ async fn seed_catalog_links(
                 links,
                 &mut seen,
                 &mut pending,
+                catalogs,
                 types,
                 LinkRequest {
                     id: synthetic_link_id(2, index),
@@ -2398,6 +2294,7 @@ async fn seed_catalog_links(
                 links,
                 &mut seen,
                 &mut pending,
+                catalogs,
                 types,
                 LinkRequest {
                     id: synthetic_link_id(3, index),
@@ -2409,13 +2306,14 @@ async fn seed_catalog_links(
             )
             .await?;
         }
-        if pending.len() >= 400 {
-            let chunk = std::mem::take(&mut pending);
-            store.write_ops(batch, actor, chunk).await?;
+        if pending.values().map(Vec::len).sum::<usize>() >= 400 {
+            for (catalog, bucket) in pending.drain() {
+                write_bucket(store, actor, batches, catalog, bucket).await?;
+            }
         }
     }
-    if !pending.is_empty() {
-        store.write_ops(batch, actor, pending).await?;
+    for (catalog, bucket) in pending {
+        write_bucket(store, actor, batches, catalog, bucket).await?;
     }
     Ok(())
 }
@@ -2432,7 +2330,8 @@ async fn queue_link(
     store: &Store,
     links: &LinkSeed<'_>,
     seen: &mut LinkSeen,
-    pending: &mut Vec<ObjectOp>,
+    pending: &mut HashMap<CatalogId, Vec<ObjectOp>>,
+    catalogs: Option<&DemoCatalogs>,
     types: &HashMap<ObjectId, TypeId>,
     request: LinkRequest<'_>,
 ) -> anyhow::Result<()> {
@@ -2465,7 +2364,10 @@ async fn queue_link(
         return Ok(());
     }
     seen.remember(&plan);
-    pending.push(plan.op);
+    let catalog = catalogs
+        .map(|catalogs| catalogs.for_link(request.type_key))
+        .unwrap_or_else(|| store.catalog_id());
+    pending.entry(catalog).or_default().push(plan.op);
     Ok(())
 }
 
@@ -2933,162 +2835,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fresh_seed_splits_demo_catalogs_and_a_second_seed_keeps_them() {
-        load_test_database_url();
-        let _restore = SeedEnv::set(&[
-            ("BRAIAN_DEMO_EMAIL", "split-fresh@example.com"),
-            ("BRAIAN_DEMO_PASSWORD", "seed-test-password"),
-            ("BRAIAN_SEED_COUNT", "0"),
-        ]);
-        let db = braian_store::testing::TestDb::create().await;
-        let before = db.store().catalogs().await.expect("catalogs");
-        assert!(
-            before.iter().any(|catalog| catalog.key == "master"),
-            "V53 renamed the installation catalog while the split flag was off"
-        );
-        run_seed(db.store(), None, true).await.expect("first seed");
-        assert_split_demo(db.store()).await;
-        run_seed(db.store(), None, true).await.expect("second seed");
-        assert_split_demo(db.store()).await;
-    }
-
-    #[tokio::test]
-    async fn split_moves_a_mixed_installation_catalog_without_reseeding() {
-        load_test_database_url();
-        let db = braian_store::testing::TestDb::create().await;
-        let store = db.store();
-        let principal = store
-            .create_principal(braian_store::PrincipalKind::Human, "split-upgrade")
-            .await
-            .expect("principal");
-        let actor = Actor {
-            actor: principal,
-            on_behalf_of: None,
-            kind: BatchKind::Interactive,
-            source: "seed".into(),
-        };
-        let defs: DefinitionSet = serde_json::from_str(DEFINITIONS).expect("definitions");
-        store
-            .put_definitions(&actor, &defs)
-            .await
-            .expect("definitions");
-        let compiled = CompiledModel::compile(&defs).expect("compile");
-        let links = LinkSeed {
-            model: &compiled,
-            defs: &defs,
-            revision: defs.model_revision,
-        };
-        let rows: Vec<Value> = serde_json::from_str(OBJECTS).expect("heroes");
-        for row in &rows {
-            if row.get("links").is_some() && row["type"].as_str().is_none() {
-                continue;
-            }
-            let object = hero_object(&compiled, &defs, row);
-            store
-                .write_batch(&actor, vec![ObjectOp::Create(object)])
-                .await
-                .expect("mixed write");
-            seed_row_links(store, &actor, &links, row)
-                .await
-                .expect("links");
-        }
-        let sap = CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0002));
-        store
-            .create_catalog(&actor, sap, "sap", "SAP ERP", "product", true)
-            .await
-            .expect("sap");
-        store
-            .create_catalog(
-                &actor,
-                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0003)),
-                "supplier-nordic",
-                "Supplier Nordic",
-                "product",
-                true,
-            )
-            .await
-            .expect("nordic");
-        store
-            .create_catalog(
-                &actor,
-                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0004)),
-                "supplier-alpine",
-                "Supplier Alpine",
-                "product",
-                true,
-            )
-            .await
-            .expect("alpine");
-        split_demo_catalogs_now(store).await.expect("split");
-        assert_split_demo(store).await;
-        split_demo_catalogs_now(store).await.expect("second split");
-        assert_split_demo(store).await;
-    }
-
-    async fn assert_split_demo(store: &Store) {
-        let catalogs = store.catalogs().await.expect("catalogs");
-        let by_key = |key: &str| {
-            catalogs
-                .iter()
-                .find(|catalog| catalog.key == key)
-                .unwrap_or_else(|| panic!("missing catalog {key}"))
-        };
-        assert!(catalogs.iter().all(|catalog| {
-            !matches!(
-                catalog.key.as_str(),
-                "sap" | "supplier-nordic" | "supplier-alpine" | "master"
-            )
-        }));
-        let product = by_key("product");
-        let item = by_key("item");
-        let supplier = by_key("supplier");
-        assert_eq!(product.id, MASTER_CATALOG_ID);
-        assert_eq!(product.name, "Product");
-        assert_eq!(product.type_key.as_deref(), Some("product"));
-        assert_eq!(item.name, "Item");
-        assert_eq!(item.type_key.as_deref(), Some("article"));
-        assert_eq!(supplier.name, "Supplier");
-        assert_eq!(supplier.type_key.as_deref(), Some("supplier"));
-
-        let oat = Uuid::parse_str("018f1000-0000-7000-8000-000000000011").unwrap();
-        let article = Uuid::parse_str("018f1000-0000-7000-8000-000000000021").unwrap();
-        let north = Uuid::parse_str("018f1000-0000-7000-8000-000000000001").unwrap();
-        let product_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000001").unwrap();
-        let supplier_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000002").unwrap();
-        let placed = store
-            .object_catalog_keys(&[oat, article, north, product_link, supplier_link])
-            .await
-            .expect("placement");
-        assert_eq!(
-            placed.get(&oat).map(|(_, key)| key.as_str()),
-            Some("product")
-        );
-        assert_eq!(
-            placed.get(&article).map(|(_, key)| key.as_str()),
-            Some("item")
-        );
-        assert_eq!(
-            placed.get(&north).map(|(_, key)| key.as_str()),
-            Some("supplier")
-        );
-        assert_eq!(
-            placed.get(&product_link).map(|(_, key)| key.as_str()),
-            Some("product")
-        );
-        assert_eq!(
-            placed.get(&supplier_link).map(|(_, key)| key.as_str()),
-            Some("supplier")
-        );
-        assert!(
-            store
-                .get_object(ObjectId::from_uuid(oat))
-                .await
-                .expect("oat")
-                .is_some()
-        );
-    }
-
-    #[tokio::test]
     async fn existing_model_gains_missing_temperature_units() {
         load_test_database_url();
         let db = braian_store::testing::TestDb::create().await;
@@ -3236,10 +2982,7 @@ mod tests {
         seed_old_catalog(db.store(), "old-plan@example.com", 240)
             .await
             .expect("old plan catalog");
-        assert_eq!(
-            db.store().keys_with_prefix("SYN-").await.unwrap().len(),
-            240
-        );
+        assert_eq!(synthetic_key_count(db.store()).await, 240);
         {
             let _restore = SeedEnv::set(&[
                 ("BRAIAN_DEMO_EMAIL", "old-plan@example.com"),
@@ -3249,7 +2992,7 @@ mod tests {
             run(db.store(), None).await.expect("new plan seed");
         }
         assert_eq!(
-            db.store().keys_with_prefix("SYN-").await.unwrap().len(),
+            synthetic_key_count(db.store()).await,
             240,
             "the new plan must not add objects to the old catalog"
         );
@@ -3489,6 +3232,22 @@ mod tests {
             .iter()
             .filter(|item| item["title"] == "Accept ART-CHED-400")
             .count()
+    }
+
+    async fn synthetic_key_count(store: &Store) -> usize {
+        let mut total = 0;
+        for key in ["product", "item", "supplier"] {
+            let Some(catalog) = store.catalog_by_key(key).await.expect("catalogs") else {
+                continue;
+            };
+            total += store
+                .with_catalog(catalog.id)
+                .keys_with_prefix("SYN-")
+                .await
+                .expect("keys")
+                .len();
+        }
+        total
     }
 
     async fn seed_old_catalog(store: &Store, email: &str, target: u32) -> anyhow::Result<()> {
@@ -4440,6 +4199,165 @@ mod tests {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned()
+    }
+
+    #[tokio::test]
+    async fn fresh_seed_splits_demo_catalogs_and_a_second_seed_keeps_them() {
+        load_test_database_url();
+        let _restore = SeedEnv::set(&[
+            ("BRAIAN_DEMO_EMAIL", "split-fresh@example.com"),
+            ("BRAIAN_DEMO_PASSWORD", "seed-test-password"),
+            ("BRAIAN_SEED_COUNT", "0"),
+        ]);
+        let db = braian_store::testing::TestDb::create().await;
+        let before = db.store().catalogs().await.expect("catalogs");
+        let installation = before
+            .iter()
+            .find(|catalog| catalog.id == MASTER_CATALOG_ID)
+            .expect("installation catalog");
+        assert_eq!(installation.key, "master", "migrate leaves the key alone");
+        run(db.store(), None).await.expect("first seed");
+        assert_split_demo(db.store()).await;
+        run(db.store(), None).await.expect("second seed");
+        assert_split_demo(db.store()).await;
+    }
+
+    #[tokio::test]
+    async fn split_moves_a_mixed_installation_catalog_without_reseeding() {
+        load_test_database_url();
+        let db = braian_store::testing::TestDb::create().await;
+        let store = db.store();
+        let principal = store
+            .create_principal(braian_store::PrincipalKind::Human, "split-upgrade")
+            .await
+            .expect("principal");
+        let actor = Actor {
+            actor: principal,
+            on_behalf_of: None,
+            kind: BatchKind::Interactive,
+            source: "seed".into(),
+        };
+        let defs: DefinitionSet = serde_json::from_str(DEFINITIONS).expect("definitions");
+        store
+            .put_definitions(&actor, &defs)
+            .await
+            .expect("definitions");
+        let compiled = CompiledModel::compile(&defs).expect("compile");
+        let links = LinkSeed {
+            model: &compiled,
+            defs: &defs,
+            revision: defs.model_revision,
+        };
+        let rows: Vec<Value> = serde_json::from_str(OBJECTS).expect("heroes");
+        for row in &rows {
+            if row.get("links").is_some() && row["type"].as_str().is_none() {
+                continue;
+            }
+            let object = hero_object(&compiled, &defs, row);
+            store
+                .write_batch(&actor, vec![ObjectOp::Create(object)])
+                .await
+                .expect("mixed write");
+            seed_row_links(store, &actor, &links, row, None)
+                .await
+                .expect("links");
+        }
+        let sap = CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0002));
+        store
+            .create_catalog(&actor, sap, "sap", "SAP ERP", "product", true)
+            .await
+            .expect("sap");
+        store
+            .create_catalog(
+                &actor,
+                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0003)),
+                "supplier-nordic",
+                "Supplier Nordic",
+                "product",
+                true,
+            )
+            .await
+            .expect("nordic");
+        store
+            .create_catalog(
+                &actor,
+                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0004)),
+                "supplier-alpine",
+                "Supplier Alpine",
+                "product",
+                true,
+            )
+            .await
+            .expect("alpine");
+        ensure_demo_catalogs_on_startup(store).await.expect("split");
+        assert_split_demo(store).await;
+        ensure_demo_catalogs_on_startup(store)
+            .await
+            .expect("second split");
+        assert_split_demo(store).await;
+    }
+
+    async fn assert_split_demo(store: &Store) {
+        let catalogs = store.catalogs().await.expect("catalogs");
+        let by_key = |key: &str| {
+            catalogs
+                .iter()
+                .find(|catalog| catalog.key == key)
+                .unwrap_or_else(|| panic!("missing catalog {key}"))
+        };
+        assert!(catalogs.iter().all(|catalog| {
+            !matches!(
+                catalog.key.as_str(),
+                "sap" | "supplier-nordic" | "supplier-alpine" | "master"
+            )
+        }));
+        let product = by_key("product");
+        let item = by_key("item");
+        let supplier = by_key("supplier");
+        assert_eq!(product.id, MASTER_CATALOG_ID);
+        assert_eq!(product.name, "Product");
+        assert_eq!(product.type_key.as_deref(), Some("product"));
+        assert_eq!(item.name, "Item");
+        assert_eq!(item.type_key.as_deref(), Some("article"));
+        assert_eq!(supplier.name, "Supplier");
+        assert_eq!(supplier.type_key.as_deref(), Some("supplier"));
+
+        let oat = Uuid::parse_str("018f1000-0000-7000-8000-000000000011").unwrap();
+        let article = Uuid::parse_str("018f1000-0000-7000-8000-000000000021").unwrap();
+        let north = Uuid::parse_str("018f1000-0000-7000-8000-000000000001").unwrap();
+        let product_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000001").unwrap();
+        let supplier_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000002").unwrap();
+        let placed = store
+            .object_catalog_keys(&[oat, article, north, product_link, supplier_link])
+            .await
+            .expect("placement");
+        assert_eq!(
+            placed.get(&oat).map(|(_, key)| key.as_str()),
+            Some("product")
+        );
+        assert_eq!(
+            placed.get(&article).map(|(_, key)| key.as_str()),
+            Some("item")
+        );
+        assert_eq!(
+            placed.get(&north).map(|(_, key)| key.as_str()),
+            Some("supplier")
+        );
+        assert_eq!(
+            placed.get(&product_link).map(|(_, key)| key.as_str()),
+            Some("product")
+        );
+        assert_eq!(
+            placed.get(&supplier_link).map(|(_, key)| key.as_str()),
+            Some("supplier")
+        );
+        assert!(
+            store
+                .get_object(ObjectId::from_uuid(oat))
+                .await
+                .expect("oat")
+                .is_some()
+        );
     }
 
     fn assortment_includes(query: &Value, labels: &[String]) -> bool {

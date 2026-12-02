@@ -35,7 +35,7 @@ test('turning off Show by default saves when the cell closes, with no Save and n
   const checkbox = row.getByRole('checkbox', { name: 'Show by default' })
   await expect(checkbox).toBeChecked()
   const saved = page.waitForResponse((response) =>
-    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
   await checkbox.click()
   await expect(checkbox).not.toBeChecked()
   expect((await saved).ok()).toBeTruthy()
@@ -46,7 +46,7 @@ test('turning off Show by default saves when the cell closes, with no Save and n
 
   // Absent means shown. The API omits show_by_default when it is true.
   const shown = async () => {
-    const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+    const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
       attributes?: Array<{ key?: string; show_by_default?: boolean }>
     }
     const attribute = body.attributes?.find((item) => item.key === 'description')
@@ -61,7 +61,7 @@ test('turning off Show by default saves when the cell closes, with no Save and n
   await expect(reloaded.locator('[data-key="description"]').getByRole('checkbox', { name: 'Show by default' })).not.toBeChecked()
 
   const restore = page.waitForResponse((response) =>
-    response.url().includes('/v1/catalogs/master/model/commit') && response.request().method() === 'POST')
+    response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
   await reloaded.locator('[data-key="description"]').getByRole('checkbox', { name: 'Show by default' }).click()
   expect((await restore).ok()).toBeTruthy()
   await expect(reloaded.getByTestId('review-and-save')).toHaveCount(0)
@@ -77,7 +77,7 @@ test('removing an attribute asks once, and a blocked group removal does not appl
   test.setTimeout(180_000)
   await login(page)
   const key = `spare_${Date.now().toString().slice(-6)}`
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: {
       steps: [
         { op: 'create_attribute', key, label: `Spare ${key}`, kind: 'text' },
@@ -86,7 +86,7 @@ test('removing an attribute asks once, and a blocked group removal does not appl
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 
   const table = await openProductAttributes(page)
@@ -105,7 +105,7 @@ test('removing an attribute asks once, and a blocked group removal does not appl
   await expect(dialog).toHaveCount(0)
 
   const attached = async () => {
-    const body = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as {
+    const body = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
       attributes?: Array<{ id?: string; key?: string }>
       types?: Array<{ key?: string; attributes?: string[] }>
     }
@@ -122,7 +122,7 @@ test('removing an attribute asks once, and a blocked group removal does not appl
   await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
   await expect.poll(attached).toBe(false)
 
-  const structureResponse = await page.request.get('/v1/catalogs/master/structures/food')
+  const structureResponse = await page.request.get('/v1/catalogs/product/structures/food')
   expect(structureResponse.ok()).toBeTruthy()
   const structure = (await structureResponse.json()) as {
     groups?: Array<{ id?: string; key?: string; parent?: string | null }>
@@ -138,7 +138,7 @@ test('removing an attribute asks once, and a blocked group removal does not appl
     }
   }
   drop(String(cheese?.id))
-  const blocked = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const blocked = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: { steps: [{ op: 'upsert_structure', structure: { ...structure, groups: groups.filter((group) => group.id && !removed.has(group.id)) } }] },
   })
   expect(blocked.ok(), await blocked.text()).toBeTruthy()
@@ -147,11 +147,11 @@ test('removing an attribute asks once, and a blocked group removal does not appl
   await page.getByTestId('review-save').click()
   await expect(page.getByTestId('review-dialog')).toHaveCount(0)
   await expect(page.getByTestId('unsaved-changes')).toContainText('objects are still in groups')
-  const after = (await (await page.request.get('/v1/catalogs/master/structures/food')).json()) as {
+  const after = (await (await page.request.get('/v1/catalogs/product/structures/food')).json()) as {
     groups?: Array<{ key?: string }>
   }
   expect(after.groups?.some((group) => group.key === 'cheese')).toBe(true)
-  await page.request.delete('/v1/catalogs/master/model/draft')
+  await page.request.delete('/v1/catalogs/product/model/draft')
 })
 
 test('deleting a group that has products still needs a danger confirm and Escape leaves it', async ({ page }) => {

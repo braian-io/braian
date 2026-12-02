@@ -107,7 +107,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('Edit selection from the row menu keeps focus in Detail and renames a manual Articles selection', async ({ page }, testInfo) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   const before = selectionRow(page, 'Cheese')
   await expect(before).toBeVisible()
@@ -145,7 +145,7 @@ test('Edit selection from the row menu keeps focus in Detail and renames a manua
 
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible()
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   await expectCheeseEverywhere(page, 'Aged cheese 215')
   await page.screenshot({ path: testInfo.outputPath('04-after-reload.png') })
@@ -154,7 +154,7 @@ test('Edit selection from the row menu keeps focus in Detail and renames a manua
 })
 
 test('Save shows a pending state and stores the full fast-typed name', async ({ page }, testInfo) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   const detail = await openEdit(page)
 
@@ -181,13 +181,13 @@ test('Save shows a pending state and stores the full fast-typed name', async ({ 
 
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible()
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   await expectCheeseEverywhere(page, 'Aged cheese 215 pending')
 })
 
 test('Discard closes without saving and leaves the page interactive', async ({ page }, testInfo) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   const detail = await openEdit(page)
   await page.getByTestId('assortment-name').fill('Cheese discard 215')
@@ -204,7 +204,7 @@ test('Discard closes without saving and leaves the page interactive', async ({ p
 })
 
 test('Escape discards the edit', async ({ page }) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   const detail = await openEdit(page)
   await page.getByTestId('assortment-name').fill('Cheese escape 215')
@@ -216,7 +216,7 @@ test('Escape discards the edit', async ({ page }) => {
 })
 
 test('Editing stays clickable after repeated open and save', async ({ page }) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   await openSelections(page)
   for (let cycle = 0; cycle < 3; cycle += 1) {
     const detail = await openEdit(page)
@@ -236,7 +236,7 @@ test('Editing stays clickable after repeated open and save', async ({ page }) =>
 })
 
 test('A staged table draft does not block the Edit selection Detail', async ({ page }) => {
-  await openWorkspace(page, 'Articles')
+  await openWorkspace(page, 'Items')
   const table = page.locator('section.pane').filter({
     has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Articles' }),
   }).getByTestId('object-table').first()

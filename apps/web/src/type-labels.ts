@@ -160,6 +160,26 @@ export function pluralOf(defs: Json | undefined, key: string, language = 'en') {
   return typeNames(defs, language).find((item) => item.key === key)?.plural ?? ''
 }
 
+/**
+ * Type names from several catalogs.
+ *
+ * The workspace catalog is listed first and wins when an id is repeated.
+ * A view can name a type that only exists in another catalog's definitions.
+ */
+export function typeNamesFromSets(sets: Array<Json | undefined>, language = 'en'): TypeName[] {
+  const seen = new Set<string>()
+  const names: TypeName[] = []
+  for (const defs of sets) {
+    for (const item of typeNames(defs, language)) {
+      const id = item.id || item.key
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      names.push(item)
+    }
+  }
+  return names
+}
+
 export function typeOfView(view: { state?: Json }, types: TypeName[]) {
   const id = String(view.state?.object_type ?? '')
   const key = String(view.state?.type_key ?? '')

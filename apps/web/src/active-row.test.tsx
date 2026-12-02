@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useEffect, useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import * as shortcutTip from './shortcut-tip'
 import { CommandPalette } from './palette'
 import { ObjectTable, type PanesSession } from './panes'
@@ -177,7 +178,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/search')) {
+      if (matchesRoute(url, '/v1/search')) {
         if (url.includes('group=groups')) return json({ groups: [] })
         return json({
           found: tableRows.length,
@@ -193,7 +194,7 @@ beforeEach(() => {
           })),
         })
       }
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/definitions')) {
         return json({
           types: [],
           attributes: [],
@@ -738,13 +739,13 @@ describe('palette entities', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
-        if (url.includes('/v1/search')) {
+        if (matchesRoute(url, '/v1/search')) {
           return json({
             found: 1,
             hits: [{ document: { id: 'art-1', key: 'ART-1', type_key: 'article', display_name: 'Cheddar', a_namn__sv: 'Ost' } }],
           })
         }
-        if (url.includes('/v1/definitions')) return json({ types: [], attributes: [], structures: [] })
+        if (matchesRoute(url, '/v1/definitions')) return json({ types: [], attributes: [], structures: [] })
         if (url.includes('/v1/frecency')) return json({ entries: {} })
         if (url.includes('/v1/operations')) return json({ operations: [] })
         return json({})
@@ -811,7 +812,7 @@ describe('object table loading vs empty', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
-        if (url.includes('/v1/search')) {
+        if (matchesRoute(url, '/v1/search')) {
           if (url.includes('group=groups')) return json({ groups: [] })
           searchCalls += 1
           if (searchCalls === 1) {
@@ -836,7 +837,7 @@ describe('object table loading vs empty', () => {
           }
           return json({ found: 0, hits: [] })
         }
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({ types: [], attributes: [], unit_families: [], structures: [] })
         }
         if (url.includes('/v1/assortments')) return json({ assortments: [] })

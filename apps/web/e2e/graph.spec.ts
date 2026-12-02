@@ -18,7 +18,7 @@ async function login(page: Page) {
 }
 
 async function openArticles(page: Page) {
-  const tab = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const tab = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await tab.click()
   await expect(tab).toHaveClass(/active/)
   await expect(page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Articles' })).toBeVisible({
@@ -167,7 +167,7 @@ test('model graph tab shows types, counts and link labels', async ({ page }) => 
   test.setTimeout(120_000)
   await login(page)
 
-  const definitions = (await (await page.request.get('/v1/catalogs/master/definitions')).json()) as ModelDefs
+  const definitions = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as ModelDefs
   const types = definitions.types ?? []
   const attributes = definitions.attributes ?? []
   const byToken = new Map<string, ModelDef>()

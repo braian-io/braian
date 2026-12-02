@@ -27,7 +27,7 @@ async function login(page: Page) {
 test('a person saves directly and reviews an agent draft field by field', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
-  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await articlesTab.click()
   await expect(articlesTab).toHaveClass(/active/)
   const table = mainTable(page, 'Articles')
@@ -37,7 +37,7 @@ test('a person saves directly and reviews an agent draft field by field', async 
   // Wait for the search that the filter starts. The table otherwise still
   // shows the unfiltered page, and a click lands on a different object.
   const search = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes('SYN-') && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/item/search') && response.url().includes('SYN-') && response.ok(),
   )
   await filter.fill('SYN-')
   await search
@@ -108,7 +108,7 @@ test('a person saves directly and reviews an agent draft field by field', async 
   const paletteTitle = total === 1 ? '1 suggested change' : `${total} suggested changes`
 
   await page.reload()
-  const articlesTabAgain = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const articlesTabAgain = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await articlesTabAgain.click()
   await expect(articlesTabAgain).toHaveClass(/active/)
   const articles = mainTable(page, 'Articles')
@@ -158,13 +158,13 @@ test('a person saves directly and reviews an agent draft field by field', async 
 test('a pending one-object proposal shows inline in Detail and accepts there', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
-  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await articlesTab.click()
   await expect(articlesTab).toHaveClass(/active/)
   const table = mainTable(page, 'Articles')
   const filter = table.getByTestId('quick-filter').first()
   const search = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes('SYN-') && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/item/search') && response.url().includes('SYN-') && response.ok(),
   )
   await filter.fill('SYN-')
   await search
@@ -223,7 +223,7 @@ test('a pending one-object proposal shows inline in Detail and accepts there', a
   expect(acceptedObject.values?.name?.en).toBe(pendingName)
 
   await page.reload()
-  const articlesAfter = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const articlesAfter = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await articlesAfter.click()
   await expect(articlesAfter).toHaveClass(/active/)
   const reloaded = mainTable(page, 'Articles')

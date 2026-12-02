@@ -14,6 +14,7 @@ import {
   newObjectTitle,
   singularOf,
   typeNames,
+  typeNamesFromSets,
   typeViewPaletteItems,
   withIndefinite,
 } from './type-labels'
@@ -37,6 +38,14 @@ const defs: Json = {
 }
 
 describe('type labels', () => {
+  it('keeps a type that only the other catalog defines', () => {
+    const item: Json = { types: [{ id: '201', key: 'article', labels: { en: 'Article' }, plural: { en: 'Articles' } }] }
+    const product: Json = { types: [{ id: '200', key: 'product', labels: { en: 'Product' }, plural: { en: 'Products' } }] }
+    const names = typeNamesFromSets([item, product])
+    expect(names.map((item) => item.key)).toEqual(['article', 'product'])
+    expect(typeNamesFromSets([product, item]).find((item) => item.id === '201')?.plural).toBe('Articles')
+  })
+
   it('names a new object in sentence case', () => {
     expect(newObjectTitle('Product')).toBe('New product')
     expect(newObjectTitle('Article')).toBe('New article')

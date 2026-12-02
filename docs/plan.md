@@ -280,10 +280,10 @@ behavior.
   Sources had views for catalogs, profiles, ownership and merge runs. Owned fields
   were locked on the object form. `just demo-11`. The catalog chip and Switch
   catalog stay. The merge views and owner locks are gone.
-- **Phase 12.** Seed creates `sap`, `supplier-nordic` and `supplier-alpine` from
-  `crates/server/demo/*.json`. It used to add the `sap-brand` profile and merge
-  it once. `just demo-12`. The source catalogs stay; the profile and the merge
-  do not.
+- **Phase 12.** Seed used to create `sap`, `supplier-nordic` and `supplier-alpine`
+  from `crates/server/demo/*.json`, and the `sap-brand` profile. `just demo-12`.
+  The profile and the merge are gone. On 2026-12-01 the source catalogs were
+  removed as well. The demo is the Product, Item and Supplier catalogs.
 
 See [catalogs.md](catalogs.md).
 

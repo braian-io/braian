@@ -490,7 +490,7 @@ test.describe('field picker on Products', () => {
     expect(expected).toContain('col-status')
     expect(expected).not.toContain('col-brand')
 
-    await page.locator('nav.tabs').getByRole('button', { name: /^Articles/ }).click()
+    await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
     await expect(page.locator('.pane-tab', { hasText: 'Articles' })).toBeVisible({ timeout: 30_000 })
     await openProducts(page)
     await expect(page.getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })

@@ -55,7 +55,7 @@ async function objectGroups(page: Page, id: string) {
 }
 
 async function createProduct(page: Page, number: string) {
-  const response = await page.request.post('/v1/catalogs/master/objects', {
+  const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
       type: 'product',
       groups: { food: 'bread' },

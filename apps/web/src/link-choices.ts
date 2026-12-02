@@ -58,8 +58,8 @@ export function allowedLinks(defs: Json | undefined, sourceType: string, targetT
   for (const item of types) {
     const key = String(item.key ?? '')
     const spec = item.link as Json | undefined
-    const from = idList(defs, spec?.from_types)
-    const to = idList(defs, spec?.to_types)
+    const from = linkEndKeys(defs, spec, 'from')
+    const to = linkEndKeys(defs, spec, 'to')
     const fields = fieldsFor(defs, item)
     if (from.includes(sourceType) && to.includes(targetType)) {
       choices.push({
@@ -420,6 +420,23 @@ function idList(defs: Json | undefined, ids: unknown) {
   return ((ids as unknown[]) ?? []).map((id) => {
     const match = types.find((item) => String(item.id) === String(id))
     return String(match?.key ?? id)
+  })
+}
+
+/** Type keys for one end of a link. Stored keys survive a catalog that does not copy the other type. */
+export function linkEndKeys(defs: Json | undefined, spec: Json | undefined, side: 'from' | 'to'): string[] {
+  const stored = spec?.[side === 'from' ? 'from_type_keys' : 'to_type_keys']
+  if (Array.isArray(stored) && stored.length > 0) return stored.map((key) => String(key))
+  return idList(defs, spec?.[side === 'from' ? 'from_types' : 'to_types'])
+}
+
+/** Map type ids in a relation to the keys catalogs are bound by. */
+export function resolveTypeTokens(defs: Json | undefined, tokens: readonly string[] | undefined): string[] {
+  if (!tokens || tokens.length === 0) return []
+  const types = (defs?.types as Json[]) ?? []
+  return tokens.map((token) => {
+    const match = types.find((item) => String(item.id ?? '') === token || String(item.key ?? '') === token)
+    return String(match?.key ?? token)
   })
 }
 

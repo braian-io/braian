@@ -256,6 +256,63 @@ describe('graph scene', () => {
     expect(weight?.properties.some((property) => property.value === 'Inherited: Outdoor')).toBe(true)
   })
 
+  it('labels a peer from its own catalog when this catalog has no such type', () => {
+    const articleOnly: Json = {
+      ...defs,
+      types: [{ key: 'article', labels: { en: 'Article' } }],
+    }
+    const scene = buildScene({
+      graph: {
+        id: 'art',
+        key: 'ART-1',
+        type: 'article',
+        groups: {},
+        links: [{
+          link_type: 'product_articles',
+          label: 'Product',
+          object_id: 'prod',
+          key: 'PROD-1',
+          type_id: '018f0000-0000-7000-8000-000000000200',
+          type_key: 'product',
+          type_label: 'Product',
+          direction: 'incoming',
+        }],
+        attributes: [],
+      },
+      defs: articleOnly,
+    })
+    const peer = scene.nodes.find((node) => node.id === 'object:prod')
+    expect(peer?.typeKey).toBe('product')
+    expect(peer?.subtitle).toBe('Product')
+  })
+
+  it('keeps the link type key when a name lookup only has the type id', () => {
+    const scene = buildScene({
+      graph: {
+        id: 'art',
+        key: 'ART-1',
+        type: 'article',
+        groups: {},
+        links: [{
+          link_type: 'product_articles',
+          label: 'Product',
+          object_id: 'prod',
+          key: 'PROD-1',
+          type_id: '018f0000-0000-7000-8000-000000000200',
+          type_key: 'product',
+          type_label: 'Product',
+          direction: 'incoming',
+        }],
+        attributes: [],
+      },
+      defs,
+      known: { prod: { name: 'Oat drink', typeKey: '018f0000-0000-7000-8000-000000000200' } },
+    })
+    const peer = scene.nodes.find((node) => node.id === 'object:prod')
+    expect(peer?.typeKey).toBe('product')
+    expect(peer?.subtitle).toBe('Product')
+  })
+
   it('upgrades a key to a human name without duplicating the node', () => {
     const first = buildScene({ graph, values, defs })
     const second = buildScene({

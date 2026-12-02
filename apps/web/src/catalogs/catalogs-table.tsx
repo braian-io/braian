@@ -63,9 +63,15 @@ export function CatalogsTable() {
   const rowsRef = useRef<CatalogTableRow[]>([])
   const activeIdRef = useRef<string | null>(null)
 
-  useEffect(() => onDraftChange(() => {
+  useEffect(() => {
+    // The list is cached at login. A catalog created by a model save after that
+    // fetch (including a second catalog of a type that already has one) is
+    // already committed; opening this table has to read it.
     void queryClient.invalidateQueries({ queryKey: ['catalogs'] })
-  }), [queryClient])
+    return onDraftChange(() => {
+      void queryClient.invalidateQueries({ queryKey: ['catalogs'] })
+    })
+  }, [queryClient])
 
   const rows = useMemo(() => {
     return (listed.data ?? [])

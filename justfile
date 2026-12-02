@@ -108,7 +108,7 @@ demo-10:
 demo-11:
     cargo check -p braian-api --offline
 
-# Fas 12: seed av källkataloger kompilerar med servern.
+# Fas 12: demoseedet (Product, Item, Supplier) kompilerar med servern.
 demo-12:
     cargo check -p braian-server --offline --tests
 
