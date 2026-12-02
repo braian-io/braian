@@ -5,7 +5,7 @@
 //! [`execute`]. An agent or import never writes directly; the call becomes a
 //! proposal the person can accept in full or in part.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -7067,6 +7067,13 @@ async fn object_names(
         .get_objects_projected(&ids, &projection)
         .await
         .map_err(store_status)?;
+    let raw_ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+    let catalogs = state
+        .store
+        .object_catalog_keys(&raw_ids)
+        .await
+        .map_err(store_status)?;
+    let mut type_defs = HashMap::new();
     let mut objects = Vec::with_capacity(stored.len());
     for item in stored {
         if item.deleted_at.is_some() {
@@ -7088,10 +7095,21 @@ async fn object_names(
                 }
             })
             .unwrap_or_default();
+        let catalog = catalogs
+            .get(&item.object.id.as_uuid())
+            .map(|(catalog, _)| *catalog);
+        let (type_key, _) = type_in_catalog(
+            &state,
+            &cached.defs,
+            &mut type_defs,
+            catalog,
+            item.object.type_id,
+        )
+        .await;
         objects.push(json!({
             "id": item.object.id.as_uuid(),
             "key": item.key,
-            "type": wire::type_key(&cached.defs, item.object.type_id),
+            "type": type_key,
             "name": name,
         }));
     }
@@ -7129,6 +7147,36 @@ fn display_name_text(value: &Value) -> String {
     String::new()
 }
 
+/// Type key and English label. The request catalog is enough when it contains
+/// the type. A peer in another catalog is named from that catalog's definitions.
+async fn type_in_catalog(
+    state: &AppState,
+    request: &DefinitionSet,
+    cache: &mut HashMap<Uuid, DefinitionSet>,
+    catalog: Option<braian_store::CatalogId>,
+    type_id: TypeId,
+) -> (String, String) {
+    if let Some(ty) = request.types.iter().find(|ty| ty.id == type_id) {
+        return (ty.key.clone(), english_label(&ty.labels, &ty.key));
+    }
+    let Some(catalog) = catalog else {
+        return (type_id.as_uuid().to_string(), String::new());
+    };
+    let id = catalog.as_uuid();
+    if !cache.contains_key(&id)
+        && let Ok(set) = state.store.definition_set_of(catalog).await
+    {
+        cache.insert(id, set);
+    }
+    if let Some(ty) = cache
+        .get(&id)
+        .and_then(|set| set.types.iter().find(|ty| ty.id == type_id))
+    {
+        return (ty.key.clone(), english_label(&ty.labels, &ty.key));
+    }
+    (type_id.as_uuid().to_string(), String::new())
+}
+
 async fn graph(
     State(state): State<AppState>,
     Auth(identity): Auth,
@@ -7148,6 +7196,7 @@ async fn graph(
         .await
         .map_err(store_status)?;
     let mut links = Vec::with_capacity(link_views.len());
+    let mut type_defs = HashMap::new();
     for link in &link_views {
         let link_type = cached
             .defs
@@ -7164,6 +7213,17 @@ async fn graph(
                 }
             })
             .unwrap_or_else(|| "Link".to_owned());
+        // The peer entity type lives in the peer's catalog. This catalog's
+        // projection keeps the link type, not that entity, so the label and
+        // key are read from the peer catalog.
+        let (type_key, type_label) = type_in_catalog(
+            &state,
+            &cached.defs,
+            &mut type_defs,
+            Some(braian_store::CatalogId::from_uuid(link.peer_catalog_id)),
+            link.peer_type_id,
+        )
+        .await;
         links.push(json!({
             "id": link.id,
             "link_type": link_type.map(|item| item.key.as_str()).unwrap_or(""),
@@ -7171,6 +7231,8 @@ async fn graph(
             "object_id": link.peer_id,
             "key": link.peer_key,
             "type_id": link.peer_type_id,
+            "type_key": type_key,
+            "type_label": type_label,
             "direction": if link.outgoing { "outgoing" } else { "incoming" },
         }));
     }

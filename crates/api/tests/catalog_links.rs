@@ -217,6 +217,27 @@ async fn a_link_can_point_at_an_object_in_another_catalog() {
         .unwrap_or_else(|| panic!("item_parts was not copied: {defs}"));
     assert_eq!(spec["link"]["to_type_keys"][0], "part", "{spec}");
 
+    // Parts is the target catalog. It knows the inbound link type (so a part can
+    // offer the relation) and still refuses to store the link object.
+    let (status, parts_defs) = call(
+        &app,
+        "GET",
+        "/v1/catalogs/parts/definitions",
+        Some(HUMAN),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{parts_defs}");
+    let parts_types = parts_defs["types"].as_array().unwrap();
+    assert!(
+        parts_types.iter().all(|ty| ty["key"] != "item"),
+        "{parts_defs}"
+    );
+    assert!(
+        parts_types.iter().any(|ty| ty["key"] == "item_parts"),
+        "inbound item_parts was not copied: {parts_defs}"
+    );
+
     let item = create_object(&app, "widgets", "item", "W-1").await;
     let part = create_object(&app, "parts", "part", "P-1").await;
     let item_id = item["id"].as_str().unwrap();
@@ -231,7 +252,14 @@ async fn a_link_can_point_at_an_object_in_another_catalog() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
-    assert_eq!(rejected["code"], "unknown_reference", "{rejected}");
+    assert_eq!(rejected["code"], "link_rejected", "{rejected}");
+    assert!(
+        rejected["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("source object's catalog"),
+        "{rejected}"
+    );
 
     let (status, misplaced) = call(
         &app,

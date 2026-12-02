@@ -12,7 +12,10 @@ use braian_model::{
 };
 use braian_rules::CompiledModel;
 use braian_search::Typesense;
-use braian_store::{Actor, BatchKind, Error, ObjectOp, PrincipalId, ProposalRow, Store};
+use braian_store::{
+    Actor, BatchKind, CatalogId, Error, MASTER_CATALOG_ID, ObjectOp, PrincipalId, ProposalRow,
+    Store,
+};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -20,6 +23,27 @@ const DEFINITIONS: &str = include_str!("../demo/definitions.json");
 const OBJECTS: &str = include_str!("../demo/objects.json");
 
 pub async fn run(store: &Store, search: Option<&Typesense>) -> anyhow::Result<()> {
+    run_seed(store, search, demo_catalog_split_enabled()).await
+}
+
+/// `BRAIAN_DEMO_CATALOG_SPLIT=on` makes `braian seed` run the demo split after
+/// it has written the mixed catalog. Startup does not read this. The
+/// `split-demo-catalogs` command runs the split on its own.
+pub(crate) fn demo_catalog_split_enabled() -> bool {
+    matches!(
+        std::env::var("BRAIAN_DEMO_CATALOG_SPLIT")
+            .ok()
+            .as_deref()
+            .map(str::trim),
+        Some("1" | "true" | "on" | "yes")
+    )
+}
+
+pub(crate) async fn run_seed(
+    store: &Store,
+    search: Option<&Typesense>,
+    split: bool,
+) -> anyhow::Result<()> {
     let email = std::env::var("BRAIAN_DEMO_EMAIL").map_err(|_| {
         anyhow::anyhow!(
             "BRAIAN_DEMO_EMAIL is not set. Copy .env.example to .env; the demo login is documented there."
@@ -146,11 +170,15 @@ pub async fn run(store: &Store, search: Option<&Typesense>) -> anyhow::Result<()
         seed_catalog(store, &actor, &links, target).await?;
     }
 
-    seed_sources(store, &actor, &defs, &model).await?;
-    // Sources workspace follows the SAP catalog globally; its SAP table still
-    // carries an explicit catalogOverride so e2e can prove overrides survive a
-    // global switch.
-    {
+    if split {
+        // Articles and suppliers are written into the installation catalog
+        // above, then moved. The source catalogs are not created.
+        split_demo_catalogs_now(store).await?;
+    } else {
+        seed_sources(store, &actor, &defs, &model).await?;
+        // Sources workspace follows the SAP catalog globally; its SAP table still
+        // carries an explicit catalogOverride so e2e can prove overrides survive a
+        // global switch.
         let sap = store
             .catalog_by_key("sap")
             .await?
@@ -166,6 +194,231 @@ pub async fn run(store: &Store, search: Option<&Typesense>) -> anyhow::Result<()
     if let Some(search) = search {
         braian_indexer::reindex(store, search).await?;
     }
+    Ok(())
+}
+
+/// Item and Supplier catalogs. The Product catalog reuses the installation row.
+const ITEM_CATALOG_ID: CatalogId =
+    CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_c011));
+const SUPPLIER_CATALOG_ID: CatalogId =
+    CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_c012));
+
+const PRODUCTS_WORKSPACE: &str = "018f2000-0000-7000-8000-000000000003";
+const ITEMS_WORKSPACE: &str = "018f2000-0000-7000-8000-000000000005";
+const SUPPLIERS_WORKSPACE: &str = "018f2000-0000-7000-8000-000000000007";
+const CATALOGS_WORKSPACE: &str = "018f2000-0000-7000-8000-000000000008";
+const ARTICLES_PEER_IN_PRODUCTS: &str = "018f2000-0000-7000-8000-000000000310";
+const PRODUCTS_PEER_IN_ITEMS: &str = "018f2000-0000-7000-8000-000000000510";
+const SAP_TABLE_VIEW: &str = "018f2000-0000-7000-8000-000000000801";
+
+struct DemoCatalogs {
+    product: CatalogId,
+    item: CatalogId,
+    supplier: CatalogId,
+}
+
+fn demo_model(defs: &DefinitionSet) -> bool {
+    ["product", "article", "supplier"]
+        .iter()
+        .all(|key| defs.types.iter().any(|ty| ty.key == *key && !ty.is_link()))
+}
+
+/// Moves a mixed installation catalog into Product, Item and Supplier when
+/// that demo model is already stored. A database without those types is left
+/// alone. A second call finds the objects already in place.
+pub(crate) async fn split_demo_catalogs_now(store: &Store) -> anyhow::Result<()> {
+    let defs = match store.definition_set().await {
+        Ok(defs) => defs,
+        Err(Error::NoDefinitions) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    if !demo_model(&defs) {
+        return Ok(());
+    }
+    store.ensure_system_principal().await?;
+    let actor = Actor {
+        actor: braian_store::SYSTEM_PRINCIPAL,
+        on_behalf_of: None,
+        kind: BatchKind::Bulk,
+        source: "catalog-split".into(),
+    };
+    split_demo_catalogs(store, &actor, &defs).await?;
+    Ok(())
+}
+
+/// Creates Item and Supplier, moves articles and suppliers out of the
+/// installation catalog, and retires the old source catalogs.
+///
+/// Returns `None` when this database does not hold the demo types.
+async fn split_demo_catalogs(
+    store: &Store,
+    actor: &Actor,
+    defs: &DefinitionSet,
+) -> anyhow::Result<Option<DemoCatalogs>> {
+    if !demo_model(defs) {
+        return Ok(None);
+    }
+    store.rename_installation_catalog().await?;
+    let product = store
+        .catalog_by_id(MASTER_CATALOG_ID)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("installation catalog is missing"))?;
+    if product.key != "product" && product.key != "master" {
+        return Err(anyhow::anyhow!(
+            "installation catalog key is {}, expected product",
+            product.key
+        ));
+    }
+    let item =
+        ensure_bound_catalog(store, actor, ITEM_CATALOG_ID, "item", "Item", "article").await?;
+    let supplier = ensure_bound_catalog(
+        store,
+        actor,
+        SUPPLIER_CATALOG_ID,
+        "supplier",
+        "Supplier",
+        "supplier",
+    )
+    .await?;
+    let catalogs = DemoCatalogs {
+        product: MASTER_CATALOG_ID,
+        item,
+        supplier,
+    };
+    let mut moved = 0u64;
+    moved += move_type(store, defs, catalogs.product, catalogs.item, "article").await?;
+    moved += move_type(store, defs, catalogs.product, catalogs.supplier, "supplier").await?;
+    if product.type_key.as_deref() != Some("product") {
+        store
+            .set_catalog_type_key(MASTER_CATALOG_ID, "product")
+            .await?;
+        moved += 1;
+    }
+    for key in ["sap", "supplier-nordic", "supplier-alpine"] {
+        if let Some(catalog) = store.catalog_by_key(key).await? {
+            store.retire_catalog(catalog.id).await?;
+            moved += 1;
+        }
+    }
+    align_demo_workspaces(store, &catalogs).await?;
+    if moved > 0 {
+        for id in [catalogs.product, catalogs.item, catalogs.supplier] {
+            store.with_catalog(id).request_reindex().await?;
+        }
+    }
+    Ok(Some(catalogs))
+}
+
+async fn ensure_bound_catalog(
+    store: &Store,
+    actor: &Actor,
+    id: CatalogId,
+    key: &str,
+    name: &str,
+    type_key: &str,
+) -> anyhow::Result<CatalogId> {
+    if store.catalog_by_key(key).await?.is_none() {
+        store
+            .create_catalog(actor, id, key, name, type_key, true)
+            .await?;
+    }
+    let catalog = store
+        .catalog_by_key(key)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("{key} catalog is missing"))?;
+    if catalog.type_key.as_deref() != Some(type_key) {
+        store.set_catalog_type_key(catalog.id, type_key).await?;
+    }
+    Ok(catalog.id)
+}
+
+fn type_ids_to_move(defs: &DefinitionSet, type_key: &str) -> Vec<uuid::Uuid> {
+    let Some(primary) = defs
+        .types
+        .iter()
+        .find(|ty| ty.key == type_key && !ty.is_link())
+    else {
+        return Vec::new();
+    };
+    let mut ids = vec![primary.id.as_uuid()];
+    for ty in &defs.types {
+        if ty.is_link()
+            && ty
+                .link
+                .as_ref()
+                .is_some_and(|link| link.from_types.contains(&primary.id))
+        {
+            ids.push(ty.id.as_uuid());
+        }
+    }
+    ids
+}
+
+async fn move_type(
+    store: &Store,
+    defs: &DefinitionSet,
+    from: CatalogId,
+    to: CatalogId,
+    type_key: &str,
+) -> anyhow::Result<u64> {
+    let ids = type_ids_to_move(defs, type_key);
+    Ok(store.move_objects(from, to, &ids).await?)
+}
+
+async fn align_demo_workspaces(store: &Store, catalogs: &DemoCatalogs) -> anyhow::Result<()> {
+    let catalogs_layout = tabs(&["018f2000-0000-7000-8000-000000000802"]);
+    let rows = [
+        (PRODUCTS_WORKSPACE, catalogs.product, "Products", None),
+        (ITEMS_WORKSPACE, catalogs.item, "Items", None),
+        (SUPPLIERS_WORKSPACE, catalogs.supplier, "Suppliers", None),
+        (
+            "018f2000-0000-7000-8000-000000000002",
+            catalogs.product,
+            "Data model",
+            None,
+        ),
+        (
+            "018f2000-0000-7000-8000-000000000004",
+            catalogs.product,
+            "Review",
+            None,
+        ),
+        (
+            CATALOGS_WORKSPACE,
+            catalogs.product,
+            "Catalogs",
+            Some(&catalogs_layout),
+        ),
+    ];
+    for (id, catalog, name, layout) in rows {
+        store
+            .touch_workspace(Uuid::parse_str(id)?, Some(catalog), Some(name), layout)
+            .await?;
+    }
+    store.delete_view(Uuid::parse_str(SAP_TABLE_VIEW)?).await?;
+    point_peer(store, ARTICLES_PEER_IN_PRODUCTS, catalogs.item).await?;
+    point_peer(store, PRODUCTS_PEER_IN_ITEMS, catalogs.product).await?;
+    Ok(())
+}
+
+/// A seeded peer table that shows another type reads that type's catalog.
+/// An override someone already saved is left as stored.
+async fn point_peer(store: &Store, view_id: &str, catalog: CatalogId) -> anyhow::Result<()> {
+    let id = Uuid::parse_str(view_id)?;
+    let Some(mut state) = store.view_state(id).await? else {
+        return Ok(());
+    };
+    if state.get("catalogOverride").is_some() {
+        return Ok(());
+    }
+    let Some(object) = state.as_object_mut() else {
+        return Ok(());
+    };
+    object.insert(
+        "catalogOverride".into(),
+        json!({ "catalogId": catalog.as_uuid() }),
+    );
+    store.update_view_state(id, &state).await?;
     Ok(())
 }
 
@@ -2677,6 +2930,162 @@ mod tests {
         assert_eq!(stored["symbol"], "degF");
         assert!(family.units.iter().any(|unit| unit.code == "K"));
         assert!(!merge_temperature_units(&mut defs));
+    }
+
+    #[tokio::test]
+    async fn fresh_seed_splits_demo_catalogs_and_a_second_seed_keeps_them() {
+        load_test_database_url();
+        let _restore = SeedEnv::set(&[
+            ("BRAIAN_DEMO_EMAIL", "split-fresh@example.com"),
+            ("BRAIAN_DEMO_PASSWORD", "seed-test-password"),
+            ("BRAIAN_SEED_COUNT", "0"),
+        ]);
+        let db = braian_store::testing::TestDb::create().await;
+        let before = db.store().catalogs().await.expect("catalogs");
+        assert!(
+            before.iter().any(|catalog| catalog.key == "master"),
+            "V53 renamed the installation catalog while the split flag was off"
+        );
+        run_seed(db.store(), None, true).await.expect("first seed");
+        assert_split_demo(db.store()).await;
+        run_seed(db.store(), None, true).await.expect("second seed");
+        assert_split_demo(db.store()).await;
+    }
+
+    #[tokio::test]
+    async fn split_moves_a_mixed_installation_catalog_without_reseeding() {
+        load_test_database_url();
+        let db = braian_store::testing::TestDb::create().await;
+        let store = db.store();
+        let principal = store
+            .create_principal(braian_store::PrincipalKind::Human, "split-upgrade")
+            .await
+            .expect("principal");
+        let actor = Actor {
+            actor: principal,
+            on_behalf_of: None,
+            kind: BatchKind::Interactive,
+            source: "seed".into(),
+        };
+        let defs: DefinitionSet = serde_json::from_str(DEFINITIONS).expect("definitions");
+        store
+            .put_definitions(&actor, &defs)
+            .await
+            .expect("definitions");
+        let compiled = CompiledModel::compile(&defs).expect("compile");
+        let links = LinkSeed {
+            model: &compiled,
+            defs: &defs,
+            revision: defs.model_revision,
+        };
+        let rows: Vec<Value> = serde_json::from_str(OBJECTS).expect("heroes");
+        for row in &rows {
+            if row.get("links").is_some() && row["type"].as_str().is_none() {
+                continue;
+            }
+            let object = hero_object(&compiled, &defs, row);
+            store
+                .write_batch(&actor, vec![ObjectOp::Create(object)])
+                .await
+                .expect("mixed write");
+            seed_row_links(store, &actor, &links, row)
+                .await
+                .expect("links");
+        }
+        let sap = CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0002));
+        store
+            .create_catalog(&actor, sap, "sap", "SAP ERP", "product", true)
+            .await
+            .expect("sap");
+        store
+            .create_catalog(
+                &actor,
+                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0003)),
+                "supplier-nordic",
+                "Supplier Nordic",
+                "product",
+                true,
+            )
+            .await
+            .expect("nordic");
+        store
+            .create_catalog(
+                &actor,
+                CatalogId::from_uuid(Uuid::from_u128(0x018f_1000_0000_7000_8000_0000_0000_0004)),
+                "supplier-alpine",
+                "Supplier Alpine",
+                "product",
+                true,
+            )
+            .await
+            .expect("alpine");
+        split_demo_catalogs_now(store).await.expect("split");
+        assert_split_demo(store).await;
+        split_demo_catalogs_now(store).await.expect("second split");
+        assert_split_demo(store).await;
+    }
+
+    async fn assert_split_demo(store: &Store) {
+        let catalogs = store.catalogs().await.expect("catalogs");
+        let by_key = |key: &str| {
+            catalogs
+                .iter()
+                .find(|catalog| catalog.key == key)
+                .unwrap_or_else(|| panic!("missing catalog {key}"))
+        };
+        assert!(catalogs.iter().all(|catalog| {
+            !matches!(
+                catalog.key.as_str(),
+                "sap" | "supplier-nordic" | "supplier-alpine" | "master"
+            )
+        }));
+        let product = by_key("product");
+        let item = by_key("item");
+        let supplier = by_key("supplier");
+        assert_eq!(product.id, MASTER_CATALOG_ID);
+        assert_eq!(product.name, "Product");
+        assert_eq!(product.type_key.as_deref(), Some("product"));
+        assert_eq!(item.name, "Item");
+        assert_eq!(item.type_key.as_deref(), Some("article"));
+        assert_eq!(supplier.name, "Supplier");
+        assert_eq!(supplier.type_key.as_deref(), Some("supplier"));
+
+        let oat = Uuid::parse_str("018f1000-0000-7000-8000-000000000011").unwrap();
+        let article = Uuid::parse_str("018f1000-0000-7000-8000-000000000021").unwrap();
+        let north = Uuid::parse_str("018f1000-0000-7000-8000-000000000001").unwrap();
+        let product_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000001").unwrap();
+        let supplier_link = Uuid::parse_str("018f3100-0000-7000-8000-000000000002").unwrap();
+        let placed = store
+            .object_catalog_keys(&[oat, article, north, product_link, supplier_link])
+            .await
+            .expect("placement");
+        assert_eq!(
+            placed.get(&oat).map(|(_, key)| key.as_str()),
+            Some("product")
+        );
+        assert_eq!(
+            placed.get(&article).map(|(_, key)| key.as_str()),
+            Some("item")
+        );
+        assert_eq!(
+            placed.get(&north).map(|(_, key)| key.as_str()),
+            Some("supplier")
+        );
+        assert_eq!(
+            placed.get(&product_link).map(|(_, key)| key.as_str()),
+            Some("product")
+        );
+        assert_eq!(
+            placed.get(&supplier_link).map(|(_, key)| key.as_str()),
+            Some("supplier")
+        );
+        assert!(
+            store
+                .get_object(ObjectId::from_uuid(oat))
+                .await
+                .expect("oat")
+                .is_some()
+        );
     }
 
     #[tokio::test]

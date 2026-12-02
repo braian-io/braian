@@ -32,6 +32,11 @@ enum Command {
     Reindex,
     /// Demo user, catalog and workspaces. Idempotent.
     Seed,
+    /// Move the food demo into Product, Item and Supplier.
+    ///
+    /// Does not run on startup. `braian seed` runs it only when
+    /// `BRAIAN_DEMO_CATALOG_SPLIT=on`.
+    SplitDemoCatalogs,
     /// API, indexer and seed.
     All,
     /// Permanently remove soft-deleted rows older than 30 days.
@@ -90,6 +95,10 @@ async fn main() -> anyhow::Result<()> {
         Command::Seed => {
             let store = connect().await?;
             seed::run(&store, typesense().as_ref()).await
+        }
+        Command::SplitDemoCatalogs => {
+            let store = connect().await?;
+            seed::split_demo_catalogs_now(&store).await
         }
         Command::PurgeDeleted => {
             let store = connect().await?;

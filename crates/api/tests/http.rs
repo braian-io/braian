@@ -7042,10 +7042,12 @@ async fn a_master_discard_cannot_reach_a_source_catalog_proposal() {
     let id = proposal["id"].as_str().unwrap().to_owned();
     let uuid = Uuid::parse_str(&id).unwrap();
 
+    // Naming the installation catalog cannot reach a proposal stored in another
+    // catalog. An unscoped id follows the catalog stamped on the proposal.
     let (status, _, refused) = call(
         &app,
         "POST",
-        &format!("/v1/proposals/{id}/discard"),
+        &format!("/v1/catalogs/master/proposals/{id}/discard"),
         Some(HUMAN),
         &[],
         None,
@@ -7068,6 +7070,20 @@ async fn a_master_discard_cannot_reach_a_source_catalog_proposal() {
     let open = source.proposal(uuid).await.unwrap().unwrap();
     assert_eq!(open["status"], "open", "{open}");
     assert_eq!(open["rows"][0]["status"], "pending", "{open}");
+
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("/v1/proposals/{id}/discard"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let discarded = source.proposal(uuid).await.unwrap().unwrap();
+    assert_eq!(discarded["status"], "discarded", "{discarded}");
+    assert_eq!(discarded["rows"][0]["status"], "rejected", "{discarded}");
 
     let (status, _, _) = call(
         &app,
