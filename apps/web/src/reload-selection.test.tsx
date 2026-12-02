@@ -7,7 +7,7 @@ import { ObjectTable, type PanesSession, type PanesView } from './panes'
 import { publishMarked, readSelection, resetUiContext } from './ui-context'
 
 function isRoute(pathname: string, route: string) {
-  return pathname === route || pathname === `/v1/catalogs/master${route.slice(3)}`
+  return pathname === route || pathname === `/v1/catalogs/product${route.slice(3)}`
 }
 
 const product = '018f0000-0000-7000-8000-000000000200'

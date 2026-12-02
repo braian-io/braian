@@ -70,7 +70,8 @@ import {
 import { buildModelScene, expandModelType, mergeModelScene } from './graph-model-scene'
 import { curvePoint, edgeLabelMode, placeEdgeLabelWithFallback, type EdgeLabelBox, type EdgeLabelNode } from './graph-edge-label'
 import { tryChooseModelSelection } from './model-table-draft'
-import { openObjectLabel } from './type-labels'
+import { isTypeId } from './catalog-scope'
+import { openObjectLabel, typeNames } from './type-labels'
 import { copy, uiLanguage } from './i18n'
 import { linkChoices } from './link-section'
 import { LinkAddFlow, type LinkAddRequest, type Rect } from './link-add'
@@ -123,6 +124,36 @@ export function valueNodeObjectId(node: Pick<SceneNode, 'id' | 'kind'>) {
  * Object nodes get one verb per relation and direction; the runner opens the
  * shared add-link picker for exactly that relation.
  */
+/**
+ * Definitions for a graph node's menu.
+ *
+ * The open catalog knows its own links. A peer node (a product on an article
+ * graph) needs the catalog bound to that type, which holds the peer's other
+ * relations. Two catalogs of the same type stay on the view's definitions.
+ */
+function typeKeyOf(sets: Array<Json | undefined>, token: string): string {
+  if (!isTypeId(token)) return token
+  for (const defs of sets) {
+    const match = typeNames(defs).find((item) => item.id === token)
+    if (match?.key) return match.key
+  }
+  return token
+}
+
+export function defsForNodeType(
+  viewDefs: Json | undefined,
+  catalogs: readonly { key?: string; type_key?: string | null }[] | undefined,
+  defsByKey: Readonly<Record<string, Json | undefined>> | undefined,
+  typeKey: string | undefined,
+): Json | undefined {
+  if (!typeKey) return viewDefs
+  const sets = [viewDefs, ...Object.values(defsByKey ?? {})]
+  const key = typeKeyOf(sets, typeKey)
+  const matches = (catalogs ?? []).filter((row) => row.key && row.type_key === key)
+  if (matches.length !== 1 || !defsByKey) return viewDefs
+  return defsByKey[matches[0]?.key ?? ''] ?? viewDefs
+}
+
 export function graphNodeMenuExtras(
   defs: Json | undefined,
   node: Pick<SceneNode, 'kind' | 'typeKey' | 'caption'>,
@@ -496,12 +527,15 @@ export function GraphMap({
   defs,
   onOpen,
   model: modelInput,
+  typeDefs,
 }: {
   data?: Json
   values?: Json
   defs?: Json
   onOpen?: (id: string) => void
   model?: { defs?: Json; stats?: Json }
+  /** Definitions of the single catalog bound to a type key. */
+  typeDefs?: { catalogs: readonly { key?: string; type_key?: string | null }[]; byKey: Record<string, Json | undefined> }
 }) {
   const modelMode = modelInput !== undefined
   const graph = data ?? NO_GRAPH
@@ -531,6 +565,10 @@ export function GraphMap({
   const inflightRef = useRef(new Set<string>())
   const defsRef = useRef(activeDefs)
   defsRef.current = activeDefs
+  const typeDefsRef = useRef(typeDefs)
+  typeDefsRef.current = typeDefs
+  const defsFor = (typeKey: string | undefined) =>
+    defsForNodeType(defsRef.current, typeDefsRef.current?.catalogs, typeDefsRef.current?.byKey, typeKey)
 
   if (seen !== focusId) {
     setSeen(focusId)
@@ -1757,7 +1795,7 @@ export function GraphMap({
       focusNodeButton(hit.id, canvas)
       openGraphNodeMenu(
         hit,
-        defsRef.current,
+        defsFor(hit.typeKey),
         anchor.x,
         anchor.y,
         openAddLink,
@@ -2441,7 +2479,7 @@ export function GraphMap({
     const stage = stageRect()
     openGraphNodeMenu(
       node,
-      defsRef.current,
+      defsFor(node.typeKey),
       anchor.x,
       anchor.y,
       openAddLink,
@@ -2716,7 +2754,7 @@ export function GraphMap({
         <LinkAddFlow
           objectId={add.objectId}
           typeKey={add.typeKey}
-          defs={activeDefs}
+          defs={defsFor(add.typeKey)}
           request={add}
           onClose={() => setAdd(null)}
         />

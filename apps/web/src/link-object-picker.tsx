@@ -1,16 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { activeCatalog, inCatalog, linkSearchCatalogs } from './catalog-scope'
+import { useCatalogsQuery } from './catalog-list'
 import { Command, CommandInput, CommandItem, CommandList } from './components/ui/command'
 import { Kbd } from './components/ui/kbd'
 import { Portal } from './components/ui/portal'
 import { MetaChip } from './chips'
 import { readFrecency, touch } from './frecency'
 import { copy, uiLanguage } from './i18n'
-import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerRows, visibleText, type LinkDirection, type LinkHit } from './link-choices'
+import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerRows, resolveTypeTokens, visibleText, type LinkDirection, type LinkHit } from './link-choices'
 import { pushLinkUi } from './link-ui'
 import { paletteKeyEffect, type PaletteKeyEffect } from './palette-core'
 import { groupTitle, readPaletteMemory, rememberPaletteItem, resultAnnouncement, type PaletteItem } from './palette-model'
+
+async function searchLinkCandidates(query: string, catalogKeys: string[]) {
+  const search = (key: string) => {
+    const run = () => api.get('/v1/search', { params: { query: { q: query, per_page: 8, lang: uiLanguage } } })
+    return key ? inCatalog(key, run) : run()
+  }
+  if (catalogKeys.length <= 1) return search(catalogKeys[0] ?? '')
+  const pages = await Promise.all(catalogKeys.map(search))
+  const hits = pages.flatMap((page) => ((page as { hits?: Json[] }).hits ?? []))
+  return { ...pages[0], hits }
+}
 
 export function LinkObjectPicker({
   sourceId,
@@ -43,9 +56,18 @@ export function LinkObjectPicker({
     const timer = window.setTimeout(() => setDebounced(query), 120)
     return () => window.clearTimeout(timer)
   }, [query])
+  const catalogs = useCatalogsQuery()
+  const targetTypes = useMemo(
+    () => resolveTypeTokens(defs, relation?.targetTypes),
+    [defs, relation?.targetTypes],
+  )
+  const searchCatalogs = useMemo(
+    () => linkSearchCatalogs(catalogs.data, activeCatalog(), targetTypes),
+    [catalogs.data, targetTypes],
+  )
   const found = useQuery({
-    queryKey: ['link-search', debounced],
-    queryFn: () => api.get('/v1/search', { params: { query: { q: debounced, per_page: 8, lang: uiLanguage } } }),
+    queryKey: ['link-search', debounced, searchCatalogs],
+    queryFn: () => searchLinkCandidates(debounced, searchCatalogs),
     enabled: debounced.trim().length > 0,
   })
   const excluded = useMemo(() => new Set(excludeIds && excludeIds.length > 0 ? excludeIds : [sourceId]), [excludeIds, sourceId])
@@ -53,8 +75,8 @@ export function LinkObjectPicker({
     const rows = ((found.data?.hits as Json[]) ?? [])
       .map((hit) => linkHitFromDocument((hit.document as Json) ?? hit, defs))
       .filter((hit): hit is LinkHit => hit != null)
-    return filterLinkCandidates(rows, relation?.targetTypes, excluded)
-  }, [found.data, defs, excluded, relation?.targetTypes])
+    return filterLinkCandidates(rows, targetTypes, excluded)
+  }, [found.data, defs, excluded, targetTypes])
   const frecency = useMemo(() => readFrecency(), [query])
   const memory = useMemo(
     () =>
@@ -64,10 +86,10 @@ export function LinkObjectPicker({
           title: visibleText(item.title) || copy.nodeObject,
           subtitle: visibleText(item.subtitle),
         })),
-        relation?.targetTypes,
+        targetTypes,
         new Set(),
       ).filter((item) => !excluded.has(selectedId(item) ?? '')),
-    [query, excluded, relation?.targetTypes],
+    [query, excluded, targetTypes],
   )
   const rows = useMemo(
     () => linkPickerRows({ hits, query: debounced, frecency, memory, defs }),

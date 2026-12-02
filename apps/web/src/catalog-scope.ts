@@ -23,10 +23,50 @@ export function catalogKeyOf(
   const id = effectiveCatalogId(viewCatalogOverrideRef(state), workspaceCatalog ?? null)
   if (!id) return ''
   if (idToKey?.[id]) return idToKey[id]
-  if (id === MASTER_CATALOG_ID) return 'master'
-  // Non-master id without a key map: do not pretend master (that mixed SAP rows
-  // into Master e2e). Empty string means "catalogs list not ready yet".
-  return idToKey?.[id] ?? ''
+  if (id === MASTER_CATALOG_ID) return 'product'
+  // Another id without a key map stays unresolved until the catalogs list loads.
+  return ''
+}
+
+type CatalogTypeRow = { id?: string; key?: string; type_key?: string | null }
+
+/**
+ * Catalog a table should read.
+ *
+ * An explicit catalogOverride wins. Otherwise a table whose type is not the
+ * workspace catalog's type reads the single catalog bound to that type. Two
+ * catalogs of the same type stay on the workspace catalog.
+ */
+const TYPE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Saved views store a type id in `type_key`. Catalogs are bound by the key. */
+export function isTypeId(value: string): boolean {
+  return TYPE_ID.test(value)
+}
+
+export function tableCatalogKey(
+  state: unknown,
+  workspaceCatalog: CatalogRef | null,
+  catalogs: readonly CatalogTypeRow[] | undefined,
+  resolvedTypeKey = '',
+): string {
+  const idToKey: Record<string, string> = {}
+  for (const row of catalogs ?? []) {
+    if (row.id && row.key) idToKey[row.id] = row.key
+  }
+  if (viewCatalogOverrideRef(state)) return catalogKeyOf(state, workspaceCatalog, idToKey)
+  const stored = state && typeof state === 'object' && typeof (state as { type_key?: unknown }).type_key === 'string'
+    ? (state as { type_key: string }).type_key
+    : ''
+  // Saved views store the type id in type_key. Catalogs are bound by the key.
+  const typeKey = resolvedTypeKey || (stored && !isTypeId(stored) ? stored : '')
+  const workspaceId = workspaceCatalog?.catalogId ?? ''
+  const workspaceType = (catalogs ?? []).find((row) => row.id === workspaceId)?.type_key ?? null
+  if (typeKey && workspaceType && workspaceType !== typeKey) {
+    const matches = (catalogs ?? []).filter((row) => row.type_key === typeKey && row.key)
+    if (matches.length === 1) return matches[0].key ?? ''
+  }
+  return catalogKeyOf(state, workspaceCatalog, idToKey)
 }
 
 export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
@@ -35,19 +75,30 @@ export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
 }
 
 /**
- * Runs `fn` so the API fetch wrapper scopes it to `catalog` key.
- * The catalog is read synchronously when the request starts, before the first await.
+ * Catalogs for requests started inside `inCatalog`.
+ * The OpenAPI client awaits its middleware before calling fetch, so a module
+ * flag restored in `finally` is already gone when the URL is built. The API
+ * client takes a slot synchronously and stamps it on the request instead.
+ */
+const requestSlots: string[] = []
+
+/**
+ * Runs `fn` so the API client scopes the request it starts to `catalog`.
+ * `fn` must start that request before its first await.
  */
 export function inCatalog<T>(catalog: string, fn: () => Promise<T>): Promise<T> {
-  const previous = active
-  active = catalog
-  let pending: Promise<T>
+  if (!catalog) return fn()
+  requestSlots.push(catalog)
   try {
-    pending = fn()
+    return fn()
   } finally {
-    active = previous
+    if (requestSlots[requestSlots.length - 1] === catalog) requestSlots.pop()
   }
-  return pending
+}
+
+/** Catalog for the request `api.get`/`post` is building right now, if `inCatalog` started it. */
+export function takeRequestCatalog(): string | undefined {
+  return requestSlots.shift()
 }
 
 export function activeCatalog(): string {
@@ -105,8 +156,36 @@ export function peerLinkCatalog(sourceCatalog: string, viewCatalog: string): str
   return sourceCatalog || viewCatalog
 }
 
-/** Prefixes a data path with the active catalog, including `master`. */
-export function scopePath(pathname: string): string {
-  if (!active || !needsCatalog(pathname)) return pathname
-  return `/v1/catalogs/${active}${pathname.slice(3)}`
+/**
+ * Catalog keys a link picker should search.
+ *
+ * The active catalog is enough when it already stores the target type.
+ * A relation that names no type searches every catalog, with the active one
+ * first. Otherwise search the catalogs bound to the target type. Names are
+ * not special; only `type_key` is.
+ */
+export function linkSearchCatalogs(
+  rows: readonly { key?: string; type_key?: string | null }[] | undefined,
+  active: string,
+  targetTypes: readonly string[] | undefined,
+): string[] {
+  // A picker that has not named a target type still has to see peers that
+  // live in another catalog. The active catalog stays first.
+  if (!targetTypes || targetTypes.length === 0) {
+    const keys = (rows ?? []).flatMap((row) => (row.key ? [row.key] : []))
+    if (keys.length === 0) return [active]
+    return keys.includes(active) ? [active, ...keys.filter((key) => key !== active)] : keys
+  }
+  const activeType = rows?.find((row) => row.key === active)?.type_key
+  if (activeType && targetTypes.includes(activeType)) return [active]
+  const matched = (rows ?? [])
+    .filter((row) => row.key && row.type_key && targetTypes.includes(row.type_key))
+    .map((row) => row.key as string)
+  return matched.length > 0 ? matched : [active]
+}
+
+/** Prefixes a data path with a catalog key. Defaults to the shell catalog. */
+export function scopePath(pathname: string, catalog = active): string {
+  if (!catalog || !needsCatalog(pathname)) return pathname
+  return `/v1/catalogs/${catalog}${pathname.slice(3)}`
 }

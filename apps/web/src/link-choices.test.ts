@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkBulkConfirmMessage, linkCardinalityMessage, linkDragDenial, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
+import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkBulkConfirmMessage, linkCardinalityMessage, linkDragDenial, linkEndKeys, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
 import type { Json } from './api'
 
 const defs: Json = {
@@ -65,6 +65,29 @@ describe('allowed link types', () => {
 
   it('has no link type between a product and a supplier', () => {
     expect(allowedLinks(defs, 'product', 'supplier')).toEqual([])
+  })
+
+  it('uses stored end keys when the other type is not in this catalog', () => {
+    const projected: Json = {
+      types: [
+        { id: 'type-article', key: 'article', kind: 'entity' },
+        {
+          id: 'link-articles',
+          key: 'product_articles',
+          kind: 'link',
+          link: {
+            from_types: ['type-product'],
+            to_types: ['type-article'],
+            from_type_keys: ['product'],
+            to_type_keys: ['article'],
+            from_label: { labels: { en: 'Product' } },
+            to_label: { labels: { en: 'Articles' } },
+          },
+        },
+      ],
+    }
+    expect(linkEndKeys(projected, (projected.types as Json[])[1]?.link as Json, 'from')).toEqual(['product'])
+    expect(allowedLinks(projected, 'article', 'product')[0]?.targetTypes).toEqual(['product'])
   })
 
   it('names both types when nothing can link, and what each type can link to', () => {

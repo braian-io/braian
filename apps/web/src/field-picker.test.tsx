@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { FieldPicker } from './field-picker'
 import { columnPrefsHasOverride, ensureSystemColumns, orderHiddenToDocument, prefsToOrderHidden, type ColumnPrefsResponse, type SystemViewColumn } from './column-prefs'
 import { ObjectTable, type PanesSession } from './panes'
@@ -95,8 +96,8 @@ beforeEach(() => {
         return json(prefsDocument)
       }
       if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-      if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+      if (matchesRoute(url, '/v1/definitions')) {
         return json({
           languages: ['en'],
           types: [
@@ -308,8 +309,8 @@ describe('ObjectTable column prefs', () => {
           return json(stored)
         }
         if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [{ id: product, key: 'product', labels: { en: 'Product' }, singular: { en: 'Product' }, plural: { en: 'Products' }, key_attribute: 'sku', attributes: [] }],
@@ -361,8 +362,8 @@ describe('ObjectTable column prefs', () => {
           return json(stored)
         }
         if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [{ id: product, key: 'product', labels: { en: 'Product' }, singular: { en: 'Product' }, plural: { en: 'Products' }, key_attribute: 'sku', attributes: [] }],
@@ -462,8 +463,8 @@ describe('ObjectTable column prefs', () => {
           return json(serverDoc)
         }
         if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [
@@ -656,8 +657,8 @@ describe('ObjectTable column prefs', () => {
           return json(stored)
         }
         if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [
@@ -715,8 +716,8 @@ describe('ObjectTable column prefs', () => {
           return json(prefsDocument)
         }
         if (url.includes('/attribute-paths')) return json({ paths, system_columns: systemColumns })
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [{ id: product, key: 'product', labels: { en: 'Product' }, singular: { en: 'Product' }, plural: { en: 'Products' }, key_attribute: 'sku', attributes: [] }],
@@ -777,8 +778,8 @@ describe('ObjectTable column prefs', () => {
             system_columns: systemColumns,
           })
         }
-        if (url.includes('/v1/search')) return json({ found: 0, hits: [] })
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/search')) return json({ found: 0, hits: [] })
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({
             languages: ['en'],
             types: [{ id: product, key: 'product', labels: { en: 'Product' }, singular: { en: 'Product' }, plural: { en: 'Products' }, key_attribute: 'number', attributes: [] }],

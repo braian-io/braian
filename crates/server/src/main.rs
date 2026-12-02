@@ -34,8 +34,8 @@ enum Command {
     Seed,
     /// Move the food demo into Product, Item and Supplier.
     ///
-    /// Does not run on startup. `braian seed` runs it only when
-    /// `BRAIAN_DEMO_CATALOG_SPLIT=on`.
+    /// API, indexer and seed startup run the same step when the stored model
+    /// has the demo types. This command runs it on its own.
     SplitDemoCatalogs,
     /// API, indexer and seed.
     All,
@@ -98,7 +98,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::SplitDemoCatalogs => {
             let store = connect().await?;
-            seed::split_demo_catalogs_now(&store).await
+            seed::ensure_demo_catalogs_on_startup(&store).await
         }
         Command::PurgeDeleted => {
             let store = connect().await?;
@@ -197,6 +197,10 @@ async fn connect() -> anyhow::Result<Store> {
         std::env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL is not set"))?;
     let store = Store::connect(&database_url).await?;
     maintain::startup(&store).await?;
+    // Moves a mixed installation catalog into Product, Item and Supplier when
+    // that demo model is already stored. A database without those types is left
+    // alone. Seed calls the same split before it writes.
+    seed::ensure_demo_catalogs_on_startup(&store).await?;
     Ok(store)
 }
 

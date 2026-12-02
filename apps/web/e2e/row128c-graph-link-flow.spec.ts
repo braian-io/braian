@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { demoCredentials } from './demo'
-import { mainTable, paneWithTab } from './ui'
+import { mainTable, openDemoWorkspace, paneWithTab } from './ui'
 
 const shots = process.env.BRAIAN_ROW128C_SHOTS
   ? resolve(process.env.BRAIAN_ROW128C_SHOTS)
@@ -44,7 +44,7 @@ async function seedRecent(page: Page) {
 }
 
 async function openObjectGraph(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  await openDemoWorkspace(page, item.title)
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -57,7 +57,7 @@ async function openObjectGraph(page: Page, item: { title: string; key: string })
 }
 
 async function openObjectDetail(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  await openDemoWorkspace(page, item.title)
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -265,7 +265,7 @@ test('Detail and Graph open the same picker; filtering, exclusion and the write 
   await shot(page, 'graph-create-dialog')
 
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await page.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
@@ -285,7 +285,7 @@ test('Detail and Graph open the same picker; filtering, exclusion and the write 
   await expect(page.getByTestId('link-picker')).toHaveCount(0)
 
   expect(body.id, 'created link id').toBeTruthy()
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 })
 

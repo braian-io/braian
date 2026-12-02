@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   MASTER_CATALOG_ID,
   PRODUCTS_WORKSPACE_ID,
-  SAP_CATALOG_ID,
+  ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
   waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
@@ -27,7 +27,7 @@ async function waitForCatalogs(page: Page) {
         if (!res.ok) return [] as { key?: string }[]
         return (await res.json()) as { key?: string }[]
       })
-      return Array.isArray(response) && response.some((row) => row.key === 'sap')
+      return Array.isArray(response) && response.some((row) => row.key === 'item')
     }, { timeout: 30_000 })
     .toBe(true)
 }
@@ -39,45 +39,6 @@ async function pickCatalog(page: Page, name: RegExp) {
   const menu = page.getByTestId('catalog-selector-menu')
   await expect(menu).toBeVisible()
   await menu.getByRole('menuitem', { name }).click()
-}
-
-const SOURCES_WORKSPACE_ID = '018f2000-0000-7000-8000-000000000008'
-
-async function ensureSourcesWorkspaceSap(page: Page) {
-  const result = await page.evaluate(async ({ workspaceId }) => {
-    const catalogs = (await fetch('/v1/catalogs', { credentials: 'include' }).then((res) => res.json())) as {
-      id?: string
-      key?: string
-    }[]
-    const sap = catalogs.find((row) => row.key === 'sap')
-    if (!sap?.id) return { ok: false, step: 'sap' }
-    const get = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
-    if (!get.ok) return { ok: false, step: 'get', status: get.status }
-    const ws = await get.json() as {
-      name?: string
-      locked?: boolean
-      share_token?: string | null
-      layout?: unknown
-      catalog?: { catalogId?: string }
-    }
-    if (ws.catalog?.catalogId === sap.id) return { ok: true, skipped: true }
-    const post = await fetch('/v1/workspaces', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        id: workspaceId,
-        name: ws.name ?? 'Sources',
-        locked: ws.locked ?? false,
-        share_token: ws.share_token ?? undefined,
-        layout: ws.layout ?? {},
-        catalog: { catalogId: sap.id },
-      }),
-    })
-    if (!post.ok) return { ok: false, step: 'post', status: post.status }
-    return { ok: true }
-  }, { workspaceId: SOURCES_WORKSPACE_ID })
-  if (!result.ok) throw new Error(`ensureSourcesWorkspaceSap failed: ${JSON.stringify(result)}`)
 }
 
 async function ensureProductsViewNoOverride(page: Page) {
@@ -143,11 +104,11 @@ test('header catalog selector switches the workspace catalog', async ({ page }) 
   await expect(page.getByTestId('catalog-chip')).toHaveCount(0)
   const selector = page.getByTestId('catalog-selector')
   await expect(selector).toBeVisible()
-  await expect(selector).toContainText(/Master catalog/i)
+  await expect(selector).toContainText(/Product/i)
   await waitForCatalogs(page)
   await page.screenshot({ path: 'test-results/117-header-before.png' })
-  await pickCatalog(page, /SAP ERP/)
-  await expect(selector).toContainText(/SAP/i)
+  await pickCatalog(page, /^Item$/)
+  await expect(selector).toContainText(/Item/i)
   await page.screenshot({ path: 'test-results/117-header-after.png' })
   await expect(page.getByTestId('catalog-chip')).toHaveCount(0)
 })
@@ -181,73 +142,69 @@ test('Ctrl+K Switch catalog opens straight into the catalog list', async ({ page
   await expect(palette.getByRole('option', { name: /^Switch catalog/ })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.locator('.crumb')).toContainText(/Switch catalog/i)
-  await expect(palette.getByRole('option', { name: /SAP ERP/ })).toBeVisible()
+  await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await page.screenshot({ path: 'test-results/117-palette-switch-catalog.png' })
   await expect(palette.getByRole('option', { name: /On selected object/i })).toHaveCount(0)
-  const overrideSave = waitForViewCatalogOverridePost(page, SAP_CATALOG_ID)
-  await palette.getByRole('option', { name: /SAP ERP/ }).click()
+  const overrideSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
+  await palette.getByRole('option', { name: /^Item\b/ }).click()
   await overrideSave
   // A focused view gets an override; the header picker stays workspace-global.
-  await expect(label).toHaveText('All Products · Food · SAP ERP')
-  await expect(page.getByTestId('catalog-selector')).toContainText(/Master catalog/i)
+  await expect(label).toHaveText('All Products · Food · Item')
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
 })
 
 test('pane-source differs label; override survives a global switch', async ({ page }) => {
   await login(page)
-  await ensureProductsViewNoOverride(page)
+  await setProductsViewCatalogOverride(page, ITEM_CATALOG_ID)
+  await page.reload()
+  await expect(page.getByTestId('workspace')).toBeVisible()
   await waitForCatalogs(page)
-  await ensureSourcesWorkspaceSap(page)
-  await page.locator('nav.tabs').getByRole('button', { name: 'Sources' }).click()
-  await expect
-    .poll(async () => page.getByTestId('catalog-selector').innerText(), { timeout: 30_000 })
-    .toMatch(/SAP/i)
-  // Object table seed title is "SAP" but the dock labels it by type plural "Products".
-  await page.locator('.pane-tab-list').getByRole('button', { name: 'Products', exact: true }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: /Products/ }).click()
+  await mainTable(page).click({ position: { x: 24, y: 24 } })
   const label = page.locator('.pane.focused').getByTestId('view-source-label')
-  await expect(label).toBeVisible()
-  await expect(label).toContainText(/All Products/)
-  await expect(label).not.toContainText('·')
+  await expect(label).toContainText('All Products · Food · Item')
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
 
-  await pickCatalog(page, /Master catalog/)
-  await expect(page.getByTestId('catalog-selector')).toContainText(/Master catalog/i)
-  // Override stays SAP: label shows the differ suffix, and the view document is untouched.
-  await expect(label).toContainText(/All Products · SAP/)
-  // No GET /v1/views/{id}; the override lives on the workspace document's views[].
-  const override = await page.evaluate(async () => {
-    const res = await fetch('/v1/workspaces/018f2000-0000-7000-8000-000000000008', { credentials: 'include' })
+  await pickCatalog(page, /^Item$/)
+  await expect(page.getByTestId('catalog-selector')).toContainText(/^Item/)
+  await expect(label).toHaveText('All Products · Food')
+
+  await pickCatalog(page, /^Product$/)
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
+  await expect(label).toContainText('All Products · Food · Item')
+  await page.screenshot({ path: 'test-results/117-pane-source-differs.png' })
+  await expect(page.getByTestId('catalog-chip')).toHaveCount(0)
+
+  const stored = await page.evaluate(async () => {
+    const res = await fetch('/v1/workspaces/018f2000-0000-7000-8000-000000000003', { credentials: 'include' })
     if (!res.ok) return { ok: false, status: res.status }
     const ws = await res.json() as {
       catalog?: { catalogId?: string }
       views?: { id?: string; state?: { catalogOverride?: { catalogId?: string } } }[]
     }
-    const view = (ws.views ?? []).find((row) => row.id === '018f2000-0000-7000-8000-000000000801')
+    const view = (ws.views ?? []).find((row) => row.id === '018f2000-0000-7000-8000-000000000302')
     return {
       ok: true,
       workspaceCatalog: ws.catalog?.catalogId ?? null,
       override: view?.state?.catalogOverride?.catalogId ?? null,
     }
   })
-  expect(override).toEqual({
+  expect(stored).toEqual({
     ok: true,
     workspaceCatalog: '018f1000-0000-7000-8000-000000000001',
-    override: '018f1000-0000-7000-8000-000000000002',
+    override: '018f1000-0000-7000-8000-00000000c011',
   })
-  await page.screenshot({ path: 'test-results/117-pane-source-differs.png' })
-  await expect(page.getByTestId('catalog-chip')).toHaveCount(0)
-
-  await pickCatalog(page, /SAP ERP/)
-  await expect(label).toContainText(/All Products/)
-  await expect(label).not.toContainText('·')
 })
 
-test('sources workspace lists the source catalogs', async ({ page }) => {
+test('catalogs workspace lists Product, Item and Supplier', async ({ page }) => {
   await login(page)
-  await page.locator('nav.tabs').getByRole('button', { name: 'Sources' }).click()
-  // The pane-source spec above activates the center "Products" (SAP) tab and that
-  // active tab persists in the shared e2e DB. Open Catalogs.
-  await page.locator('.pane-tab-list').getByRole('button', { name: 'Catalogs', exact: true }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
   const catalogsTable = page.getByTestId('catalogs-table-chrome')
   await expect(catalogsTable).toBeVisible()
-  await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="sap"]')).toContainText('SAP ERP')
-  await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="supplier-nordic"]')).toContainText('Supplier Nordic')
+  await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="product"]')).toContainText('Product')
+  await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="item"]')).toContainText('Item')
+  await expect(catalogsTable.locator('[data-testid="catalog-row"][data-key="supplier"]')).toContainText('Supplier')
+  await expect(catalogsTable.locator('[data-key="sap"]')).toHaveCount(0)
+  await expect(catalogsTable.locator('[data-key="supplier-nordic"]')).toHaveCount(0)
+  await expect(catalogsTable.locator('[data-key="supplier-alpine"]')).toHaveCount(0)
 })

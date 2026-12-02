@@ -34,7 +34,7 @@ test('arrow keys choose a target and Enter creates the link', async ({ page }) =
   await choose(page, 'ART-COFFEE-250')
   await shot(page, 'link-picker-dark.png')
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/item/links') && response.request().method() === 'POST',
   )
   await page.keyboard.press('Enter')
   const dialog = page.getByTestId('link-create-dialog')
@@ -46,7 +46,7 @@ test('arrow keys choose a target and Enter creates the link', async ({ page }) =
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-COFFEE-250' })).toBeVisible()
   await expect(add).toBeFocused()
   const body = (await (await created).json()) as { id?: string }
-  if (body.id) await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  if (body.id) await page.request.delete(`/v1/catalogs/item/links/${body.id}`)
 })
 
 test('a section picker only offers the relation target type', async ({ page }) => {
@@ -114,8 +114,9 @@ test('the light theme shows the same picker and dialog', async ({ page }) => {
 })
 
 async function open(page: Page, key: string) {
+  const workspace = key.startsWith('PROD-') ? 'Products' : 'Items'
   const title = key.startsWith('PROD-') ? 'Products' : 'Articles'
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${title}`) }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
   const pane = paneWithTab(page, title)
   await pane.getByTestId('quick-filter').fill(key)
   const row = pane.getByTestId('object-row').filter({ hasText: key }).first()

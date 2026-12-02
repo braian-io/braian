@@ -59,7 +59,7 @@ async function openSelection(page: Page, host: Locator, name: string) {
 function watchSelectionSearches(page: Page) {
   const filters: string[] = []
   page.on('request', (request) => {
-    if (request.method() !== 'GET' || !request.url().includes('/v1/catalogs/master/search')) return
+    if (request.method() !== 'GET' || !request.url().includes('/v1/catalogs/item/search')) return
     const filter = new URL(request.url()).searchParams.get('filter') ?? ''
     if (filter.includes('organic_eu') && filter.includes('groups:=')) filters.push(filter)
   })

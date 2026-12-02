@@ -1,4 +1,6 @@
 import { ApiError, api, jsonRecord, type Json } from './api'
+import { catalogKeyForType } from './catalog-list'
+import { inCatalog } from './catalog-scope'
 import { aiMode } from './ai-mode'
 import { copy } from './i18n'
 import { publishProposal } from './proposal-bus'
@@ -92,7 +94,8 @@ export async function submitLinks(bodies: LinkWrite[]): Promise<LinkSubmitResult
   for (const body of bodies) {
     let result: unknown
     try {
-      result = await api.post('/v1/links', { body })
+      const catalog = await catalogForFromObject(body.from_id)
+      result = await inCatalog(catalog, () => api.post('/v1/links', { body }))
     } catch (error) {
       return {
         outcome: 'partial',
@@ -130,10 +133,11 @@ export async function replaceConflictingLink(
   const current = await api.get('/v1/objects/{id}', { params: { path: { id } } })
   const version = Number(jsonRecord(current)?.version)
   if (!(version > 0)) throw new Error(copy.linkReplaceMissing)
-  const result = await api.patch('/v1/links/{id}', {
+  const catalog = await catalogForFromObject(body.from_id)
+  const result = await inCatalog(catalog, () => api.patch('/v1/links/{id}', {
     params: { path: { id }, header: { 'If-Match': version } },
     body: { from_id: body.from_id, to_id: body.to_id, values: body.values },
-  })
+  }))
   const next = Number(jsonRecord(result)?.version)
   return { body, id, version: Number.isFinite(next) && next > 0 ? next : version + 1, label: '' }
 }
@@ -197,14 +201,27 @@ async function deleteIfUnchanged(link: CreatedLink): Promise<'undone' | 'kept'> 
       version = Number(jsonRecord(current)?.version)
       if (!(version > 0)) throw new Error(copy.validation)
     }
-    await api.delete('/v1/links/{id}', {
+    const catalog = await catalogForFromObject(link.body.from_id)
+    await inCatalog(catalog, () => api.delete('/v1/links/{id}', {
       params: { path: { id: link.id }, header: { 'If-Match': version } },
-    })
+    }))
     return 'undone'
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 410)) return 'undone'
     if (error instanceof ApiError && error.status === 409) return 'kept'
     throw error
+  }
+}
+
+/** Link objects are stored in the from-object's catalog, not the open workspace. */
+async function catalogForFromObject(id: string): Promise<string> {
+  if (!id) return ''
+  try {
+    const object = await api.get('/v1/objects/{id}', { params: { path: { id } } })
+    return catalogKeyForType(String(jsonRecord(object)?.type ?? ''))
+  } catch {
+    // A caller that only stubs the write still saves in the active catalog.
+    return ''
   }
 }
 

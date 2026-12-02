@@ -26,7 +26,7 @@ async function waitForCatalogs(page: Page) {
         if (!res.ok) return [] as { key?: string }[]
         return (await res.json()) as { key?: string }[]
       })
-      return Array.isArray(response) && response.some((row) => row.key === 'sap')
+      return Array.isArray(response) && response.some((row) => row.key === 'item')
     }, { timeout: 30_000 })
     .toBe(true)
 }
@@ -66,8 +66,8 @@ test('rapid catalog switches keep the last view override after reload', async ({
   await focusProductsTable(page)
   await waitForCatalogs(page)
 
-  await switchFocusedCatalog(page, /SAP ERP/)
-  await switchFocusedCatalog(page, /Master catalog/)
+  await switchFocusedCatalog(page, /^Item\b/)
+  await switchFocusedCatalog(page, /^Product\b/)
 
   await expect
     .poll(async () => (await storedProductsViewOverride(page)).override, { timeout: 30_000 })

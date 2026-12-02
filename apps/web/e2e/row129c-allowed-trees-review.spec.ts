@@ -42,7 +42,7 @@ async function openDataModel(page: Page) {
 }
 
 async function draft(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/model/draft')
+  const response = await page.request.get('/v1/catalogs/product/model/draft')
   return (await response.json()) as {
     count?: number
     steps?: Array<{ op?: string; type_key?: string; structures?: string[] }>
@@ -50,7 +50,7 @@ async function draft(page: Page) {
 }
 
 async function definitions(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/definitions')
+  const response = await page.request.get('/v1/catalogs/product/definitions')
   return (await response.json()) as {
     types?: Array<{ key?: string; singular?: { en?: string }; plural?: { en?: string }; structures?: string[] }>
     structures?: Array<{ id?: string; key?: string; labels?: { en?: string }; groups?: Array<{ key?: string }> }>
@@ -97,7 +97,7 @@ async function createFixture(page: Page) {
   const structureKey = `row129c_${stamp}`
   const groupKey = `group_${stamp}`
   const label = `Row129c ${stamp}`
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: {
       steps: [
         { op: 'create_structure', key: structureKey, label },
@@ -106,7 +106,7 @@ async function createFixture(page: Page) {
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const afterSetup = await definitions(page)
   const fixture = afterSetup.structures?.find((item) => item.key === structureKey)
@@ -117,11 +117,11 @@ async function createFixture(page: Page) {
 async function createStructure(page: Page, label: string) {
   const stamp = `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`
   const structureKey = `row129c_del_${stamp}`
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: { steps: [{ op: 'create_structure', key: structureKey, label }] },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const body = await definitions(page)
   const fixture = body.structures?.find((item) => item.key === structureKey)
@@ -144,11 +144,11 @@ async function deleteStructure(page: Page, structureKey: string) {
 async function restoreArticle(page: Page, plural: string) {
   if (!plural || (await pluralOf(page)) === plural) return
   const key = await articleKey(page)
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: { operation: 'model.update_type', args: { key, language: 'en', plural } },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
 }
 
@@ -156,20 +156,20 @@ async function removeFixture(page: Page, structureKey: string, baseline: string[
   const current = await definitions(page)
   const ownedId = current.structures?.find((item) => item.key === structureKey)?.id
   if (ownedId && (await productStructures(page)).includes(ownedId)) {
-    await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { operation: 'model.set_structures', args: { type_key: 'product', structures: baseline } },
     })
-    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   }
   await deleteStructure(page, structureKey)
   if (((await draft(page)).count ?? 0) > 0) {
-    await page.request.delete('/v1/catalogs/master/model/draft')
+    await page.request.delete('/v1/catalogs/product/model/draft')
   }
 }
 
 async function discardDraft(page: Page) {
   if (((await draft(page)).count ?? 0) > 0) {
-    await page.request.delete('/v1/catalogs/master/model/draft')
+    await page.request.delete('/v1/catalogs/product/model/draft')
   }
 }
 
@@ -180,7 +180,7 @@ test('the review lists an earlier unsaved step and saves only after one approval
   let savePosts = 0
   let directPut = 0
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/v1/catalogs/master/model/draft/save')) savePosts += 1
+    if (request.method() === 'POST' && request.url().includes('/v1/catalogs/product/model/draft/save')) savePosts += 1
     if (request.method() === 'PUT' && /\/v1\/(types|structures)/.test(request.url())) directPut += 1
   })
 
@@ -196,7 +196,7 @@ test('the review lists an earlier unsaved step and saves only after one approval
     const articleKeyValue = await articleKey(page)
 
     fixture = await createFixture(page)
-    const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { operation: 'model.update_type', args: { key: articleKeyValue, language: 'en', plural: 'ArticlesX' } },
     })
     expect(staged.ok(), await staged.text()).toBeTruthy()
@@ -223,7 +223,7 @@ test('the review lists an earlier unsaved step and saves only after one approval
     await page.screenshot({ path: `${shots}/row129c-01-all-steps.png` })
 
     const saved = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/draft/save') && response.request().method() === 'POST')
     await dialog.getByTestId('confirm-review').click()
     expect((await saved).ok()).toBeTruthy()
     await expect(dialog).toHaveCount(0)
@@ -260,7 +260,7 @@ test('Cancel reverts the checkbox and the unsaved count before the remove reques
     fixture = await createFixture(page)
     await openProductAttributes(page)
 
-    await page.route('**/v1/catalogs/master/model/draft/steps', async (route) => {
+    await page.route('**/v1/catalogs/product/model/draft/steps', async (route) => {
       let requestBody: { remove?: number } | undefined
       try {
         requestBody = route.request().postDataJSON() as { remove?: number }
@@ -308,14 +308,14 @@ test('Cancel keeps an earlier set_structures step on the same type', async ({ pa
   let loggedIn = false
   let deletes = 0
   page.on('request', (request) => {
-    if (request.method() === 'DELETE' && request.url().includes('/v1/catalogs/master/model/draft')) deletes += 1
+    if (request.method() === 'DELETE' && request.url().includes('/v1/catalogs/product/model/draft')) deletes += 1
   })
   try {
     await login(page)
     loggedIn = true
     expect((await draft(page)).count ?? 0).toBe(0)
     fixture = await createFixture(page)
-    const foreign = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    const foreign = await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { operation: 'model.set_structures', args: { type_key: 'product', structures: fixture.baseline } },
     })
     expect(foreign.ok(), await foreign.text()).toBeTruthy()

@@ -19,8 +19,7 @@ async function command(page: Page, query: string) {
 }
 
 async function openCatalogsTable(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: 'Sources' }).click()
-  await page.locator('.pane-tab-list').getByRole('button', { name: 'Catalogs', exact: true }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
   const table = page.getByTestId('catalogs-table-chrome')
   await expect(table).toBeVisible()
   return table
@@ -53,10 +52,10 @@ async function editCell(page: Page, table: Locator, row: Locator, columnId: 'key
 }
 
 async function deleteCatalog(page: Page, key: string) {
-  await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: { steps: [{ op: 'delete_catalog', key }] },
   })
-  await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
 }
 
 test('catalogs table creates, renames and deletes a source catalog', async ({ page }) => {

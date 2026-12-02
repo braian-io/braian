@@ -86,7 +86,7 @@ test.describe('no success toasts', () => {
     await dialog.getByTestId('new-number').fill(number)
     await dialog.getByTestId('new-name').fill(number)
     const created = page.waitForResponse((response) =>
-      response.request().method() === 'POST' && response.url().includes('/v1/catalogs/master/objects'))
+      response.request().method() === 'POST' && response.url().includes('/v1/catalogs/product/objects'))
     await dialog.getByTestId('create-object').click()
     expect((await created).ok()).toBeTruthy()
     await expect(dialog).toBeHidden()
@@ -97,7 +97,7 @@ test.describe('no success toasts', () => {
   test('linking shows in-pane feedback without a floating notice', async ({ page }) => {
     test.setTimeout(120_000)
     await login(page)
-    await page.locator('nav.tabs').getByRole('button', { name: /^Articles/ }).click()
+    await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
     const articles = mainTable(page, 'Articles')
     await unlinkProductArticles(page, articles, 'ART-OAT-1L')
     await expect(articles.getByTestId('object-row').first()).toBeVisible()
@@ -136,7 +136,7 @@ test.describe('no success toasts', () => {
     test.setTimeout(120_000)
     const number = `NT-DEL-${Date.now().toString().slice(-7)}`
     await login(page)
-    const created = await page.request.post('/v1/catalogs/master/objects', {
+    const created = await page.request.post('/v1/catalogs/product/objects', {
       data: {
         type: 'product',
         groups: { food: 'bread' },
@@ -178,7 +178,7 @@ async function unlinkProductArticles(page: Page, table: Locator, key: string) {
     if (side.link_type !== 'product_articles') continue
     for (const link of side.links ?? []) {
       if (!link.id) continue
-      await page.request.delete(`/v1/catalogs/master/links/${link.id}`)
+      await page.request.delete(`/v1/catalogs/product/links/${link.id}`)
     }
   }
 }

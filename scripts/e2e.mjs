@@ -170,6 +170,7 @@ const specs = [
   'e2e/row252-catalogs-table.spec.ts',
   'e2e/row292-catalog-followups.spec.ts',
   'e2e/z-catalogs.spec.ts',
+  'e2e/row343-demo-catalogs.spec.ts',
   'e2e/readable-urls.spec.ts',
   'e2e/row129-allowed-trees.spec.ts',
   'e2e/row129c-allowed-trees-review.spec.ts',
@@ -419,6 +420,7 @@ const measuredSeconds = {
   'e2e/row252-catalogs-table.spec.ts': 8,
   'e2e/row292-catalog-followups.spec.ts': 6,
   'e2e/z-catalogs.spec.ts': 13,
+  'e2e/row343-demo-catalogs.spec.ts': 20,
   'e2e/readable-urls.spec.ts': 44,
   'e2e/row129-allowed-trees.spec.ts': 15,
   'e2e/row129c-allowed-trees-review.spec.ts': 23,
@@ -737,7 +739,7 @@ function waitExit(child) {
 async function warmDefinitions(apiPort) {
   const token = process.env.BRAIAN_DEMO_TOKEN
   if (!token) return
-  const url = `http://127.0.0.1:${apiPort}/v1/catalogs/master/definitions`
+  const url = `http://127.0.0.1:${apiPort}/v1/catalogs/product/definitions`
   const headers = { Authorization: `Bearer ${token}` }
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {

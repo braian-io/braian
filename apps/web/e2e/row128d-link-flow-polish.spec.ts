@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { demoCredentials } from './demo'
-import { mainTable, paneWithTab, waitDetailReady } from './ui'
+import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 const shots = process.env.BRAIAN_ROW128D_SHOTS
   ? resolve(process.env.BRAIAN_ROW128D_SHOTS)
@@ -26,7 +26,7 @@ async function login(page: Page) {
 }
 
 async function openObjectGraph(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  await openDemoWorkspace(page, item.title)
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -39,7 +39,7 @@ async function openObjectGraph(page: Page, item: { title: string; key: string })
 }
 
 async function openObjectDetail(page: Page, item: { title: string; key: string }) {
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${item.title}`) }).click()
+  await openDemoWorkspace(page, item.title)
   const pane = paneWithTab(page, item.title)
   await pane.getByTestId('quick-filter').fill(item.key)
   const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -174,13 +174,13 @@ async function expectWideDialog(page: Page, dialog: Locator) {
 
 async function confirmAndCleanup(page: Page, dialog: Locator) {
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
   await expect(dialog).toHaveCount(0)
   expect(body.id, 'created link id').toBeTruthy()
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 }
 
@@ -297,7 +297,7 @@ test('a newly created link shows its relation label on a readable graph', async 
   await menu.getByRole('menuitem', { name: 'Link Suppliers…', exact: true }).click()
   const dialog = await chooseSupplier(page)
   const created = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/links') && response.request().method() === 'POST',
+    (response) => response.url().includes('/v1/catalogs/product/links') && response.request().method() === 'POST',
   )
   await dialog.getByTestId('link-create-confirm').click()
   const body = (await (await created).json()) as { id?: string }
@@ -332,7 +332,7 @@ test('a newly created link shows its relation label on a readable graph', async 
   expect(label).toMatch(/^[A-Z]/)
   await shot(page, 'edge-label-visible')
 
-  const removed = await page.request.delete(`/v1/catalogs/master/links/${body.id}`)
+  const removed = await page.request.delete(`/v1/catalogs/product/links/${body.id}`)
   expect(removed.ok()).toBe(true)
 })
 

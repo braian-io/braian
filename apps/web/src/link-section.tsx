@@ -13,7 +13,7 @@ import { reportWriteError, writeErrorMessage } from './write-error'
 import { LinkAddFlow, type LinkAddRequest } from './link-add'
 import { LinkEditDialog } from './link-edit-dialog'
 import { LinkInlineCell } from './link-inline-cell'
-import { linkTypeFields } from './link-choices'
+import { linkEndKeys, linkTypeFields } from './link-choices'
 import { dispatchLinkDrop, endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, linkDropDecision, linkDropFromSection, readLinkDrag, setLinkDragHint } from './link-drag'
 
 type LinkItem = {
@@ -491,17 +491,17 @@ function sectionsFor(defs: Json | undefined, typeKey: string, links: LinkSide[])
   const types = ((defs?.types as Json[]) ?? []).filter((item) => item.kind === 'link')
   const mine = types.filter((item) => {
     const spec = item.link as Json | undefined
-    return idList(defs, spec?.from_types).includes(typeKey) || idList(defs, spec?.to_types).includes(typeKey)
+    return linkEndKeys(defs, spec, 'from').includes(typeKey) || linkEndKeys(defs, spec, 'to').includes(typeKey)
   })
   const rows: LinkSide[] = []
   for (const item of mine) {
     const key = String(item.key ?? '')
     const spec = item.link as Json | undefined
-    if (idList(defs, spec?.from_types).includes(typeKey)) {
-      rows.push(existing(links, key, 'out', labelOf(spec?.to_label, key), idList(defs, spec?.to_types)))
+    if (linkEndKeys(defs, spec, 'from').includes(typeKey)) {
+      rows.push(existing(links, key, 'out', labelOf(spec?.to_label, key), linkEndKeys(defs, spec, 'to')))
     }
-    if (idList(defs, spec?.to_types).includes(typeKey)) {
-      rows.push(existing(links, key, 'in', labelOf(spec?.from_label, key), idList(defs, spec?.from_types)))
+    if (linkEndKeys(defs, spec, 'to').includes(typeKey)) {
+      rows.push(existing(links, key, 'in', labelOf(spec?.from_label, key), linkEndKeys(defs, spec, 'from')))
     }
   }
   return rows
@@ -516,14 +516,6 @@ function existing(
 ): LinkSide {
   const found = links.find((item) => item.link_type === linkType && item.direction === direction)
   return found ? { ...found, label, targetTypes } : { link_type: linkType, label, direction, targetTypes, links: [] }
-}
-
-function idList(defs: Json | undefined, ids: unknown) {
-  const types = (defs?.types as Json[]) ?? []
-  return ((ids as unknown[]) ?? []).map((id) => {
-    const match = types.find((item) => String(item.id) === String(id))
-    return String(match?.key ?? id)
-  })
 }
 
 function labelOf(label: unknown, fallback: string) {

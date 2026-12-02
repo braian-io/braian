@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { matchesRoute } from './test-routes'
 import { copy } from './i18n'
 import { LIST_PREVIEW, OBJECT_NAV_DEBOUNCE_MS, OBJECT_PREFETCH_RADIUS } from './object-list-preview'
 import {
@@ -136,11 +137,11 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/search')) {
+      if (matchesRoute(url, '/v1/search')) {
         if (url.includes('group=groups')) return json({ groups: [] })
         return json(searchBody())
       }
-      if (url.includes('/v1/definitions')) {
+      if (matchesRoute(url, '/v1/definitions')) {
         return json({ types: [], attributes: [], unit_families: [], structures: [] })
       }
       if (url.includes('/v1/assortments')) return json({ assortments: [] })
@@ -290,7 +291,7 @@ describe('failed Detail load', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
-        if (url.includes('/v1/objects/')) {
+        if (matchesRoute(url, '/v1/objects/')) {
           if (mode.current === 'fail') return json({ detail: 'forced load failure' }, 500)
           if (mode.current === 'hang') await hang
           return json({
@@ -302,7 +303,7 @@ describe('failed Detail load', () => {
             links: [],
           })
         }
-        if (url.includes('/v1/definitions')) {
+        if (matchesRoute(url, '/v1/definitions')) {
           return json({ languages: ['en'], types: [], attributes: [], value_lists: [], unit_families: [], structures: [] })
         }
         if (url.includes('/v1/proposals')) return json({ proposals: [] })

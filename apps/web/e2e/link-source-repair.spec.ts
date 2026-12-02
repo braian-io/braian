@@ -21,7 +21,7 @@ test('Products pane in the Articles workspace lists rows after link repair', asy
   const listed = await page.request.get('/v1/workspaces')
   expect(listed.ok()).toBeTruthy()
   const { workspaces } = (await listed.json()) as { workspaces: Array<{ id: string; name: string }> }
-  const articles = workspaces.find((item) => item.name === 'Articles')
+  const articles = workspaces.find((item) => item.name === 'Items')
   expect(articles?.id).toBeTruthy()
 
   const workspace = await page.request.get(`/v1/workspaces/${articles!.id}`)
@@ -57,7 +57,7 @@ test('Products pane in the Articles workspace lists rows after link repair', asy
   // Reload so the workspace migration heals the link-bound pane on load.
   await page.reload()
   await expect(page.getByTestId('dock')).toBeVisible()
-  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const articlesTab = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await articlesTab.click()
   await expect(articlesTab).toHaveClass(/active/)
   const products = mainTable(page, 'Products')

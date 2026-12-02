@@ -210,7 +210,7 @@ test('object graph node menu still opens without globals', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
 
-  const tab = page.locator('nav.tabs').getByRole('button', { name: /^Articles/ })
+  const tab = page.locator('nav.tabs').getByRole('button', { name: /^Items/ })
   await tab.click()
   await expect(tab).toHaveClass(/active/)
   const articles = page.locator('section.pane').filter({

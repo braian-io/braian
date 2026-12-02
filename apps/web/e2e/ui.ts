@@ -116,6 +116,20 @@ async function showProductsInner(page: Page, title = 'Products') {
   await expect(rows.first()).toBeVisible({ timeout: 60_000 })
 }
 
+/** Workspace tab that holds a seeded object table. Article rows live in Items. */
+export function demoWorkspaceName(tableTitle: string): string {
+  return tableTitle === 'Articles' ? 'Items' : tableTitle
+}
+
+/**
+ * Open the workspace that owns this table.
+ * A peer pane titled Articles on Products is not that table.
+ */
+export async function openDemoWorkspace(page: Page, tableTitle: string) {
+  const workspace = demoWorkspaceName(tableTitle)
+  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+}
+
 /** Focus the Products table in the pane that owns the main object table. */
 export async function showProducts(page: Page, title = 'Products') {
   await showProductsInner(page, title)

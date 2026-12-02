@@ -94,7 +94,7 @@ async function reloadDock(page: Page) {
 
 async function waitForSearch(page: Page, text: string) {
   return page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/master/search') && response.url().includes(text) && response.ok(),
+    (response) => response.url().includes('/v1/catalogs/product/search') && response.url().includes(text) && response.ok(),
     { timeout: 30_000 },
   )
 }
@@ -178,7 +178,7 @@ test('Products search is not silently restored when the view is reopened', async
 
     // 3. Reload rehydrates the view row. A stale search must still not come back.
     // Use a fresh query: reusing `stale` here can be served from the React Query
-    // cache, so no new /v1/catalogs/master/search request would ever arrive.
+    // cache, so no new /v1/catalogs/product/search request would ever arrive.
     const reloadQuery = `ROW242-RELOAD-${Date.now()}`
     const reloadSearch = waitForSearch(page, reloadQuery)
     await reopened.getByTestId('quick-filter').fill(reloadQuery)

@@ -32,12 +32,12 @@ async function openProductAttributes(page: Page) {
 }
 
 async function draft(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/model/draft')
+  const response = await page.request.get('/v1/catalogs/product/model/draft')
   return (await response.json()) as { count?: number; steps?: Array<{ op?: string; key?: string }> }
 }
 
 async function definitions(page: Page) {
-  const response = await page.request.get('/v1/catalogs/master/definitions')
+  const response = await page.request.get('/v1/catalogs/product/definitions')
   return (await response.json()) as {
     types?: Array<{ key?: string; structures?: string[] }>
     structures?: Array<{ id?: string; key?: string; groups?: Array<{ key?: string }> }>
@@ -63,7 +63,7 @@ async function createFixture(page: Page) {
   const structureKey = `row129_${stamp}`
   const groupKey = `group_${stamp}`
   const label = `Row129 ${stamp}`
-  const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
     data: {
       steps: [
         { op: 'create_structure', key: structureKey, label },
@@ -72,7 +72,7 @@ async function createFixture(page: Page) {
     },
   })
   expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   expect(saved.ok(), await saved.text()).toBeTruthy()
   const afterSetup = await definitions(page)
   const fixture = afterSetup.structures?.find((item) => item.key === structureKey)
@@ -85,10 +85,10 @@ async function removeFixture(page: Page, structureKey: string, baseline: string[
   const current = await definitions(page)
   const ownedId = current.structures?.find((item) => item.key === structureKey)?.id
   if (ownedId && (await productStructures(page)).includes(ownedId)) {
-    await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { operation: 'model.set_structures', args: { type_key: 'product', structures: baseline } },
     })
-    await page.request.post('/v1/catalogs/master/model/draft/save', { data: {} })
+    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
   }
   const removed = await page.request.post('/v1/operations/model.delete_structure', {
     data: { structure: structureKey },
@@ -99,7 +99,7 @@ async function removeFixture(page: Page, structureKey: string, baseline: string[
     await page.request.post(`/v1/proposals/${proposalId}/accept`, { data: {} })
   }
   if (((await draft(page)).count ?? 0) > 0) {
-    await page.request.delete('/v1/catalogs/master/model/draft')
+    await page.request.delete('/v1/catalogs/product/model/draft')
   }
 }
 
@@ -110,7 +110,7 @@ test('an allowed-tree toggle reviews before it saves, and Cancel discards only t
   let savePosts = 0
   let directPut = 0
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/v1/catalogs/master/model/draft/save')) savePosts += 1
+    if (request.method() === 'POST' && request.url().includes('/v1/catalogs/product/model/draft/save')) savePosts += 1
     if (request.method() === 'PUT' && /\/v1\/(types|structures)/.test(request.url())) directPut += 1
   })
 
@@ -158,7 +158,7 @@ test('an allowed-tree toggle reviews before it saves, and Cancel discards only t
     await page.screenshot({ path: `${shots}/row129-00-allowed-trees-layout.png` })
 
     let delayDraft = true
-    await page.route('**/v1/catalogs/master/model/draft', async (route) => {
+    await page.route('**/v1/catalogs/product/model/draft', async (route) => {
       if (delayDraft && route.request().method() === 'GET') {
         await new Promise((resolve) => setTimeout(resolve, 1_200))
       }
@@ -175,7 +175,7 @@ test('an allowed-tree toggle reviews before it saves, and Cancel discards only t
     const dialog = page.getByTestId('review-dialog')
     await expect(dialog).toBeVisible({ timeout: 20_000 })
     delayDraft = false
-    await page.unroute('**/v1/catalogs/master/model/draft')
+    await page.unroute('**/v1/catalogs/product/model/draft')
     const review = await dialog.evaluate((element) => {
       const text = (id: string | null) => id ? document.getElementById(id)?.textContent ?? '' : ''
       return {
@@ -259,7 +259,7 @@ test('an allowed-tree toggle reviews before it saves, and Cancel discards only t
     const again = page.getByTestId('review-dialog')
     await expect(again).toBeVisible({ timeout: 15_000 })
     const save = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/draft/save') && response.request().method() === 'POST')
     await again.getByTestId('confirm-review').click()
     expect((await save).ok()).toBeTruthy()
     expect(savePosts).toBe(1)
@@ -280,7 +280,7 @@ test('an allowed-tree toggle reviews before it saves, and Cancel discards only t
     const restore = page.getByTestId('review-dialog')
     await expect(restore).toBeVisible({ timeout: 15_000 })
     const restoreSave = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/master/model/draft/save') && response.request().method() === 'POST')
+      response.url().includes('/v1/catalogs/product/model/draft/save') && response.request().method() === 'POST')
     await restore.getByTestId('confirm-review').click()
     expect((await restoreSave).ok()).toBeTruthy()
     await expect(restore).toHaveCount(0)
@@ -318,7 +318,7 @@ test('Cancel reverts only the allowed-tree step and keeps unrelated draft work',
     expect((await draft(page)).count ?? 0).toBe(0)
 
     fixture = await createFixture(page)
-    const staged = await page.request.post('/v1/catalogs/master/model/draft/steps', {
+    const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
       data: { operation: 'model.create_type', args: { key: unrelatedKey, label: 'Unrelated row129' } },
     })
     expect(staged.ok(), await staged.text()).toBeTruthy()

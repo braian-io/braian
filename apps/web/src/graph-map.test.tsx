@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Json } from './api'
 import {
   canOpenGraphNodeMenu,
+  defsForNodeType,
   clampLabelCenter,
   GraphMap,
   graphNodeMenuExtras,
@@ -120,6 +121,21 @@ describe('graph node menu gate', () => {
   it('rejects object and type nodes without a type key', () => {
     expect(canOpenGraphNodeMenu({ kind: 'object' })).toBe(false)
     expect(canOpenGraphNodeMenu({ kind: 'type' })).toBe(false)
+  })
+
+  it('uses the catalog bound to the node type for a peer menu', () => {
+    const articleOnly: Json = {
+      ...defs,
+      types: (defs.types as Json[]).filter((item) => item.key !== 'product_suppliers'),
+    }
+    const catalogs = [
+      { key: 'item', type_key: 'article' },
+      { key: 'product', type_key: 'product' },
+    ]
+    const picked = defsForNodeType(articleOnly, catalogs, { item: articleOnly, product: defs }, 'product')
+    const titles = graphNodeMenuExtras(picked, { kind: 'object', typeKey: 'product', caption: 'Oat' }).map((item) => item.title)
+    expect(titles).toEqual(['Link Articles…', 'Link Suppliers…'])
+    expect(defsForNodeType(articleOnly, catalogs, { item: articleOnly }, 'article')).toBe(articleOnly)
   })
 })
 

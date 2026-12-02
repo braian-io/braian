@@ -243,6 +243,27 @@ async fn a_link_can_point_at_an_object_in_another_catalog() {
     let item_id = item["id"].as_str().unwrap();
     let part_id = part["id"].as_str().unwrap();
 
+    // Parts is the target catalog. It knows the inbound link type (so a part can
+    // offer the relation) and still refuses to store the link object.
+    let (status, parts_defs) = call(
+        &app,
+        "GET",
+        "/v1/catalogs/parts/definitions",
+        Some(HUMAN),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{parts_defs}");
+    let parts_types = parts_defs["types"].as_array().unwrap();
+    assert!(
+        parts_types.iter().all(|ty| ty["key"] != "item"),
+        "{parts_defs}"
+    );
+    assert!(
+        parts_types.iter().any(|ty| ty["key"] == "item_parts"),
+        "inbound item_parts was not copied: {parts_defs}"
+    );
+
     let (status, rejected) = call(
         &app,
         "POST",
