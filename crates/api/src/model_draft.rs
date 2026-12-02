@@ -570,6 +570,10 @@ pub(crate) async fn commit_steps(
         };
         match write {
             Ok(receipt) => {
+                // A link type saved on this catalog also belongs to the catalog
+                // bound to its ends. Item does not see a link type that was
+                // only written onto Product.
+                copy_link_types_into_bound_catalogs(state, actor, &defs, &after).await?;
                 for change in changes {
                     if matches!(
                         change,
@@ -910,4 +914,95 @@ pub async fn apply_direct(
         return Err(crate::auth::commit_forbidden());
     }
     commit_steps(state, &identity.actor, &changes, dry_run, None).await
+}
+
+/// A link type this save added or edited is copied into each catalog bound to
+/// one of its ends. The article catalog otherwise keeps the projection from
+/// when it was created, and a new article-to-article link stays invisible there.
+async fn copy_link_types_into_bound_catalogs(
+    state: &AppState,
+    actor: &Actor,
+    before: &DefinitionSet,
+    after: &DefinitionSet,
+) -> Result<(), Problem> {
+    let changed: Vec<&braian_model::ObjectType> = after
+        .types
+        .iter()
+        .filter(|ty| ty.is_link())
+        .filter(|ty| before.types.iter().find(|old| old.key == ty.key) != Some(*ty))
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let here = state.store.catalog_id();
+    let catalogs = state.store.catalogs().await.map_err(store_status)?;
+    for catalog in catalogs {
+        if catalog.id == here {
+            continue;
+        }
+        let Some(bound) = catalog.type_key.as_deref() else {
+            continue;
+        };
+        let mine: Vec<&braian_model::ObjectType> = changed
+            .iter()
+            .copied()
+            .filter(|ty| {
+                let Some(spec) = ty.link.as_ref() else {
+                    return false;
+                };
+                spec.end_keys(after, true).iter().any(|key| key == bound)
+                    || spec.end_keys(after, false).iter().any(|key| key == bound)
+            })
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let scoped = state.store.with_catalog(catalog.id);
+        let current = match scoped.definition_set().await {
+            Ok(defs) => defs,
+            Err(Error::NoDefinitions) => continue,
+            Err(error) => return Err(store_status(error)),
+        };
+        let mut next = current.clone();
+        let mut dirty = false;
+        for ty in mine {
+            match next.types.iter_mut().find(|item| item.key == ty.key) {
+                Some(existing) if existing != ty => {
+                    *existing = ty.clone();
+                    dirty = true;
+                }
+                None => {
+                    next.types.push(ty.clone());
+                    dirty = true;
+                }
+                _ => {}
+            }
+            for id in &ty.attributes {
+                let Some(attr) = after.attributes.iter().find(|attr| &attr.id == id) else {
+                    continue;
+                };
+                match next.attributes.iter_mut().find(|item| item.id == attr.id) {
+                    Some(existing) if existing != attr => {
+                        *existing = attr.clone();
+                        dirty = true;
+                    }
+                    None => {
+                        next.attributes.push(attr.clone());
+                        dirty = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if !dirty {
+            continue;
+        }
+        CompiledModel::compile(&next).map_err(Problem::definitions)?;
+        next.model_revision = current.model_revision + 1;
+        scoped
+            .put_definitions(actor, &next)
+            .await
+            .map_err(store_status)?;
+    }
+    Ok(())
 }

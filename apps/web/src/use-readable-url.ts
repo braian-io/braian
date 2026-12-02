@@ -67,10 +67,17 @@ export function useReadableUrl(input: {
   const urlViewTypeKey = urlViewId ? (viewTypeRef.current?.(urlViewId) ?? null) : null
   const listById = input.listObjectsByIdSuffix ?? input.listObjectsByIdPrefix
 
+  const peerCatalogKeys = (catalogs.data ?? []).flatMap((row) => (row.key ? [row.key] : []))
   const peers = useQuery({
-    queryKey: ['url-object-peers', catalogKey, input.objectKey],
-    enabled: Boolean(input.ready && input.objectKey && !input.objectTypeKey && catalogKey),
-    queryFn: () => (input.listObjects ?? listObjectsWithKey)(catalogKey, input.objectKey ?? ''),
+    queryKey: ['url-object-peers', catalogKey, input.objectKey, peerCatalogKeys.join(',')],
+    enabled: Boolean(input.ready && input.objectKey && !input.objectTypeKey && catalogKey && catalogs.isSuccess),
+    queryFn: async () => {
+      const list = input.listObjects ?? listObjectsWithKey
+      const keys = [catalogKey, ...peerCatalogKeys.filter((key) => key !== catalogKey)]
+      const pages = await Promise.all(keys.map((key) => list(key, input.objectKey ?? '')))
+      if (pages.some((page) => !page.complete)) return { rows: [], complete: false }
+      return { rows: pages.flatMap((page) => page.rows), complete: true }
+    },
     staleTime: 5_000,
   })
   // Keyless rows (link objects) have no key to scope a peer lookup. Their token

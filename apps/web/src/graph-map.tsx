@@ -2754,7 +2754,7 @@ export function GraphMap({
         <LinkAddFlow
           objectId={add.objectId}
           typeKey={add.typeKey}
-          defs={activeDefs}
+          defs={defsFor(add.typeKey)}
           request={add}
           onClose={() => setAdd(null)}
         />

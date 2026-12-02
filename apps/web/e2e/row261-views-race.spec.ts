@@ -66,8 +66,8 @@ test('rapid catalog switches keep the last view override after reload', async ({
   await focusProductsTable(page)
   await waitForCatalogs(page)
 
-  await switchFocusedCatalog(page, /^Item$/)
-  await switchFocusedCatalog(page, /^Product$/)
+  await switchFocusedCatalog(page, /^Item\b/)
+  await switchFocusedCatalog(page, /^Product\b/)
 
   await expect
     .poll(async () => (await storedProductsViewOverride(page)).override, { timeout: 30_000 })
