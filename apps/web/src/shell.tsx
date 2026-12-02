@@ -883,7 +883,12 @@ export function Shell() {
     source.onopen = () => setLiveState('open')
     source.onmessage = (event) => {
       setLiveState('message')
-      if (isModelLiveEvent(event.data)) emitModelLiveEvent(event.data)
+      if (isModelLiveEvent(event.data)) {
+        emitModelLiveEvent(event.data)
+        // Catalog create/delete commits with the model. Refresh the cached list
+        // so a second catalog of the same type shows up without a remount.
+        void queryClient.invalidateQueries({ queryKey: ['catalogs'] })
+      }
       const id = objectIdFromLive(event.data)
       if (id) flashObject(id)
       onImportLive(event.data)
