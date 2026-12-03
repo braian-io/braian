@@ -203,4 +203,36 @@ export function defaultColumnIdsForType(typeKey: string, defs?: DefsJson): strin
   return ids
 }
 
+/** True when two column ids are the same field with different display units. */
+export function isUnitDisplaySibling(existingId: string, nextId: string): boolean {
+  if (existingId === nextId) return true
+  const a = parseColumnId(existingId)
+  const b = parseColumnId(nextId)
+  if (a.path !== b.path) return false
+  const unitA = a.qualifiers.some((q) => q.kind === 'unit')
+  const unitB = b.qualifiers.some((q) => q.kind === 'unit')
+  if (!unitA || !unitB) return false
+  const sans = (parsed: ReturnType<typeof parseColumnId>) =>
+    encodeQualifiers(parsed.qualifiers.filter((q) => q.kind !== 'unit'))
+  return sans(a) === sans(b)
+}
+
+/** Table width prefs ignore the display-unit choice (shared across unit switches). */
+export function columnWidthStorageKey(columnId: string): string {
+  const { path, qualifiers } = parseColumnId(columnId)
+  const sansUnit = qualifiers.filter((q) => q.kind !== 'unit')
+  return sansUnit.length > 0 ? columnIdOf(path, sansUnit) : path
+}
+
+export function normalizeColumnSizes(sizes: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [id, width] of Object.entries(sizes)) {
+    if (typeof width !== 'number' || !Number.isFinite(width)) continue
+    const key = columnWidthStorageKey(id)
+    const existing = out[key]
+    if (existing === undefined || width > existing) out[key] = width
+  }
+  return out
+}
+
 export { EMPTY_CELL, summarizeList }
