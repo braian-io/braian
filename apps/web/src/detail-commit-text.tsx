@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AutoResizeTextarea } from './auto-resize-textarea'
+import { copy } from './i18n'
 
 /**
  * A Detail text control. Keystrokes stay local. Blur and Enter (single line)
@@ -22,6 +23,7 @@ export function DetailCommitText({
 }) {
   const [draft, setDraft] = useState(value)
   const [invalid, setInvalid] = useState(false)
+  const [adopted, setAdopted] = useState(0)
   const focused = useRef(false)
   const skipBlur = useRef(false)
   const draftRef = useRef(draft)
@@ -32,7 +34,7 @@ export function DetailCommitText({
     if (focused.current) return
     if (statusRef.current === 'error' || statusRef.current === 'saving') return
     setDraft(value)
-  }, [value])
+  }, [value, adopted])
 
   const commit = (text: string) => {
     if (readOnly) return
@@ -41,6 +43,14 @@ export function DetailCommitText({
     setInvalid(false)
     void onCommit(text).then((error) => {
       if (error) {
+        // A version conflict reloads the stored value. Adopt that paint.
+        // Validation keeps the typed text so it can be corrected.
+        if (error.includes(copy.cellVersionConflict)) {
+          statusRef.current = 'idle'
+          setInvalid(true)
+          setAdopted((count) => count + 1)
+          return
+        }
         statusRef.current = 'error'
         setInvalid(true)
         return

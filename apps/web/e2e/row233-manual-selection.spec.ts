@@ -80,7 +80,7 @@ test('a manual selection is filled from the table and stays filled after reload'
   await expect(draft.getByText('Filled by hand: select rows and choose Add to selection…, or drag them onto the selection.')).toBeVisible()
   await page.getByTestId('assortment-name').fill(name)
   await page.getByTestId('selection-kind').selectOption('manual')
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('assortment-name').press('Enter')
   await expect(draft).toHaveCount(0)
 
   await openProducts(page)

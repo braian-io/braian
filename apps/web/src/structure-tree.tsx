@@ -469,6 +469,7 @@ function NameField({
 }) {
   const [value, setValue] = useState(initial)
   const field = useRef<HTMLInputElement>(null)
+  const skipBlur = useRef(false)
   const setField = (node: HTMLInputElement | null) => {
     field.current = node
     if (inputRef) inputRef.current = node
@@ -495,26 +496,34 @@ function NameField({
         data-testid="structure-name"
         value={value}
         onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          if (skipBlur.current) {
+            skipBlur.current = false
+            return
+          }
+          // Menu close returns focus here on a timeout. A blur that gets focus
+          // back is not the editor closing, so it must not write.
+          const typed = value
+          window.setTimeout(() => {
+            if (field.current && document.activeElement === field.current) return
+            if (typed.trim() === initial.trim()) onCancel()
+            else onCommit(typed)
+          }, 0)
+        }}
         onKeyDown={(event) => {
           const action = renameOnKey(event.key)
           if (action === 'cancel') {
             event.preventDefault()
+            skipBlur.current = true
             onCancel()
           }
           if (action === 'commit') {
             event.preventDefault()
+            skipBlur.current = true
             onCommit(value)
           }
         }}
       />
-      <span className="inline-create-actions">
-        <Button type="button" variant="default" data-testid="inline-create-cancel" onClick={onCancel}>
-          {copy.cancel}
-        </Button>
-        <Button type="button" variant="primary" data-testid="inline-create-save" onClick={() => onCommit(value)}>
-          {copy.save}
-        </Button>
-      </span>
       {warning && value.trim() && value.trim() !== initial ? (
         <p className="warn" data-testid="key-rename-warning">{warning.replace('{key}', initial)}</p>
       ) : null}

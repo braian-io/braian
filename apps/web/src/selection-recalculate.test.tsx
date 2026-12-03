@@ -106,7 +106,7 @@ describe('dynamic selection recalculation', () => {
     fireEvent.change(screen.getByTestId('selection-query'), {
       target: { value: 'type_key:=product && groups:=food:cheese && a_labels:=organic_eu' },
     })
-    fireEvent.click(screen.getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('selection-query'), { key: 'Enter' })
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].method).toBe('PUT')

@@ -3,6 +3,7 @@ import { api } from './api'
 import { copy } from './i18n'
 import { filterIntegerInput, linkFieldErrors, linkFieldValues, type LinkField } from './link-choices'
 import { linkFailure } from './link-write'
+import { isVersionConflict, versionConflictMessage } from './object-draft-save'
 import { reportWriteError } from './write-error'
 
 export function LinkInlineCell({
@@ -44,6 +45,12 @@ export function LinkInlineCell({
     }).then(() => {
       onSaved()
     }).catch((reason: unknown) => {
+      if (isVersionConflict(reason)) {
+        setError(versionConflictMessage(reason))
+        reportWriteError(reason)
+        onSaved()
+        return
+      }
       const failure = linkFailure(reason, { type: linkType, from_id: '', to_id: '', values: {} })
       setError(failure.fieldErrors?.[0]?.message ?? failure.message)
       reportWriteError(reason)

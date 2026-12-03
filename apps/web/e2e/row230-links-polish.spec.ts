@@ -87,7 +87,7 @@ test('row 230 links polish: numeric sort order and edit link attributes entry po
     await editSort.fill('')
     await editSort.fill('5')
     await expect(editSort).toHaveValue('5')
-    await edit.getByTestId('link-edit-save').click()
+    await edit.getByRole('button', { name: 'Close' }).click()
     await expect(edit).toBeHidden()
     await expect(linkRow.getByTestId('link-inline-sort_order')).toHaveValue('5')
 
