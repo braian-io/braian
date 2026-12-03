@@ -31,14 +31,12 @@ async function ensureDistinctName(page: Page, row: Locator): Promise<string> {
   const editor = page.getByTestId('cell-editor-name')
   await expect(editor).toBeVisible()
   await editor.fill('Mature cheddar')
-  await editor.press('Enter')
-  await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
-  await expect(cell).toContainText('Mature cheddar')
   const save = page.waitForResponse((response) => {
     const request = response.request()
     return request.method() === 'PATCH' && /\/v1\/objects\/[^/]+$/.test(new URL(response.url()).pathname)
   })
-  await page.getByTestId('review-and-save').first().click()
+  await editor.press('Enter')
+  await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
   const saved = await save
   expect(saved.ok(), `save object ${saved.status()}`).toBeTruthy()
   // The click resolves before the table query refetches. The activity log is
@@ -132,7 +130,7 @@ test('a user edit marks the agent proposal stale', async ({ page }) => {
   await editor.press('Enter')
   await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
   await expect(nameCell).toContainText(edited)
-  await page.getByTestId('review-and-save').first().click()
+  await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
   await agentTab(page, title).click()
   await expect(view.getByTestId('agent-proposal')).toHaveCount(0)
   await expect(view.getByTestId('agent-follow-up')).toBeVisible()
@@ -149,8 +147,8 @@ test('a user edit marks the agent proposal stale', async ({ page }) => {
   await nameCell.dblclick()
   await page.getByTestId('cell-editor-name').fill(original)
   await page.getByTestId('cell-editor-name').press('Enter')
-  await page.getByTestId('review-and-save').first().click()
   await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
+  await expect(nameCell).toContainText(original, { timeout: 30_000 })
   // Let the revert save land, then remove the stale proposal so the rest of
   // this file starts from the seed name again.
   await expect(mainTable(page).getByTestId('object-draft-bar')).toHaveCount(0)
@@ -222,9 +220,7 @@ test('undo after a later edit does not overwrite the name', async ({ page }) => 
   await editor.press('Enter')
   await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
   await expect(nameCell).toContainText(later)
-  const saveLater = page.getByTestId('review-and-save').first()
-  await expect(saveLater).toBeEnabled({ timeout: 30_000 })
-  await saveLater.click()
+  await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
   await expect(nameCell).toContainText(later, { timeout: 30_000 })
 })
 
@@ -434,7 +430,7 @@ test('screenshots of the agent tab in dark and light', async ({ page }) => {
   await nameCell.dblclick()
   await page.getByTestId('cell-editor-name').fill(`${original} edited`)
   await page.getByTestId('cell-editor-name').press('Enter')
-  await page.getByTestId('review-and-save').first().click()
+  await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
   await agentTab(page, staleTitle).click()
   await expect(stale.getByTestId('agent-stale-reason')).toBeVisible({ timeout: 30_000 })
   await setTheme(page, 'dark')

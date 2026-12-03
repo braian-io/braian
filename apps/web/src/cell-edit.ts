@@ -275,12 +275,23 @@ const READ_ONLY_COLUMN_BASES = new Set([
   'updated_by',
 ])
 
+/** Kinds a grid cell can edit. File and range stay in Detail. */
+const INLINE_KINDS = new Set(['text', 'number', 'boolean', 'date', 'value_list', 'lifecycle', 'object_ref'])
+
+/** Attribute kind type for a column (`text`, `boolean`, `date`, …), or null when unknown. */
+export function columnValueKind(columnId: string, defs: Json | undefined): string | null {
+  const attr = attributeByKey(defs, columnBaseKey(columnId))
+  const kind = attr?.kind as { type?: unknown } | undefined
+  const type = String(kind?.type ?? '')
+  return type || null
+}
+
 /**
  * Whether ObjectTable may start an inline edit for this column id.
- * Hops and system fields are blocked; value_list columns (e.g. Status) stay editable
- * so the Select editor can open.
+ * Hops, system fields, file/range and computed attributes are blocked.
+ * Value-list columns (e.g. Status) stay editable so the Select editor can open.
  */
-export function isEditableColumn(columnId: string): boolean {
+export function isEditableColumn(columnId: string, defs?: Json): boolean {
   const path = parseColumnId(columnId).path
   if (path.includes('>')) return false
   // A measured value/unit part needs both halves in one write; the combined
@@ -289,7 +300,19 @@ export function isEditableColumn(columnId: string): boolean {
   if (part === 'value' || part === 'unit') return false
   const base = columnBaseKey(columnId)
   if (READ_ONLY_COLUMN_BASES.has(base)) return false
-  return true
+  if (!defs) return true
+  const attr = attributeByKey(defs, base)
+  if (!attr) return true
+  if (attr.computed === true || attr.formula != null) return false
+  const type = columnValueKind(columnId, defs)
+  if (!type) return true
+  return INLINE_KINDS.has(type)
+}
+
+/** Checkbox seed. Search text may be `true`, `yes`, or `1`. */
+export function booleanEditSeed(text: string): 'true' | 'false' {
+  const value = text.trim().toLowerCase()
+  return value === 'true' || value === 'yes' || value === '1' ? 'true' : 'false'
 }
 
 type AttrKind = { type?: unknown; list?: unknown }

@@ -46,7 +46,6 @@ test.describe('no success toasts', () => {
       await editor.fill(edited)
       await editor.press('Enter')
       await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
-      await mainTable(page).getByTestId('review-and-save').click()
       await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
       await expect
         .poll(async () => (await rowByName(page, edited).locator('[data-column="name"]').textContent())?.trim() ?? '', {
@@ -64,7 +63,6 @@ test.describe('no success toasts', () => {
           await expect(editor).toBeVisible()
           await editor.fill(original)
           await editor.press('Enter')
-          await mainTable(page).getByTestId('review-and-save').click()
           await expect
             .poll(async () => (await rowByName(page, original).locator('[data-column="name"]').textContent())?.trim() ?? '', {
               timeout: 30_000,

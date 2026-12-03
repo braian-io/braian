@@ -223,7 +223,7 @@ test('ArrowRight scrolls the active column into view; Enter opens inline edit', 
     await editor.fill(draftText)
     await editor.press('Enter')
     await expect(editor).toHaveCount(0)
-    await expect(stableRow.locator('[data-column="name"]').getByTestId('cell-diff')).toContainText(draftText)
+    await expect(stableRow.locator('[data-column="name"]')).toContainText(draftText)
 
     await page.keyboard.press('Enter')
     const editor2 = page.getByTestId('cell-editor-name')
@@ -231,7 +231,8 @@ test('ArrowRight scrolls the active column into view; Enter opens inline edit', 
     await editor2.fill('Should not stick')
     await editor2.press('Escape')
     await expect(editor2).toHaveCount(0)
-    await expect(stableRow.locator('[data-column="name"]').getByTestId('cell-diff')).toContainText(draftText)
+    await expect(stableRow.locator('[data-column="name"]')).toContainText(draftText)
+    await expect(stableRow.locator('[data-column="name"]')).not.toContainText('Should not stick')
     await expect(grid).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await expectActiveCellVisibleInGrid(grid)
@@ -255,13 +256,14 @@ test('ArrowRight scrolls the active column into view; Enter opens inline edit', 
     const current = rowByName(page, new RegExp(`${original}|${draftText}|Should not stick`))
     if (await current.count()) {
       const nameCell = current.locator('[data-column="name"]').first()
-      // Enter stages a local draft. Typing the seed name back is not a patch
-      // (it equals the stored value), so Save would write the staged draft.
-      // Discard drops it and leaves the seed object unchanged.
-      if (await nameCell.getByTestId('cell-diff').count()) {
-        await table.getByTestId('discard-draft').click()
+      const shown = (await nameCell.textContent())?.trim() ?? ''
+      if (shown !== original) {
+        await nameCell.dblclick()
+        const restore = page.getByTestId('cell-editor-name')
+        await expect(restore).toBeVisible()
+        await restore.fill(original)
+        await restore.press('Enter')
       }
-      await expect(nameCell.getByTestId('cell-diff')).toHaveCount(0)
       await expect.poll(async () => (await nameCell.textContent())?.trim() ?? '').toBe(original)
     }
   }

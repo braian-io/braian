@@ -142,7 +142,6 @@ test('show opens the hidden session and edits there become proposals', async ({ 
   await editor.press('Enter')
   await expect(editor).toHaveCount(0)
   await expect(name).toContainText(`${original} draft`)
-  await page.getByTestId('review-and-save').first().click()
   await expect(page.getByTestId('activity-log')).toContainText('Saved')
 
   const agentTab = page.locator('.pane-tab[data-view-type="agent"]').last()

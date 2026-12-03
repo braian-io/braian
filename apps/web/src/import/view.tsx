@@ -38,6 +38,7 @@ import {
 } from './controller'
 import { TargetPicker } from './target-picker'
 import { DraftTable } from '../drafts/draft-table'
+import { DiffGridCell } from '../diff-grid'
 import {
   alternativeChoices,
   ariaMap,
@@ -49,8 +50,6 @@ import {
   mappingRank,
   matchSummary,
   rowClass,
-  cellClass,
-  importCellText,
   saveLabel,
   showTypeConfidence,
   stepIndex,
@@ -625,24 +624,14 @@ function Preview() {
                 key={row.row_no}
                 className={rowClass(row.status)}
                 data-testid={`import-row-${row.status}`}
+                data-row-status={row.status}
                 style={{ position: 'absolute', top: 0, transform: `translateY(${item.start}px)`, height: 28 }}
               >
                 <span>{row.row_no}</span>
                 <span>{row.status === 'failed' ? '⛔' : row.status === 'new' ? '＋' : '•'}</span>
                 {headers.map((header) => {
                   const cell = row.cells[String(header.index)]
-                  const title = cellTitle(cell)
-                  return (
-                    <span key={header.index} className={cellClass(cell?.state ?? 'same')} title={title}>
-                      {cell?.state === 'changed' && cell.before ? (
-                        <>
-                          <span className="diff-old">{importCellText(cell.before)}</span>
-                          <span className="diff-arrow">{' -> '}</span>
-                          <span className="diff-new">{importCellText(cell.value)}</span>
-                        </>
-                      ) : importCellText(cell?.value)}
-                    </span>
-                  )
+                  return <DiffGridCell key={header.index} cell={cell} />
                 })}
               </div>
             )
@@ -707,12 +696,3 @@ function sampleOf(session: ImportSession, index: number) {
     .join(' · ')
 }
 
-function cellTitle(cell: { before?: unknown; state?: string; error?: { message?: string } } | undefined) {
-  if (!cell) return undefined
-  const parts: string[] = []
-  if (cell.before != null && cell.before !== '' && cell.state !== 'same' && cell.state !== 'new') {
-    parts.push(copy.importWas.replace('{value}', importCellText(cell.before)))
-  }
-  if (cell.error?.message) parts.push(cell.error.message)
-  return parts.join(' · ') || undefined
-}

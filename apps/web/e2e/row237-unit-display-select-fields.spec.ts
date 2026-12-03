@@ -255,11 +255,6 @@ test.describe('row 237 unit display and Select fields', () => {
       await valueInput.fill('500')
       const beforeSave = patches.length
       await valueInput.press('Enter')
-      await mainTable(page).getByTestId('review-and-save').click()
-      const dialog = page.getByTestId('review-dialog')
-      if (await dialog.isVisible()) {
-        await dialog.getByTestId('confirm-review').click()
-      }
       await expect.poll(async () => (await readEnergy(page, objectId))?.value, { timeout: 60_000 }).toBe('2092')
       expect(patches.length).toBeGreaterThan(beforeSave)
       expect(await readEnergy(page, objectId)).toEqual({ value: '2092', unit: 'kJ' })

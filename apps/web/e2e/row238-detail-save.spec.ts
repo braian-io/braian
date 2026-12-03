@@ -164,21 +164,20 @@ test('a failed Save in the table reports the error and keeps Save available for 
       await editor.press('Enter')
       await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
 
-      const save = table.getByTestId('review-and-save')
-      await save.click()
-      await expect(page.getByTestId('draft-save-error')).toContainText(FAILURE)
+      const note = nameCell.getByTestId('cell-save-state')
+      await expect(note).toHaveAttribute('data-state', 'error')
+      await expect(note).toContainText(FAILURE)
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
       await expect(nameCell).toContainText(original)
       await expect(nameCell.getByTestId('cell-diff')).toContainText(edited)
-      // A server failure is a toast, not a validation block. Retry stays open.
-      await expect(save).toHaveText(copy.reviewAndSave)
-      await expect(save).toBeEnabled()
+      const retry = nameCell.getByTestId('cell-save-retry')
+      await expect(retry).toBeEnabled()
       await expect(table.getByTestId('review-blocked')).toHaveCount(0)
     } finally {
       await page.unroute(OBJECT_PATCH).catch(() => undefined)
     }
 
-    await table.getByTestId('review-and-save').click()
+    await nameCell.getByTestId('cell-save-retry').click()
     await expect(table.getByTestId('object-draft-bar')).toHaveCount(0)
     await expect.poll(() => savedName(page, objectId), { timeout: 20_000 }).toBe(edited)
   } finally {
@@ -252,35 +251,31 @@ test('the table shows Saving and disables both buttons while a save is in flight
   try {
     const nameCell = row.locator('[data-column="name"]').first()
     const edited = `${((await nameCell.textContent()) ?? '').trim()} row238 table flight`
-    await nameCell.dblclick()
-    const editor = page.getByTestId('cell-editor-name')
-    await expect(editor).toBeVisible()
-    await editor.fill(edited)
-    await editor.press('Enter')
-    await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
-
-    const save = table.getByTestId('review-and-save')
-    const discard = table.getByTestId('discard-draft')
+    let patches = 0
     await page.route(OBJECT_PATCH, async (route) => {
       if (route.request().method() !== 'PATCH') {
         await route.continue()
         return
       }
+      patches += 1
       await gate
       await route.continue()
     })
+    await nameCell.dblclick()
+    const editor = page.getByTestId('cell-editor-name')
+    await expect(editor).toBeVisible()
+    await editor.fill(edited)
 
     const activity = page.getByTestId('activity-log')
     const beforeSaved = savedCount(await activity.textContent())
     try {
-      await save.click()
-      await expect(save).toHaveText(copy.saving)
-      await expect(save).toBeDisabled()
-      await expect(discard).toBeDisabled()
+      await editor.press('Enter')
+      await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
+      const note = nameCell.getByTestId('cell-save-state')
+      await expect(note).toHaveAttribute('data-state', 'saving')
+      await expect(note).toContainText(copy.saving)
+      await expect.poll(() => patches).toBe(1)
       await page.screenshot({ path: `${shots}/table-saving-in-flight.png`, fullPage: true })
-
-      await save.evaluate((node) => (node as HTMLButtonElement).click())
-      await page.waitForTimeout(250)
       expect(savedCount(await activity.textContent())).toBe(beforeSaved)
     } finally {
       release()

@@ -139,6 +139,26 @@ describe('row context menu', () => {
     expect(items.map((item) => item.id)).toContain('table:add-to-group')
   })
 
+  it('offers Edit cell only for an editable cell', () => {
+    const hidden = buildRowContextMenu({
+      context: 'cell',
+      defs,
+      rowType: 'product',
+      target: { objectId: 'o1', column: 'name' },
+    })
+    expect(hidden.items.map((item) => item.id)).not.toContain('cell:edit')
+    const shown = buildRowContextMenu({
+      context: 'cell',
+      defs,
+      rowType: 'product',
+      target: { objectId: 'o1', column: 'name', columnEditable: true },
+    })
+    expect(shown.items.map((item) => item.id)).toContain('cell:edit')
+    const command = shown.items.find((item) => item.id === 'cell:edit')
+    expect(command).toBeTruthy()
+    expect(commandTitle(command!, shown.target)).toBe('Edit cell')
+  })
+
   it('offers to link the selection when several rows are selected', () => {
     const { items } = buildRowContextMenu({
       context: 'cell',

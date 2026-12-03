@@ -137,8 +137,12 @@ describe('import mapping helpers', () => {
   it('paints preview rows and the save label', () => {
     expect(rowClass('new')).toContain('new')
     expect(rowClass('delete')).toContain('delete')
+    expect(rowClass('unchanged')).toContain('unchanged')
+    expect(rowClass('changed')).toContain('changed')
+    expect(rowClass('failed')).toContain('failed')
     expect(cellClass('changed')).toContain('changed')
     expect(cellClass('error')).toContain('error')
+    expect(cellClass('new')).toContain('new')
     expect(saveLabel(0, 12)).toBe('Save 12 rows')
     expect(saveLabel(3, 12)).toBe('Save 12 rows')
     expect(saveLabel(0, 1)).toBe('Save 1 row')
