@@ -158,7 +158,7 @@
   "e2e/detail-measure-draft-save.spec.ts": 50,
   "e2e/detail-measure-skip-blur.spec.ts": 50,
   "e2e/detail-measure-unchanged-format.spec.ts": 50,
-  "e2e/detail-autosave.spec.ts": 55,
+  "e2e/detail-autosave.spec.ts": 90,
   "e2e/row211-new-from-template.spec.ts": 40,
   "e2e/row213-open-view.spec.ts": 30,
   "e2e/row213b-add-view-clone.spec.ts": 35,

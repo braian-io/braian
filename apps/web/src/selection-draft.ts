@@ -10,10 +10,9 @@ import {
 /**
  * One create or edit draft for a saved selection.
  *
- * The form state lives here. The Save bar does not: it is the same bar as
- * objects and model edits, and it is painted only in the Selections pane,
- * and only after a field differs from the snapshot taken when the form
- * opened. While that bar is showing, object panes hide theirs.
+ * The form state lives here. A person's edits commit when the form closes
+ * (Enter or focus leaving the form). Escape drops the form without writing.
+ * While the form has a real edit, object panes hide their proposal bar.
  */
 export type SelectionBaseline = {
   name: string
