@@ -153,16 +153,17 @@ fn operations() -> Vec<(HttpMethod, &'static str, Operation)> {
             "Workspaces the caller can open",
             true,
         ),
-        call(
+        finish(
             HttpMethod::Post,
             "/v1/workspaces",
             "save_workspace",
             "Create or update a workspace layout",
             vec![],
             Some("WorkspaceBody"),
-            Some("IdBody"),
-            "200",
-            "Saved workspace id",
+            vec![
+                json("200", "Saved workspace id", "IdBody"),
+                problem("422", "The layout tree is not a valid layout"),
+            ],
             true,
         ),
         call(
@@ -210,6 +211,7 @@ fn operations() -> Vec<(HttpMethod, &'static str, Operation)> {
             vec![
                 json("200", "Saved layout", "WorkspaceStateSaved"),
                 problem("409", "The layout changed since expected_updated_at"),
+                problem("422", "The layout document is not a valid layout"),
             ],
             true,
         ),

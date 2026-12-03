@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LayoutDoc",
+  "description": "Personal layout document. Field names match `LayoutDoc` in `apps/web/src/layout.ts`.",
+  "type": "object",
+  "properties": {
+    "createdBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "focus": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "layout": {
+      "$ref": "#/$defs/LayoutNode"
+    },
+    "title": {
+      "type": "string"
+    },
+    "zoom": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "layout"
+  ],
+  "$defs": {
+    "LayoutDir": {
+      "description": "`horizontal` is side by side. `vertical` is stacked.",
+      "type": "string",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ]
+    },
+    "LayoutNode": {
+      "description": "Tiling node. A split carries `dir`, `ratios` and `children`. A tab group carries `views` and `active`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LayoutNode"
+              }
+            },
+            "dir": {
+              "$ref": "#/$defs/LayoutDir"
+            },
+            "ratios": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "split"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "dir",
+            "ratios",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "active": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "tabs"
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "views",
+            "active"
+          ]
+        }
+      ]
+    }
+  }
+}
