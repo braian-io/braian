@@ -7,6 +7,7 @@ import { CatalogsView } from './catalogs/views'
 import { flushSync } from 'react-dom'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Plus } from 'lucide-react'
+import { useAppChromeTopRef } from './app-chrome-insets'
 import { StatusBar, useOnline } from './status-bar'
 import { isConnected, type LiveState } from './status-message'
 import { TrashTable } from './trash-table'
@@ -266,6 +267,8 @@ function layoutCommand(name: string) {
 }
 
 export function Shell() {
+  const appBarRef = useRef<HTMLElement>(null)
+  useAppChromeTopRef(appBarRef)
   const queryClient = useQueryClient()
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const navigate = useNavigate()
@@ -3015,7 +3018,7 @@ export function Shell() {
 
   return (
     <div className="app" data-agent-control={agentControlled ? 'true' : undefined} data-agent-session={viewingRunId && !agentControlled ? 'true' : undefined}>
-      <header className="app-bar" inert={agentControlled || undefined}>
+      <header className="app-bar" ref={appBarRef} inert={agentControlled || undefined}>
         <div className="brand">
           <img src="/brand/braian-mark.svg" alt="" width={16} height={16} />
           <span>{copy.product}</span>

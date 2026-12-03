@@ -84,7 +84,7 @@
   --purple: var(--accent);
   --purple-bg: var(--accent-dim);
   --shadow: var(--shadow-md);
-  /* Fixed overlays (full-size graph) portalled to document.body use these inset anchors. */
+  /* Fixed overlays (full-size graph) use these inset anchors; Shell syncs --app-chrome-top from .app-bar. */
   --app-chrome-top: 40px;
   --app-chrome-bottom: 24px;
   font-family: var(--font-sans);
