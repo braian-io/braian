@@ -2,6 +2,54 @@ import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { focusMainTable, mainTable } from './ui'
 
+type Workspace = {
+  id: string
+  views: Array<{ id: string; type: string; title?: string; state?: Record<string, unknown> }>
+}
+
+async function workspaceByName(page: Page) {
+  const listed = await page.request.get('/v1/workspaces')
+  if (!listed.ok()) throw new Error(`workspaces: HTTP ${listed.status()}`)
+  const { workspaces } = (await listed.json()) as { workspaces: Array<{ id: string; name: string }> }
+  const products = workspaces.find((item) => item.name === 'Products')
+  if (!products) throw new Error('missing workspace Products')
+  const workspace = await page.request.get(`/v1/workspaces/${products.id}`)
+  if (!workspace.ok()) throw new Error(`workspace: HTTP ${workspace.status()}`)
+  return (await workspace.json()) as Workspace
+}
+
+async function columnPixelWidth(page: Page, columnId: string) {
+  const width = await mainTable(page)
+    .getByTestId(`col-${columnId}`)
+    .first()
+    .evaluate((node) => Number.parseFloat((node as HTMLElement).style.width))
+  if (!Number.isFinite(width)) throw new Error(`missing width for ${columnId}`)
+  return width
+}
+
+async function resizeColumn(page: Page, columnId: string, deltaX: number) {
+  const handle = mainTable(page).getByTestId(`resize-${columnId}`).first()
+  const box = await handle.boundingBox()
+  if (!box) throw new Error(`missing resize handle for ${columnId}`)
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + deltaX, box.y + box.height / 2)
+  await page.mouse.up()
+}
+
+async function productsTableView(page: Page) {
+  const workspace = await workspaceByName(page)
+  const productTypeId = '018f0000-0000-7000-8000-000000000200'
+  const isTable = (view: { type: string }) => view.type === 'object_table' || view.type === 'table'
+  const isProduct = (view: { title?: string; state?: Record<string, unknown> }) =>
+    view.state?.object_type === productTypeId ||
+    view.state?.type_key === productTypeId ||
+    view.title === 'Products'
+  const table = workspace.views.find((view) => isTable(view) && isProduct(view)) ?? workspace.views.find(isTable)
+  if (!table) throw new Error('missing Products object table')
+  return table
+}
+
 type ColumnPrefsDocument = {
   version?: number
   columns?: Array<{ path: string; visible?: boolean }>
@@ -144,6 +192,17 @@ test.describe('unit field single choice in Select fields', () => {
     await expect(headerG).toContainText('Protein')
     await expect(headerG).toContainText('g')
 
+    const tableView = await productsTableView(page)
+    await resizeColumn(page, 'protein#unit:g', 72)
+    await expect.poll(() => columnPixelWidth(page, 'protein#unit:g')).toBeGreaterThan(200)
+    const widthG = await columnPixelWidth(page, 'protein#unit:g')
+    await expect.poll(async () => {
+      const current = await workspaceByName(page)
+      const table = current.views.find((view) => view.id === tableView.id)
+      const sizes = (table?.state?.table as { sizes?: Record<string, number> } | undefined)?.sizes
+      return sizes?.protein ?? 0
+    }).toBeGreaterThan(200)
+
     await openFieldsPalette(page)
     await page.getByTestId('fields-mode-input').fill('Protein')
     await enterOn(page, 'fields-row-protein')
@@ -164,14 +223,18 @@ test.describe('unit field single choice in Select fields', () => {
     await expect(headerKg).toContainText('Protein')
     await expect(headerKg).toContainText('kg')
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:g"]')).toHaveCount(0)
+    const widthKg = await columnPixelWidth(page, 'protein#unit:kg')
+    expect(Math.abs(widthKg - widthG)).toBeLessThanOrEqual(1)
 
     await page.reload()
     await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
     await expect(mainTable(page).getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:kg"]')).toBeVisible()
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:g"]')).toHaveCount(0)
+    const widthAfterReload = await columnPixelWidth(page, 'protein#unit:kg')
+    expect(Math.abs(widthAfterReload - widthG)).toBeLessThanOrEqual(1)
 
-    // K1: re-selecting the active unit is a no-op — radio stays checked, column stays.
+    // Re-selecting the active unit is a no-op — radio stays checked, column stays.
     await openFieldsPalette(page)
     await page.getByTestId('fields-mode-input').fill('Protein')
     await enterOn(page, 'fields-row-protein')
