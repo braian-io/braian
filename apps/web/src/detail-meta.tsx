@@ -1,5 +1,5 @@
 import type { Json } from './api'
-import { copy } from './i18n'
+import { copy, dateLocale } from './i18n'
 
 const timeOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
@@ -20,7 +20,7 @@ export function formatMetaTime(iso: string, timeZone?: string): string {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  const parts = new Intl.DateTimeFormat('en', timeZone ? { ...timeOptions, timeZone } : timeOptions).formatToParts(date)
+  const parts = new Intl.DateTimeFormat(dateLocale(), timeZone ? { ...timeOptions, timeZone } : timeOptions).formatToParts(date)
   const year = timePart(parts, 'year', 4)
   const month = timePart(parts, 'month', 2)
   const day = timePart(parts, 'day', 2)

@@ -16,7 +16,7 @@ export function addViewRootItem(): PaletteItem {
     id: 'layout:add-view',
     group: 'views',
     title: `${copy.addView} ›`,
-    subtitle: 'Add a view to the focused pane',
+    subtitle: copy.subtitleAddView,
     keywords: ['add', 'view', 'pane', 'tab', 'layout'],
   }
 }

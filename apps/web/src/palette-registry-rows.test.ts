@@ -15,6 +15,13 @@ const closeViewChord = chordForCommand('layout:close_view')
 function coreRows(theme: 'dark' | 'light') {
   return [
     {
+      id: 'ui:set-language',
+      group: 'views',
+      title: `${copy.changeLanguage} ›`,
+      subtitle: copy.language,
+      keywords: ['language', 'locale', 'english', 'swedish', 'svenska'],
+    },
+    {
       id: 'theme:toggle',
       group: 'views',
       title: theme === 'dark' ? copy.lightMode : copy.darkMode,

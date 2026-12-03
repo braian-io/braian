@@ -207,6 +207,7 @@ const specs = [
   'e2e/row229-search-isolation.spec.ts',
   'e2e/row230-links-polish.spec.ts',
   'e2e/row275-invalid-table-sort.spec.ts',
+  'e2e/ui-language.spec.ts',
 ]
 
 // Explicit compose targeting. The default keeps `just up` and CI on the
@@ -269,6 +270,7 @@ function shardIndex(count) {
 // Per-file Playwright seconds live in scripts/e2e-weights.json. fileWeight
 // adds the database reset and API start. A file missing from that map uses
 // 4s per test. scripts/e2e-calibrate.mjs rewrites the map from CI artifacts.
+
 
 
 function partition(list, workers) {

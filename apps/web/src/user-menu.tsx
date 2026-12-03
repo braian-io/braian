@@ -1,14 +1,18 @@
-import { LogOut, Moon, Sun, Trash2 } from 'lucide-react'
+import { ChevronRight, Languages, LogOut, Moon, Sun, Trash2 } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu'
 import { Button } from './components/ui/button'
-import { copy } from './i18n'
+import { copy, type UiLocale } from './i18n'
 
 export type Connection = 'online' | 'offline'
 
@@ -25,7 +29,9 @@ export function UserMenu({
   role,
   connection,
   theme,
+  locale = 'en',
   onToggleTheme,
+  onSetLocale,
   onOpenTrash,
   onSignOut,
 }: {
@@ -35,7 +41,9 @@ export function UserMenu({
   role: string
   connection: Connection
   theme: 'dark' | 'light'
+  locale?: UiLocale
   onToggleTheme: () => void
+  onSetLocale?: (locale: UiLocale) => void
   onOpenTrash: () => void
   onSignOut: () => void
 }) {
@@ -62,6 +70,31 @@ export function UserMenu({
             : <Moon className="menu-icon" aria-hidden="true" size={14} />}
           {theme === 'dark' ? copy.lightMode : copy.darkMode}
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid="user-menu-language">
+            <Languages className="menu-icon" aria-hidden="true" size={14} />
+            {copy.language}
+            <ChevronRight className="menu-icon" aria-hidden="true" size={14} />
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent data-testid="user-menu-language-menu">
+              <DropdownMenuItem
+                data-testid="user-menu-language-en"
+                data-active={locale === 'en' ? '' : undefined}
+                onSelect={() => onSetLocale?.('en')}
+              >
+                {copy.languageEnglish}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="user-menu-language-sv"
+                data-active={locale === 'sv' ? '' : undefined}
+                onSelect={() => onSetLocale?.('sv')}
+              >
+                {copy.languageSwedish}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
         <DropdownMenuItem data-testid="user-menu-trash" onSelect={onOpenTrash}>
           <Trash2 className="menu-icon" aria-hidden="true" size={14} />
           {copy.trash}

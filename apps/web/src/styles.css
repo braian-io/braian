@@ -84,7 +84,7 @@
   --purple: var(--accent);
   --purple-bg: var(--accent-dim);
   --shadow: var(--shadow-md);
-  /* Fixed overlays (full-size graph) portalled to document.body use these inset anchors. */
+  /* Fixed overlays (full-size graph) use these inset anchors; Shell syncs --app-chrome-top from .app-bar. */
   --app-chrome-top: 40px;
   --app-chrome-bottom: 24px;
   font-family: var(--font-sans);
@@ -2330,6 +2330,7 @@ canvas.graph.panning { cursor: grabbing; }
 .menu button.danger { color: var(--danger); }
 .menu .menu-chevron { flex: none; margin-left: auto; color: var(--muted); }
 .menu-submenu { z-index: 37; }
+.menu-submenu .menu-item { cursor: pointer; }
 
 .menu-note { margin: 0; padding: var(--space-1) var(--space-2); color: var(--text-2); font-size: var(--text-md); }
 /* The active cell in the active row: where Shift+F10 opens the menu.

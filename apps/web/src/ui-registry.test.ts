@@ -22,6 +22,7 @@ const registeredUiOperations = [
   'ui.hide_column',
   'ui.move_column',
   'ui.set_theme',
+  'ui.set_language',
   'ui.set_catalog',
   'ui.export',
   'ui.get_context',
