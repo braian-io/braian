@@ -1367,7 +1367,12 @@ async fn personal_layout_put_rejects_a_stale_version_and_keeps_the_newer_documen
     let missing = json!({
         "environment": "default",
         "expected_updated_at": null,
-        "document": { "focus": "clobber" }
+        "document": {
+            "id": id,
+            "title": "Layout version",
+            "layout": { "type": "tabs", "views": ["v1"], "active": 0 },
+            "focus": "clobber"
+        }
     });
     let (status, _, again) = call(
         &app,
@@ -1390,6 +1395,150 @@ async fn personal_layout_put_rejects_a_stale_version_and_keeps_the_newer_documen
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
     assert_eq!(bad["code"], "expected_updated_at");
+    let invalid = json!({
+        "environment": "default",
+        "document": { "focus": "x" }
+    });
+    let (status, _, rejected) = call(
+        &app,
+        "PUT",
+        &format!("/v1/workspaces/{id}/state"),
+        None,
+        &[("cookie", &cookie), ("content-type", "application/json")],
+        Some(&serde_json::to_string(&invalid).unwrap()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["code"], "invalid_layout");
+    assert!(
+        rejected["detail"]
+            .as_str()
+            .unwrap()
+            .contains("the layout is invalid"),
+        "{rejected}"
+    );
+    let (status, _, loaded) = call(
+        &app,
+        "GET",
+        &format!("/v1/workspaces/{id}/state?environment=default"),
+        None,
+        &[("cookie", &cookie)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loaded}");
+    assert_eq!(loaded["document"]["focus"], "graph");
+}
+
+#[tokio::test]
+async fn workspace_writes_reject_an_invalid_layout_and_a_legacy_layout_still_loads() {
+    let (db, app) = app().await;
+    let hash = braian_api::hash_password("secret-legacy-layout").unwrap();
+    let user = db
+        .store()
+        .create_user(
+            "legacy-layout@braian.local",
+            &hash,
+            "admin",
+            "Legacy layout",
+        )
+        .await
+        .unwrap();
+    let id = uuid::Uuid::now_v7();
+    let legacy = json!({
+        "direction": "row",
+        "ratio": 0.3,
+        "first": { "tabs": ["tree"] },
+        "second": { "tabs": ["table"], "active": "table" }
+    });
+    db.store()
+        .save_workspace(id, user.id, "Legacy", false, None, &legacy)
+        .await
+        .unwrap();
+    let (status, headers, logged) = call(
+        &app,
+        "POST",
+        "/v1/login",
+        None,
+        &[("content-type", "application/json")],
+        Some(r#"{"email":"legacy-layout@braian.local","password":"secret-legacy-layout"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{logged}");
+    let cookie = headers
+        .get("set-cookie")
+        .and_then(|value| value.split(';').next())
+        .unwrap()
+        .to_owned();
+    let (status, _, loaded) = call(
+        &app,
+        "GET",
+        &format!("/v1/workspaces/{id}"),
+        None,
+        &[("cookie", &cookie)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{loaded}");
+    assert_eq!(loaded["layout"], legacy);
+    assert_eq!(loaded["layout"]["direction"], "row");
+
+    let (status, _, rejected) = call(
+        &app,
+        "POST",
+        "/v1/workspaces",
+        None,
+        &[("cookie", &cookie), ("content-type", "application/json")],
+        Some(
+            &json!({
+                "id": id,
+                "name": "Legacy",
+                "layout": { "type": "tabs" }
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["code"], "invalid_layout");
+    assert!(
+        rejected["detail"]
+            .as_str()
+            .unwrap()
+            .contains("the layout is invalid"),
+        "{rejected}"
+    );
+    let (status, _, still) = call(
+        &app,
+        "GET",
+        &format!("/v1/workspaces/{id}"),
+        None,
+        &[("cookie", &cookie)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{still}");
+    assert_eq!(still["layout"], legacy);
+
+    let created = uuid::Uuid::now_v7();
+    let (status, _, saved) = call(
+        &app,
+        "POST",
+        "/v1/workspaces",
+        None,
+        &[("cookie", &cookie), ("content-type", "application/json")],
+        Some(
+            &json!({
+                "id": created,
+                "name": "Fresh",
+                "layout": { "type": "tabs", "views": [], "active": 0 }
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["id"], created.to_string());
 }
 
 #[tokio::test]

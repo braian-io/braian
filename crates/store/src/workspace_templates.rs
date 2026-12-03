@@ -65,4 +65,22 @@ impl Store {
             .await?;
         Ok(row.as_ref().map(record_from_row))
     }
+
+    /// Replace one template definition. A missing key is left unchanged.
+    pub async fn set_workspace_template_definition(
+        &self,
+        key: &str,
+        definition: &Value,
+    ) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let updated = client
+            .execute(
+                "UPDATE workspace_templates
+                 SET definition = $2, updated_at = now()
+                 WHERE key = $1",
+                &[&key, definition],
+            )
+            .await?;
+        Ok(updated > 0)
+    }
 }

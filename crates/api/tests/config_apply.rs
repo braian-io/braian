@@ -776,6 +776,50 @@ async fn apply_upsert_workspace_template_writes_config_and_list_returns_it() {
 }
 
 #[tokio::test]
+async fn apply_rejects_a_workspace_template_with_an_invalid_layout() {
+    let (_db, app) = app().await;
+    let documents = json!([{
+        "apiVersion": "braian.io/v1",
+        "kind": "WorkspaceTemplate",
+        "key": "broken-layout",
+        "name": "Broken layout",
+        "definition": {
+            "views": [{ "type": "object_table", "title": "Suppliers" }],
+            "layout": { "type": "split", "dir": "sideways", "ratios": [1], "children": [] }
+        }
+    }]);
+    let (status, proposed) = apply(&app, &documents.to_string()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{proposed}");
+    assert_eq!(proposed["code"], "invalid_layout");
+    assert!(
+        proposed["detail"]
+            .as_str()
+            .unwrap()
+            .contains("workspace template layout is invalid"),
+        "{proposed}"
+    );
+    let (status, _, body) = call(
+        &app,
+        "GET",
+        "/v1/workspace-templates",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let templates: Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        templates
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["key"] != "broken-layout"),
+        "{templates}"
+    );
+}
+
+#[tokio::test]
 async fn apply_delete_workspace_template_removes_only_the_template() {
     let (_db, app) = app().await;
     let created = json!([{

@@ -6,6 +6,7 @@
 //! [`braian_model::DefinitionSet`] into an ordered list of documents.
 
 mod convert;
+mod layout;
 mod plan;
 
 use std::collections::BTreeMap;
@@ -14,6 +15,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use convert::{ConfigError, export_documents, export_documents_with};
+pub use layout::{
+    LayoutDir, LayoutDoc, LayoutError, LayoutNode, layout_doc_schema,
+    normalized_template_definition, normalized_workspace_layout, validate_personal_layout,
+    validate_template_definition, validate_workspace_layout,
+};
 pub use plan::{
     ConfigApplication, ConfigMode, ConfigPlan, PlanAction, PlanAffected, PlanKind, PlanStep,
     apply_documents, apply_documents_with, plan_documents, plan_documents_with,

@@ -146,6 +146,32 @@ describe('column prefs helpers', () => {
     expect(columnPrefsHasOverride({ document: { version: 1, columns: [{ path: 'sku' }] } })).toBe(false)
   })
 
+  it('drops a duplicate display-unit column when loading legacy prefs', () => {
+    expect(
+      prefsToOrderHidden({
+        document: {
+          version: 2,
+          columns: [
+            {
+              path: 'protein',
+              visible: true,
+              qualifiers: [{ kind: 'unit', optionId: 'g', label: 'g' }],
+            },
+            {
+              path: 'protein',
+              visible: true,
+              qualifiers: [{ kind: 'unit', optionId: 'kg', label: 'kg' }],
+            },
+            { path: 'sku', visible: true },
+          ],
+        },
+      }),
+    ).toEqual({
+      order: ['protein#unit:g', 'sku'],
+      hidden: [],
+    })
+  })
+
   it('returns null for an empty document', () => {
     expect(prefsToOrderHidden({ document: null })).toBeNull()
     expect(prefsToOrderHidden({ document: { version: 2, columns: [] } })).toBeNull()

@@ -415,6 +415,19 @@ impl Store {
         Ok(())
     }
 
+    /// Replace one workspace layout. Used when startup rewrites a legacy tree.
+    /// A missing or deleted workspace is left unchanged.
+    pub async fn set_workspace_layout(&self, id: Uuid, layout: &Value) -> Result<bool, Error> {
+        let client = self.checkout().await?;
+        let updated = client
+            .execute(
+                "UPDATE workspaces SET layout = $2 WHERE id = $1 AND deleted_at IS NULL",
+                &[&id, layout],
+            )
+            .await?;
+        Ok(updated > 0)
+    }
+
     /// Insert a seeded workspace, or update its metadata without touching a
     /// layout the user may already have saved. The seed uses this so a later
     /// boot never puts the template back over the user's layout.

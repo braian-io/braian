@@ -33,6 +33,18 @@ describe('messageFromErrorBody', () => {
     expect(messageFromErrorBody({ code: 'link_cardinality', detail: 'technical text' })).toBe(copy.linkCardinalityFailed)
   })
 
+  it('shows an invalid layout detail in the status bar', () => {
+    const error = new ApiError(422, 'Unprocessable Entity', {
+      code: 'invalid_layout',
+      detail: 'the layout is invalid: missing field `views`',
+      status: 422,
+      title: 'Unprocessable Entity',
+    })
+    expect(writeErrorMessage(error)).toBe('the layout is invalid: missing field `views`')
+    expect(reportWriteError(error)).toBe('the layout is invalid: missing field `views`')
+    expect(writeStatus().error).toBe('the layout is invalid: missing field `views`')
+  })
+
   it('keeps the attribute so a caller can place the error at its field', () => {
     expect(fieldErrorsFromErrorBody({
       errors: [{ attribute: 'sort-attr', code: 'not_integer', message: 'Enter a number.' }],

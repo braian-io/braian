@@ -3,6 +3,7 @@ import {
   findStructureTreeView,
   mergeStructureTreeViewState,
   resolveStructureOpenTarget,
+  structureTreeBackfillState,
   structureTreeViewNeedsBackfill,
   structureTreeViewState,
   structureTreeViewTitle,
@@ -33,11 +34,19 @@ describe('structure tree view helpers', () => {
     expect(findStructureTreeView(views, 'food', defs)?.id).not.toBe('t3')
   })
 
-  it('reuses a legacy keyless tree by display title', () => {
+  it('does not bind a keyless tree by title, including a renamed Food tree', () => {
     const views = [
-      { id: 'legacy', type: 'structure_tree', title: 'Food', state: { expanded: ['dairy'] } },
+      { id: 'labeled', type: 'structure_tree', title: 'Food', state: { expanded: ['dairy'] } },
+      { id: 'renamed', type: 'structure_tree', title: 'Sizes', state: {} },
+      { id: 'keyed', type: 'structure_tree', title: 'Pantry', state: { structure_key: 'food' } },
     ]
-    expect(findStructureTreeView(views, 'food', defs)?.id).toBe('legacy')
+    expect(findStructureTreeView(views, 'food', defs)?.id).toBe('keyed')
+    expect(findStructureTreeView(views, 'size', defs)).toBeUndefined()
+    expect(findStructureTreeView(
+      views.filter((view) => view.id !== 'keyed'),
+      'food',
+      defs,
+    )).toBeUndefined()
   })
 
   it('stores structure_key and structure_id in new view state', () => {
@@ -60,6 +69,18 @@ describe('structure tree view helpers', () => {
       structure_key: 'food',
       structure_id: 's-food',
     })
+    expect(structureTreeBackfillState(legacy, 'food', defs, false)).toEqual({
+      expanded: [],
+      structure_key: 'food',
+      structure_id: 's-food',
+    })
+    expect(structureTreeBackfillState(legacy, 'food', defs, true)).toBeNull()
+    expect(structureTreeBackfillState(
+      { ...legacy, state: structureTreeViewState('food', defs) },
+      'food',
+      defs,
+      false,
+    )).toBeNull()
   })
 
   it('reads a saved tree selection and ignores a bare token', () => {

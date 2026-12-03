@@ -80,7 +80,17 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, horizontalListSortingStrategy } from '@dnd-kit/sortable'
-import { columnTitle, defaultColumnIdsForType, fieldPathForPath, makeViewColumn, parseColumnId, type ViewColumn } from './fields/columns'
+import {
+  columnTitle,
+  columnWidthStorageKey,
+  defaultColumnIdsForType,
+  fieldPathForPath,
+  isUnitDisplaySibling,
+  makeViewColumn,
+  normalizeColumnSizes,
+  parseColumnId,
+  type ViewColumn,
+} from './fields/columns'
 import { EMPTY_CELL } from './fields/qualifiers'
 import { columnPrefsHasOverride, fetchColumnPrefs, isHopPath, orderHiddenToDocument, ensureSystemColumns,
   prefsToOrderHidden, saveColumnPrefsKeepalive, type ColumnPrefsDocument, type SystemViewColumn } from './column-prefs'
@@ -263,7 +273,7 @@ export function savedTable(view: PanesView, defs?: Json) {
     sort: coerceTableSort(sort, defs),
     groupBy: coerceTableGroupBy(table.groupBy, defs),
     order: Array.isArray(table.order) ? table.order.map(String) : columns.map((column) => column.id),
-    sizes: (table.sizes as Record<string, number> | undefined) ?? {},
+    sizes: normalizeColumnSizes((table.sizes as Record<string, number> | undefined) ?? {}),
   }
 }
 
@@ -2614,18 +2624,7 @@ export function ObjectTable({
     const server = readPathFromDoc(row.doc, defs.data, parseColumnId(id).path)
     return draftText(row, id, server) ?? server
   }
-  /** Same path + cardinality (and Specific peer) with a different unit are one logical column. */
-  const isUnitSibling = (existingId: string, nextId: string) => {
-    if (existingId === nextId) return true
-    const a = parseColumnId(existingId)
-    const b = parseColumnId(nextId)
-    if (a.path !== b.path) return false
-    const cardA = a.qualifiers.find((q) => q.kind === 'cardinality')
-    const cardB = b.qualifiers.find((q) => q.kind === 'cardinality')
-    if (!cardA || !cardB || cardA.optionId !== cardB.optionId) return false
-    if (cardA.optionId === 'specific') return (cardA.value ?? '') === (cardB.value ?? '')
-    return true
-  }
+  const isUnitSibling = isUnitDisplaySibling
   const showField = (path: string) => {
     // Completing a Fields qualify/specific path must never hide — only ensure visible + last.
     // Drop unit-siblings (e.g. First@g when showing First@kg) so one logical hop column remains.
@@ -2779,7 +2778,8 @@ export function ObjectTable({
 
   const resolvedWidths: Record<string, number> = {}
   for (const id of shown) {
-    resolvedWidths[id] = sizes[id] ?? columnFor(id).size
+    const widthKey = columnWidthStorageKey(id)
+    resolvedWidths[id] = sizes[widthKey] ?? sizes[id] ?? columnFor(id).size
   }
 
   const newRowLabel = newObjectLabel(bound?.singular)
@@ -3089,8 +3089,13 @@ export function ObjectTable({
                       event.stopPropagation()
                       const startX = event.clientX
                       const base = width
+                      const widthKey = columnWidthStorageKey(id)
                       const move = (moveEvent: MouseEvent) => {
-                        setSizes((current) => ({ ...current, [id]: Math.max(120, base + moveEvent.clientX - startX) }))
+                        const nextWidth = Math.max(120, base + moveEvent.clientX - startX)
+                        setSizes((current) => {
+                          const normalized = normalizeColumnSizes(current)
+                          return { ...normalized, [widthKey]: nextWidth }
+                        })
                       }
                       const up = () => {
                         window.removeEventListener('mousemove', move)

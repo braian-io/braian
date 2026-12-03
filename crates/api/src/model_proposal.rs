@@ -52,6 +52,7 @@ pub(crate) async fn file_model_proposal(
         if let ModelChange::UpsertCatalog { catalog } = change {
             reject_catalog_key_change(state, catalog).await?;
         }
+        reject_invalid_template(change)?;
         crate::structures::guard_model_change(state, &identity.actor, change, false).await?;
     }
     if changes.is_empty() {
@@ -292,6 +293,28 @@ pub(crate) async fn reject_catalog_key_change(
     ))
 }
 
+/// A template definition must be an object, and any layout tree in it must
+/// match the shared layout type. View specs without a layout stay valid.
+fn reject_invalid_template(change: &ModelChange) -> Result<(), Problem> {
+    let ModelChange::UpsertWorkspaceTemplate { template } = change else {
+        return Ok(());
+    };
+    if !template.definition.is_object() {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_workspace_template",
+            "workspace template definition must be a JSON object",
+        ));
+    }
+    braian_config::validate_template_definition(&template.definition).map_err(|error| {
+        Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_layout",
+            error.to_string(),
+        )
+    })
+}
+
 /// Catalogs live outside the definition set.
 /// Their keys resolve to ids just before the row commits.
 pub(crate) async fn reference_write(
@@ -344,13 +367,7 @@ pub(crate) async fn reference_write(
             }))
         }
         ModelChange::UpsertWorkspaceTemplate { template } => {
-            if !template.definition.is_object() {
-                return Err(Problem::new(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "invalid_workspace_template",
-                    "workspace template definition must be a JSON object",
-                ));
-            }
+            reject_invalid_template(change)?;
             let existing = match state
                 .store
                 .workspace_template_by_key(&template.key)
