@@ -17,7 +17,7 @@ while IFS= read -r f || [ -n "${f:-}" ]; do
       ;;
     docs/*|*.md|apps/landing/*)
       ;;
-    apps/web/*|packages/*|pnpm-lock.yaml|pnpm-workspace.yaml|package.json|scripts/e2e.mjs)
+    apps/web/*|packages/*|pnpm-lock.yaml|pnpm-workspace.yaml|package.json|scripts/e2e.mjs|scripts/e2e-plan.mjs|scripts/e2e-weights.json|scripts/e2e-calibrate.mjs|scripts/e2e-calibrate.test.mjs|scripts/e2e-weights-pr.sh)
       if [ "$mode" = skip ]; then
         mode=web
       fi
