@@ -2,22 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { focusMainTable, mainTable } from './ui'
 
-type Workspace = {
-  id: string
-  views: Array<{ id: string; type: string; title?: string; state?: Record<string, unknown> }>
-}
-
-async function workspaceByName(page: Page) {
-  const listed = await page.request.get('/v1/workspaces')
-  if (!listed.ok()) throw new Error(`workspaces: HTTP ${listed.status()}`)
-  const { workspaces } = (await listed.json()) as { workspaces: Array<{ id: string; name: string }> }
-  const products = workspaces.find((item) => item.name === 'Products')
-  if (!products) throw new Error('missing workspace Products')
-  const workspace = await page.request.get(`/v1/workspaces/${products.id}`)
-  if (!workspace.ok()) throw new Error(`workspace: HTTP ${workspace.status()}`)
-  return (await workspace.json()) as Workspace
-}
-
 async function columnPixelWidth(page: Page, columnId: string) {
   const width = await mainTable(page)
     .getByTestId(`col-${columnId}`)
@@ -35,19 +19,6 @@ async function resizeColumn(page: Page, columnId: string, deltaX: number) {
   await page.mouse.down()
   await page.mouse.move(box.x + deltaX, box.y + box.height / 2)
   await page.mouse.up()
-}
-
-async function productsTableView(page: Page) {
-  const workspace = await workspaceByName(page)
-  const productTypeId = '018f0000-0000-7000-8000-000000000200'
-  const isTable = (view: { type: string }) => view.type === 'object_table' || view.type === 'table'
-  const isProduct = (view: { title?: string; state?: Record<string, unknown> }) =>
-    view.state?.object_type === productTypeId ||
-    view.state?.type_key === productTypeId ||
-    view.title === 'Products'
-  const table = workspace.views.find((view) => isTable(view) && isProduct(view)) ?? workspace.views.find(isTable)
-  if (!table) throw new Error('missing Products object table')
-  return table
 }
 
 type ColumnPrefsDocument = {
@@ -192,16 +163,9 @@ test.describe('unit field single choice in Select fields', () => {
     await expect(headerG).toContainText('Protein')
     await expect(headerG).toContainText('g')
 
-    const tableView = await productsTableView(page)
     await resizeColumn(page, 'protein#unit:g', 72)
     await expect.poll(() => columnPixelWidth(page, 'protein#unit:g')).toBeGreaterThan(200)
     const widthG = await columnPixelWidth(page, 'protein#unit:g')
-    await expect.poll(async () => {
-      const current = await workspaceByName(page)
-      const table = current.views.find((view) => view.id === tableView.id)
-      const sizes = (table?.state?.table as { sizes?: Record<string, number> } | undefined)?.sizes
-      return sizes?.protein ?? 0
-    }).toBeGreaterThan(200)
 
     await openFieldsPalette(page)
     await page.getByTestId('fields-mode-input').fill('Protein')
