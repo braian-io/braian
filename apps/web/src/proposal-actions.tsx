@@ -110,7 +110,7 @@ export function ProposalBulkActions({
     </Button>
   )
   return (
-    <span className="proposal-actions" data-testid={actionsTestId} title={reason ?? undefined}>
+    <span className="proposal-actions" data-testid={actionsTestId} title={discardReason ?? undefined}>
       {save}
       {discard}
       {reason ? (

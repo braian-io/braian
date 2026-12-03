@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { objectKeyFromValues } from './url-public'
 import { urlObjectTypeKey, useReadableUrl } from './use-readable-url'
@@ -87,7 +87,7 @@ import { pickEmptyComposeRun } from './agent-compose'
 import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentsTableEvent, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
 import { agentSessionLayout, controllingAgentRuns, holdLayoutFlush, layoutFlushHeld, layoutSaveBlocked, agentMarkerViewIds, setViewingAgentRun, subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { CommandPalette } from './palette'
-import { focusAfterMenuTab } from './menu-keyboard'
+import { focusAfterMenuTab, focusMenuItem } from './menu-keyboard'
 import { SharedContextMenuHost, prefersNativeContextMenu } from './shared-context-menu'
 import { StateNote } from './states'
 import { requestNewSelection } from './assortment-filter'
@@ -110,7 +110,7 @@ import {
 import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
-import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, type AgentFocusRequest } from './agent-focus'
+import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
 import { acknowledgeWriteError } from './write-status'
@@ -264,6 +264,110 @@ const NO_FILES: File[] = []
 
 function layoutCommand(name: string) {
   return layoutCommands.has(name)
+}
+
+function WorkspaceTabMenu({
+  x,
+  y,
+  locked,
+  last,
+  onToggleLock,
+  onCopyShare,
+  onDelete,
+}: {
+  x: number
+  y: number
+  locked: boolean
+  last: boolean
+  onToggleLock: () => void
+  onCopyShare: () => void
+  onDelete: () => void
+}) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  const deleteTitle = locked ? copy.deleteWorkspaceLocked : last ? copy.deleteWorkspaceLast : copy.deleteWorkspace
+  const items = [
+    { id: 'lock', testId: 'workspace-lock', label: locked ? copy.unlockWorkspace : copy.lockWorkspace, disabled: false, title: undefined as string | undefined, onClick: onToggleLock },
+    { id: 'share', testId: 'workspace-share', label: copy.copyShare, disabled: false, title: undefined as string | undefined, onClick: onCopyShare },
+    { id: 'delete', testId: 'workspace-delete', label: copy.deleteWorkspace, disabled: locked || last, title: deleteTitle, onClick: onDelete },
+  ]
+  const [highlighted, setHighlighted] = useState(items.findIndex((item) => !item.disabled))
+
+  const focusAt = (index: number, keyboard: boolean) => {
+    const enabled = items.flatMap((item, itemIndex) => (item.disabled ? [] : [itemIndex]))
+    if (enabled.length === 0) return
+    const next = enabled.includes(index) ? index : enabled[0]!
+    setHighlighted(next)
+    const button = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[next]
+    focusMenuItem(button, keyboard)
+  }
+
+  useEffect(() => {
+    focusAt(highlighted, false)
+    // Focus the first enabled item once, when the menu opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const enabled = items.flatMap((item, itemIndex) => (item.disabled ? [] : [itemIndex]))
+    if (enabled.length === 0) return
+    const at = Math.max(0, enabled.indexOf(highlighted))
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      event.stopPropagation()
+      const next = event.key === 'Home'
+        ? enabled[0]!
+        : event.key === 'End'
+          ? enabled[enabled.length - 1]!
+          : event.key === 'ArrowDown'
+            ? enabled[(at + 1) % enabled.length]!
+            : enabled[(at - 1 + enabled.length) % enabled.length]!
+      focusAt(next, true)
+      return
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopPropagation()
+      const item = items[highlighted]
+      if (item && !item.disabled) item.onClick()
+    }
+  }
+
+  return (
+    <div
+      ref={menuRef}
+      className="menu"
+      style={{ left: x, top: y }}
+      data-testid="workspace-menu"
+      role="menu"
+      aria-label={copy.workspaceMenu}
+      onKeyDown={onKeyDown}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      {items.map((item, index) => (
+        <Button
+          key={item.id}
+          type="button"
+          variant="default"
+          role="menuitem"
+          tabIndex={-1}
+          data-testid={item.testId}
+          data-highlighted={index === highlighted ? '' : undefined}
+          disabled={item.disabled}
+          title={item.title}
+          onMouseEnter={() => {
+            if (item.disabled) return
+            focusAt(index, false)
+          }}
+          onClick={() => {
+            if (item.disabled) return
+            item.onClick()
+          }}
+        >
+          {item.label}
+        </Button>
+      ))}
+    </div>
+  )
 }
 
 export function Shell() {
@@ -659,11 +763,14 @@ export function Shell() {
     viewTypeKey: (id) => urlObjectTypeKey(id, null, urlViews),
     objectId,
     objectKey,
+    objectFailed: Boolean(objectId && objectFetchSettled && opened.isError),
     objectLoaded: Boolean(
       objectId
-      && opened.isSuccess
       && opened.data?.id === objectId
-      && !isListPreview(opened.data),
+      && (
+        (opened.isSuccess && !isListPreview(opened.data))
+        || (objectFetchSettled && opened.isError && Boolean(objectKey))
+      ),
     ),
     navigate: (next) => {
       void navigate({ to: '/', search: next.search, replace: next.replace })
@@ -1359,8 +1466,10 @@ export function Shell() {
         )
         docRef.current = next
         if (diverged) {
+          // Retry the personal document only. A heal that wrote localStorage
+          // and then failed its PUT looks diverged on the next open; that must
+          // not POST the shared workspace layout.
           dirtyRef.current = true
-          sharedLayoutDirtyRef.current = true
           saveGen.current += 1
         }
         healPendingFor.current = null
@@ -1379,8 +1488,15 @@ export function Shell() {
       .catch((reason: unknown) => {
         // A missing personal layout is a 200 with a null document. Anything else
         // leaves the local copy on screen, and the user still needs the reason.
+        // A heal gate that is still held has nothing on screen: release it.
         layoutVersioned.current = false
         layoutBaseReady.current = true
+        if (healPendingFor.current === current.id) {
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+          docRef.current = provisional
+          setDoc(provisional)
+        }
         if (dirtyRef.current) setLayoutSaveKick((value) => value + 1)
         reportWriteError(reason)
       })
@@ -1844,7 +1960,6 @@ export function Shell() {
           layout,
           owner_id: current.owner_id,
         })
-        writeLayoutStore(key, next)
         docRef.current = next
         dirtyRef.current = false
         sharedLayoutDirtyRef.current = false
@@ -1884,6 +1999,7 @@ export function Shell() {
         layoutBaseDoc.current = saved.document
         layoutVersioned.current = true
         layoutBaseReady.current = true
+        writeLayoutStore(key, saved.document)
       },
       freeObject,
     })
@@ -3030,6 +3146,13 @@ export function Shell() {
                 tabMenuTriggerRef.current = event.currentTarget
                 setTabMenu({ x: event.clientX, y: event.clientY, id: item.id })
               }}
+              onKeyDown={(event) => {
+                if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+                event.preventDefault()
+                const box = event.currentTarget.getBoundingClientRect()
+                tabMenuTriggerRef.current = event.currentTarget
+                setTabMenu({ x: box.left, y: box.bottom, id: item.id })
+              }}
             >
               {workspaceDisplayName(item.name, item.share_token)}
               {index < 9 ? <span className="tab-index">{index + 1}</span> : null}
@@ -3240,6 +3363,10 @@ export function Shell() {
               }, 0)
             }
             setPaletteMode(null)
+            window.setTimeout(() => {
+              if (paletteModeRef.current) return
+              restoreRememberedFocusIfLost()
+            }, 0)
             if (restoreSourceLabel) {
               window.setTimeout(() => {
                 document.querySelector<HTMLButtonElement>('.pane.focused [data-testid="view-source-label"]')?.focus()
@@ -3248,51 +3375,27 @@ export function Shell() {
           }}
         />
       ) : null}
-      {tabMenu ? (
-        <div
-          className="menu"
-          style={{ left: tabMenu.x, top: tabMenu.y }}
-          data-testid="workspace-menu"
-          role="menu"
-        >
-          {workspaces.data?.workspaces.filter((item) => item.id === tabMenu.id).map((item) => {
-            const last = orderedWorkspaces.length <= 1
-            const locked = Boolean(item.locked)
-            const deleteTitle = locked ? copy.deleteWorkspaceLocked : last ? copy.deleteWorkspaceLast : copy.deleteWorkspace
-            return (
-            <div key={item.id}>
-              <Button type="button" variant="default" onClick={() => toggleLock(item)}>{item.locked ? copy.unlockWorkspace : copy.lockWorkspace}</Button>
-              <Button
-                type="button"
-                variant="default"
-                onClick={() => {
-                  const link = item.share_token ? `${window.location.origin}/share/${item.share_token}` : item.id
-                  void navigator.clipboard?.writeText(link)
-                  push(copy.copyShare)
-                  setTabMenu(null)
-                }}
-              >
-                {copy.copyShare}
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                data-testid="workspace-delete"
-                disabled={locked || last}
-                title={deleteTitle}
-                onClick={() => {
-                  setTabMenu(null)
-                  setDeleteError('')
-                  setDeleteConfirm({ id: item.id, name: item.name })
-                }}
-              >
-                {copy.deleteWorkspace}
-              </Button>
-            </div>
-            )
-          })}
-        </div>
-      ) : null}
+      {tabMenu ? workspaces.data?.workspaces.filter((item) => item.id === tabMenu.id).map((item) => (
+        <WorkspaceTabMenu
+          key={item.id}
+          x={tabMenu.x}
+          y={tabMenu.y}
+          locked={Boolean(item.locked)}
+          last={orderedWorkspaces.length <= 1}
+          onToggleLock={() => toggleLock(item)}
+          onCopyShare={() => {
+            const link = item.share_token ? `${window.location.origin}/share/${item.share_token}` : item.id
+            void navigator.clipboard?.writeText(link)
+            push(copy.copyShare)
+            setTabMenu(null)
+          }}
+          onDelete={() => {
+            setTabMenu(null)
+            setDeleteError('')
+            setDeleteConfirm({ id: item.id, name: item.name })
+          }}
+        />
+      )) : null}
       {deleteConfirm ? (
         <Dialog open onOpenChange={(open) => { if (!open && !deleteBusy) setDeleteConfirm(null) }}>
           <DialogContent data-testid="workspace-delete-dialog">

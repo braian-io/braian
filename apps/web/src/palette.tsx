@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent , useLayoutEffect, useRef} from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type SetStateAction, useLayoutEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { MetaChip, type ChipTone } from './chips'
@@ -230,7 +230,21 @@ export function CommandPalette({
     if (mode === 'fields' && fieldsEditColumnId) onFieldsConsumed?.()
   }, [mode, fieldsEditColumnId, onFieldsConsumed])
   const [active, setActive] = useState<number | null>(0)
-  const [stack, setStack] = useState<PaletteFrame[]>([])
+  const [stack, setStackState] = useState<PaletteFrame[]>([])
+  const paletteListRef = useRef<HTMLDivElement>(null)
+  const stackDepthRef = useRef(0)
+  const activeRef = useRef(active)
+  const listScrollAtDepth = useRef<number[]>([])
+  const activeAtDepth = useRef<(number | null)[]>([])
+  stackDepthRef.current = stack.length
+  activeRef.current = active
+  const setStack = (update: SetStateAction<PaletteFrame[]>) => {
+    const list = paletteListRef.current
+    const depth = stackDepthRef.current
+    if (list) listScrollAtDepth.current[depth] = list.scrollTop
+    activeAtDepth.current[depth] = activeRef.current
+    setStackState(update)
+  }
   // Drilling a sub-list replaces the rows under the cursor. Keep the query field
   // focused so Backspace and Esc still reach the palette.
   useLayoutEffect(() => {
@@ -597,7 +611,6 @@ export function CommandPalette({
     ? ''
     : rows[resolveActiveAfterQuery(rows, query) ?? -1]?.id ?? ''
 
-  const paletteListRef = useRef<HTMLDivElement>(null)
   const paletteScrollList = useRef(false)
   const paletteStackScroll = useRef(false)
   const paletteActiveFromPointer = useRef(false)
@@ -630,13 +643,31 @@ export function CommandPalette({
   useEffect(() => {
     paletteStackScroll.current = true
   }, [stack.length])
+  const paletteDepthRef = useRef(stack.length)
   useLayoutEffect(() => {
     if (mode !== 'list') return
     const list = paletteListRef.current
-    resetPaletteListScroll(list)
+    const previous = paletteDepthRef.current
+    const depth = stack.length
+    const returning = depth < previous
+    paletteDepthRef.current = depth
+    if (list) {
+      if (returning) {
+        const saved = listScrollAtDepth.current[depth]
+        list.scrollTop = typeof saved === 'number' ? saved : 0
+      } else if (depth !== previous) {
+        resetPaletteListScroll(list)
+      }
+    }
     // cmdk measures the new rows after this layout pass.
     const frame = requestAnimationFrame(() => {
-      scrollPaletteActiveItem(paletteListRef.current)
+      const current = paletteListRef.current
+      if (!current) return
+      if (returning) {
+        const saved = listScrollAtDepth.current[depth]
+        if (typeof saved === 'number') current.scrollTop = saved
+      }
+      scrollPaletteActiveItem(current)
     })
     return () => cancelAnimationFrame(frame)
   }, [stack.length, mode])
@@ -1446,8 +1477,9 @@ export function CommandPalette({
     }
     if (effect.type === 'back') {
       paletteScrollList.current = true
+      const restore = activeAtDepth.current[stack.length - 1]
       setStack((current) => current.slice(0, -1))
-      setActive(null)
+      setActive(restore ?? null)
       return
     }
     if (effect.type === 'ask') {

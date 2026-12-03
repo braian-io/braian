@@ -219,6 +219,8 @@ test('Save all on a stale open proposal explains why it does nothing', async ({ 
     await page.keyboard.press('Space')
     await expect(review.getByTestId('discard-all')).not.toHaveAttribute('aria-disabled', 'true')
     await expect(review.getByTestId('discard-all')).toBeEnabled()
+    await expect(review.getByTestId('discard-all')).not.toHaveAttribute('title', STALE)
+    await expect(review.getByTestId('proposal-actions')).not.toHaveAttribute('title', STALE)
 
     expect(mutations.calls, 'a stale Save all must not accept or discard').toEqual([])
     const proposalAfter = proposalSnapshot(await (await page.request.get(`/v1/proposals/${proposalId}`)).json())

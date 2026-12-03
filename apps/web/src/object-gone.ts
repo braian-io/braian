@@ -55,10 +55,28 @@ export const OBJECT_FETCH_STALE_MS = 60_000
 /** Bounded retries so a persistent 5xx cannot spin forever on list-preview fetches. */
 export const OBJECT_FETCH_MAX_RETRIES = 2
 
+/** A hung object read must abort so Retry can be used again. */
+export const OBJECT_READ_TIMEOUT_MS = 8_000
+
+export class ObjectReadTimeoutError extends Error {
+  constructor() {
+    super('The object read timed out')
+    this.name = 'ObjectReadTimeoutError'
+  }
+}
+
+export function isAbortedRequest(error: unknown): boolean {
+  return error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')
+}
+
 export function objectFetchQueryOptions() {
   return {
     staleTime: OBJECT_FETCH_STALE_MS,
-    retry: (count: number, error: Error) => !objectGone(error) && count < OBJECT_FETCH_MAX_RETRIES,
+    retry: (count: number, error: Error) =>
+      !objectGone(error)
+      && !isAbortedRequest(error)
+      && !(error instanceof ObjectReadTimeoutError)
+      && count < OBJECT_FETCH_MAX_RETRIES,
     retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 8_000),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

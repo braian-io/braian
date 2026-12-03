@@ -6,6 +6,8 @@ import {
   markObjectGone,
   OBJECT_FETCH_MAX_RETRIES,
   OBJECT_FETCH_STALE_MS,
+  isAbortedRequest,
+  ObjectReadTimeoutError,
   objectFetchQueryOptions,
   objectGone,
   objectQueryGone,
@@ -33,6 +35,9 @@ describe('objectFetchQueryOptions', () => {
     expect(retry?.(OBJECT_FETCH_MAX_RETRIES, error)).toBe(false)
     expect(retryDelay?.(0)).toBe(1_000)
     expect(retryDelay?.(1)).toBe(2_000)
+    expect(retry?.(0, new DOMException('The operation was aborted', 'AbortError'))).toBe(false)
+    expect(retry?.(0, new ObjectReadTimeoutError())).toBe(false)
+    expect(isAbortedRequest(new DOMException('timed out', 'TimeoutError'))).toBe(true)
   })
 })
 

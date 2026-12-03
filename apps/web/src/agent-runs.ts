@@ -211,7 +211,9 @@ export function agentRunSearchHaystack(run: AgentRunSummary): string {
 export function agentSessionHeaderTitle(run: { title: string; messages?: AgentMessage[] }): string {
   const short = run.title.trim()
   if (short && short !== copy.agent) return short
-  return agentDisplayTitleFallback(agentRunPrompt(run))
+  const snippet = agentDisplayTitleFallback(agentRunPrompt(run))
+  if (snippet && snippet !== copy.agent) return snippet
+  return copy.agentNewChat
 }
 
 /** Full first message for the header tooltip and accessible description. */

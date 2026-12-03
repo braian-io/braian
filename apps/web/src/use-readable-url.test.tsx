@@ -53,8 +53,14 @@ function setup(
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  const hook = renderHook(
-    (props: { search: Record<string, string>; objectId: string | null; objectKey: string | null; objectLoaded: boolean }) => {
+  const hook = renderHook<void, {
+    search: Record<string, string>
+    objectId: string | null
+    objectKey: string | null
+    objectLoaded: boolean
+    objectFailed?: boolean
+  }>(
+    (props) => {
       useReadableUrl({
         search: props.search,
         ready: true,
@@ -70,6 +76,7 @@ function setup(
         objectId: props.objectId,
         objectKey: props.objectKey,
         objectLoaded: props.objectLoaded,
+        objectFailed: props.objectFailed,
         navigate,
         applyWorkspace: () => undefined,
         applyView: () => undefined,
@@ -481,6 +488,27 @@ describe('readable URL sync', () => {
       const last = hook.navigate.mock.calls.at(-1)?.[0] as { search: { object?: string }; replace: boolean }
       expect(last.search.object).toBe('SECOND')
       expect(last.replace).toBe(false)
+    })
+  })
+
+  it('shows the object being loaded when that read fails, not the previous token', async () => {
+    const list = vi.fn(async () => page([]))
+    const hook = setup({
+      ws: 'products',
+      view: 'products',
+      catalog: 'product',
+      object: 'FIRST',
+    }, list)
+    hook.rerender({
+      search: { ws: 'products', view: 'products', catalog: 'product', object: 'FIRST' },
+      objectId: article,
+      objectKey: 'SECOND',
+      objectLoaded: false,
+      objectFailed: true,
+    })
+    await waitFor(() => {
+      const last = hook.navigate.mock.calls.at(-1)?.[0] as { search: { object?: string } }
+      expect(last.search.object).toBe('SECOND')
     })
   })
 

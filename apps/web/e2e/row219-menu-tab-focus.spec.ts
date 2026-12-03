@@ -11,10 +11,10 @@ async function login(page: Page) {
   await expect(page.getByTestId('dock')).toBeVisible()
 }
 
-async function nextTabStopAfter(page: Page, trigger: Locator) {
+async function tabStopFrom(page: Page, trigger: Locator, direction: 1 | -1) {
   const handle = await trigger.elementHandle()
   if (!handle) throw new Error('missing tab trigger')
-  return page.evaluateHandle((triggerEl) => {
+  return page.evaluateHandle(({ triggerEl, direction: step }) => {
     if (!(triggerEl instanceof HTMLElement)) return null
     const stops = Array.from(
       document.querySelectorAll<HTMLElement>(
@@ -26,8 +26,8 @@ async function nextTabStopAfter(page: Page, trigger: Locator) {
       return true
     })
     const index = stops.indexOf(triggerEl)
-    return index >= 0 ? (stops[index + 1] ?? null) : null
-  }, handle)
+    return index >= 0 ? (stops[index + step] ?? null) : null
+  }, { triggerEl: handle, direction })
 }
 
 async function highlightedRing(menu: Locator) {
@@ -45,27 +45,30 @@ async function highlightedRing(menu: Locator) {
   })
 }
 
+async function expectFocusIs(expected: Awaited<ReturnType<typeof tabStopFrom>>, message: string) {
+  const match = await expected.evaluate((el) => el === document.activeElement)
+  const onBody = await expected.evaluate(() => document.activeElement === document.body || document.activeElement === document.documentElement)
+  expect(onBody, `${message}: focus is not on body`).toBe(false)
+  expect(match, message).toBe(true)
+}
+
 test.describe('row 219 menu Tab and focus ring', () => {
-  test('Tab closes the account menu and advances past Account', async ({ page }) => {
+  test('Tab closes the account menu onto the next tab stop', async ({ page }) => {
     test.setTimeout(120_000)
     await login(page)
     const userMenu = page.getByTestId('user-menu')
     await userMenu.focus()
+    const expected = await tabStopFrom(page, userMenu, 1)
+    expect(await expected.evaluate((el) => el !== null), 'account button has a following tab stop').toBe(true)
     await page.keyboard.press('Enter')
     await expect(page.getByTestId('user-menu-content')).toBeVisible()
     await expect(page.getByTestId('user-menu-theme')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByTestId('user-menu-content')).toHaveCount(0)
-    const focused = await page.evaluate(() => {
-      const el = document.activeElement
-      if (!(el instanceof HTMLElement)) return null
-      return el.dataset.testid ?? el.getAttribute('aria-label') ?? el.className
-    })
-    expect(focused, 'focus leaves the account menu on Tab').not.toBe('user-menu')
-    expect(focused, 'focus does not stay on Account').not.toBe('Account')
+    await expectFocusIs(expected, 'Tab from the account menu focuses the next tab stop')
   })
 
-  test('context menu highlighted item shows a focus ring in dark and light theme', async ({ page }) => {
+  test('context menu highlighted item shows a focus ring only from the keyboard', async ({ page }) => {
     test.setTimeout(120_000)
     await login(page)
     await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
@@ -77,6 +80,9 @@ test.describe('row 219 menu Tab and focus ring', () => {
       await row.click({ button: 'right' })
       const menu = page.getByTestId('context-menu')
       await expect(menu).toBeVisible()
+      await menu.getByRole('menuitem').first().hover()
+      const hover = await highlightedRing(menu)
+      expect(hover.hasRing, `hover must not show a focus ring (${theme}): ${JSON.stringify(hover)}`).toBe(false)
       await page.keyboard.press('ArrowDown')
       const ring = await highlightedRing(menu)
       expect(ring.hasRing, `context menu ring (${theme}): ${JSON.stringify(ring)}`).toBe(true)
@@ -85,24 +91,65 @@ test.describe('row 219 menu Tab and focus ring', () => {
     }
   })
 
-  test('workspace tab menu closes on Tab and moves focus past the tab', async ({ page }) => {
+  test('workspace tab menu is a keyboard menu and Tab moves to the next stop', async ({ page }) => {
     test.setTimeout(120_000)
     await login(page)
     const tab = page.locator('nav.tabs .tab.active').first()
     await expect(tab).toBeVisible()
-    const expected = await nextTabStopAfter(page, tab)
+    const expected = await tabStopFrom(page, tab, 1)
     expect(await expected.evaluate((el) => el !== null), 'workspace tab has a following tab stop').toBe(true)
     const box = await tab.boundingBox()
     if (!box) throw new Error('missing workspace tab box')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
     const menu = page.getByTestId('workspace-menu')
     await expect(menu).toBeVisible()
+    await expect(menu).toHaveAttribute('role', 'menu')
+    const items = menu.getByRole('menuitem')
+    await expect(items).toHaveCount(3)
+    await page.keyboard.press('ArrowDown')
+    await expect(items.nth(1)).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(menu).toHaveCount(0)
-    await expect
-      .poll(() => expected.evaluate((el) => el === document.activeElement), {
-        message: 'Tab from workspace menu focuses the next tab stop after the tab',
-      })
-      .toBe(true)
+    await expectFocusIs(expected, 'Tab from the workspace menu focuses the next tab stop')
+  })
+
+  test('Shift+Tab from the workspace tab menu focuses the previous tab stop', async ({ page }) => {
+    test.setTimeout(120_000)
+    await login(page)
+    const tab = page.locator('nav.tabs .tab.active').first()
+    await expect(tab).toBeVisible()
+    const expected = await tabStopFrom(page, tab, -1)
+    expect(await expected.evaluate((el) => el !== null), 'workspace tab has a previous tab stop').toBe(true)
+    const box = await tab.boundingBox()
+    if (!box) throw new Error('missing workspace tab box')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+    const menu = page.getByTestId('workspace-menu')
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Shift+Tab')
+    await expect(menu).toHaveCount(0)
+    await expectFocusIs(expected, 'Shift+Tab from the workspace menu focuses the previous tab stop')
+  })
+
+  test('the view ⋯ menu is a keyboard menu', async ({ page }) => {
+    test.setTimeout(120_000)
+    await login(page)
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    const table = mainTable(page)
+    await table.locator('.grid').focus()
+    const trigger = page.locator('section.pane.focused').getByTestId('view-menu')
+    await expect(trigger).toBeVisible()
+    await trigger.focus()
+    await trigger.click()
+    const menu = page.getByTestId('context-menu')
+    await expect(menu).toBeVisible()
+    const items = menu.getByRole('menuitem')
+    expect(await items.count()).toBeGreaterThan(0)
+    await page.keyboard.press('ArrowDown')
+    const role = await page.evaluate(() => document.activeElement?.getAttribute('role'))
+    expect(role).toBe('menuitem')
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
   })
 })

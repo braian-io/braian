@@ -147,6 +147,8 @@ test('a persistent object GET failure shows Retry without endless requests', asy
   const failuresFor = (id: string) => failedGets.filter((url) => objectIdFromRead(url) === id).length
   await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('detail-error')).toBeVisible({ timeout: 30_000 })
+  const selectedKey = (await selectedRow(table).locator('[data-column="number"]').innerText()).trim()
+  await expect.poll(() => new URL(page.url()).searchParams.get('object')).toBe(selectedKey)
   await expect(page.getByTestId('detail-field-skeleton')).toHaveCount(0)
   await expect(page.getByTestId('detail-fetch-retry')).toBeVisible()
   await page.waitForTimeout(2_000)

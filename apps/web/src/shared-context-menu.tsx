@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { ChevronRight } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { copy } from './i18n'
-import { focusAfterMenuTab } from './menu-keyboard'
+import { focusAfterMenuTab, focusMenuItem } from './menu-keyboard'
 import {
   commandTitle,
   commandsForContext,
@@ -358,7 +358,7 @@ export function SharedContextMenuHost({
       // a re-render cannot snap the menu back to the coarse fallback.
       setPlaced((current) => (current && current.x === next.x && current.y === next.y ? current : next))
     }
-    menu?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    focusMenuItem(menu?.querySelector<HTMLElement>('[role="menuitem"]'), false)
     const onPointer = (event: PointerEvent) => {
       if (
         event.target instanceof Element &&
@@ -462,8 +462,7 @@ export function SharedContextMenuHost({
         const firstId = current.children?.[0]?.id
         if (firstId) setHighlighted(firstId)
         requestAnimationFrame(() => {
-          const first = subButtons()[0]
-          first?.focus({ preventScroll: true })
+          focusMenuItem(subButtons()[0], true)
         })
       }
       return
@@ -500,8 +499,7 @@ export function SharedContextMenuHost({
         const firstId = command.children?.[0]?.id
         if (firstId) setHighlighted(firstId)
         requestAnimationFrame(() => {
-          const first = subButtons()[0]
-          first?.focus({ preventScroll: true })
+          focusMenuItem(subButtons()[0], true)
         })
         return
       }
@@ -531,7 +529,7 @@ export function SharedContextMenuHost({
           else closeSubmenu()
         }
       }
-      buttons[next]?.focus({ preventScroll: true })
+      focusMenuItem(buttons[next], true)
       return
     }
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -577,7 +575,7 @@ export function SharedContextMenuHost({
         }}
         onMouseEnter={(event) => {
           setHighlighted(command.id)
-          event.currentTarget.focus({ preventScroll: true })
+          focusMenuItem(event.currentTarget, false)
           if (!opts.inSubmenu && hasKids) openFlyout(command.id)
           if (!opts.inSubmenu && !hasKids) closeSubmenu()
         }}

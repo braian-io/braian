@@ -13,6 +13,12 @@ export function tabStopsInDocument(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter(tabStopVisible)
 }
 
+/** Keyboard focus shows :focus-visible. Pointer focus must not. */
+export function focusMenuItem(node: HTMLElement | null | undefined, keyboard: boolean) {
+  if (!node) return
+  node.focus({ preventScroll: true, focusVisible: keyboard } as FocusOptions)
+}
+
 /** After Tab / Shift+Tab in a menu, move focus to the next or previous tab stop after the trigger. */
 export function focusAfterMenuTab(trigger: HTMLElement, backward: boolean) {
   const stops = tabStopsInDocument()

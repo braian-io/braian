@@ -109,7 +109,7 @@ async function expectActiveInView(list: Locator, label: string): Promise<InView>
         state = await activeRowInList(list)
         return state?.inView ?? false
       },
-      { message: `${label}: active row in list viewport`, timeout: 15_000, intervals: [50, 80, 120, 200] },
+      { message: `${label}: active row in list viewport right after the action`, timeout: 500, intervals: [0, 16, 32, 50] },
     )
     .toBe(true)
   expect(state, `${label}: active row should exist`).not.toBeNull()
@@ -272,5 +272,38 @@ test.describe('palette keyboard scroll keeps the active row visible', () => {
     await expect(palette).toHaveCount(0)
     await page.locator('[data-view-type="object_detail"]').first().click()
     await expect(page.getByTestId('object-detail')).toContainText(openName)
+  })
+
+  test('drilling a submenu from a scrolled root keeps the child in view and Backspace restores the scroll', async ({ page }) => {
+    await login(page)
+    await openProducts(page)
+    await focusMainTable(page)
+    await page.keyboard.press('Control+k')
+    const palette = page.getByTestId('command-palette')
+    const rootList = palette.getByTestId('palette-list')
+    await expect(palette).toBeVisible()
+    await waitForStableOptions(palette)
+
+    let savedScroll = 0
+    let drilled = false
+    for (let step = 0; step < 80 && !drilled; step += 1) {
+      await page.keyboard.press('ArrowDown')
+      const state = await expectActiveInView(rootList, `root before drill ${step}`)
+      if (state.scrollTop < 24) continue
+      if (await page.getByTestId('palette-tab-hint').count() === 0) continue
+      savedScroll = state.scrollTop
+      await page.keyboard.press('Tab')
+      const crumb = (await page.getByTestId('palette-crumb').textContent())?.trim() ?? ''
+      if (crumb.length > 0) drilled = true
+    }
+    expect(drilled, 'a scrolled root row should open a submenu').toBe(true)
+    await expectActiveInView(rootList, 'submenu after drill')
+
+    await page.keyboard.press('Backspace')
+    await expect(page.getByTestId('palette-crumb')).toBeEmpty()
+    const restored = await activeRowInList(rootList)
+    expect(restored, 'root row after Backspace').not.toBeNull()
+    expect(Math.abs((restored?.scrollTop ?? 0) - savedScroll)).toBeLessThanOrEqual(2)
+    expect(restored?.inView, 'restored root row stays in view').toBe(true)
   })
 })

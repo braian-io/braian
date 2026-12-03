@@ -1,0 +1,75 @@
+name: e2e-nightly
+
+# Repeats a short list of flaky-prone specs. This is not a pull-request check
+# and it does not gate merges. The required end-to-end job stays `stack` in ci.yml.
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Postgres and Typesense
+        run: |
+          cat > .env << 'EOF'
+          POSTGRES_USER=braian
+          POSTGRES_PASSWORD=braian
+          POSTGRES_DB=braian
+          POSTGRES_READONLY_PASSWORD=braian-readonly
+          POSTGRES_HOST_PORT=5433
+          TYPESENSE_API_KEY=ci
+          DATABASE_URL=postgres://braian:braian@localhost:5433/braian
+          BRAIAN_TEST_DATABASE_URL=postgres://braian:braian@localhost:5433/postgres
+          TYPESENSE_URL=http://localhost:8108
+          EOF
+          docker compose up -d --wait postgres typesense
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install npm dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright-version
+        run: |
+          version=$(pnpm --dir apps/web exec node -p "require('@playwright/test/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --dir apps/web exec playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --dir apps/web exec playwright install-deps chromium
+      - name: Build server
+        run: cargo build --locked -p braian-server
+      - name: Repeat flaky-prone specs
+        env:
+          DATABASE_URL: postgres://braian:braian@localhost:5433/braian
+          POSTGRES_USER: braian
+          TYPESENSE_URL: http://localhost:8108
+          TYPESENSE_API_KEY: ci
+          BRAIAN_DEMO_EMAIL: admin@braian.local
+          BRAIAN_DEMO_PASSWORD: braian-demo
+          BRAIAN_DEMO_TOKEN: braian-demo-token
+          BRAIAN_AGENT_MOCK: "1"
+          BRAIAN_E2E_SHARDS: "1"
+          BRAIAN_E2E_WORKERS: "1"
+          BRAIAN_E2E_ISOLATE: "1"
+          BRAIAN_BIN: target/debug/braian
+          BRAIAN_E2E_SPEC: e2e/palette-list-keyboard-scroll.spec.ts,e2e/row219-menu-tab-focus.spec.ts,e2e/row269-instant-detail-arrow.spec.ts,e2e/row264-layout-repair-personal.spec.ts
+        run: |
+          node scripts/e2e.mjs
+          node scripts/e2e.mjs
