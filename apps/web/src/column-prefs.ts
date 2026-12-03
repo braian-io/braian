@@ -1,7 +1,7 @@
 import { api, freeObject, keepaliveJsonPut } from './api'
 import { LAYOUT_ENVIRONMENT } from './workspace-doc'
 import type { AppliedQualifier } from './fields/qualifiers'
-import { columnIdOf, defaultColumnIdsForType, parseColumnId } from './fields/columns'
+import { columnIdOf, defaultColumnIdsForType, isUnitDisplaySibling, parseColumnId } from './fields/columns'
 import type { DefsJson } from './fields/catalog'
 
 export type ColumnPref = {
@@ -97,6 +97,7 @@ export function prefsToOrderHidden(
     const quals = Array.isArray(column.qualifiers) ? column.qualifiers : []
     const id = columnIdOf(path, quals)
     if (order.includes(id)) continue
+    if (order.some((existing) => isUnitDisplaySibling(existing, id))) continue
     order.push(id)
     if (column.visible === false) hidden.push(id)
   }

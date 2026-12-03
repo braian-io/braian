@@ -165,9 +165,14 @@ unit columns, or as all three. The separate columns are labelled `Name (value)` 
 `Name (unit)`; the value column shows only the number and the unit column only the
 unit code. The separate value and unit columns are display-only. A display unit
 chosen on the combined column only changes how the number is shown there, and leaves
-the value and unit columns alone. Converted numbers are rounded for display (at most
-two decimal places, trailing zeros omitted) in the table and in the Detail panel.
-The stored value and unit are unchanged when you edit or save.
+the value and unit columns alone. Only one display unit can be active for that combined
+column at a time. Open **Select fields**, choose the field, then pick a unit (the list
+shows radio buttons). Choosing another unit replaces the column in place instead of
+adding a second column. Selecting the unit that is already active does nothing. Column
+width is tied to the field, so resizing and then switching unit keeps the same width
+after reload. Converted numbers are rounded for display (at most two decimal places,
+trailing zeros omitted) in the table and in the Detail panel. The stored value and unit
+are unchanged when you edit or save.
 
 Unit labels keep conventional casing in column titles and cells, for example `kJ`,
 `kcal`, `g`, and `mg`. A column titled `Energy (kJ)` shows values converted to

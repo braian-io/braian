@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { columnIdOf, columnTitle, parseColumnId } from './columns'
+import {
+  columnIdOf,
+  columnTitle,
+  columnWidthStorageKey,
+  isUnitDisplaySibling,
+  normalizeColumnSizes,
+  parseColumnId,
+} from './columns'
 import { readPathFromDoc } from '../path-cell'
 
 describe('qualified column ids in the grid', () => {
@@ -18,6 +25,22 @@ describe('qualified column ids in the grid', () => {
     const { path, qualifiers } = parseColumnId('articles>net_weight#cardinality:all|unit:kg')
     expect(path).toBe('articles>net_weight')
     expect(qualifiers.map((q) => `${q.kind}:${q.optionId}`)).toEqual(['cardinality:all', 'unit:kg'])
+  })
+
+  it('treats display-unit variants as siblings and shares one width key', () => {
+    expect(isUnitDisplaySibling('protein#unit:g', 'protein#unit:kg')).toBe(true)
+    expect(isUnitDisplaySibling('protein#unit:g', 'protein')).toBe(false)
+    expect(columnWidthStorageKey('protein#unit:g')).toBe('protein')
+    expect(columnWidthStorageKey('articles>net_weight#cardinality:all|unit:kg')).toBe(
+      'articles>net_weight#cardinality:all',
+    )
+    expect(
+      normalizeColumnSizes({
+        'protein#unit:g': 188,
+        'protein#unit:kg': 220,
+        name: 160,
+      }),
+    ).toEqual({ protein: 220, name: 160 })
   })
 
   it('round-trips ART-CHED-200 Specific label through encode and parse', () => {
