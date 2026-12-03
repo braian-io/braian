@@ -1627,6 +1627,396 @@ async fn an_old_proposal_survives_the_claim_columns_and_two_startups() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// V46's UPDATE never saw rows in CI and read whichever catalog had the newest
+/// revision. V54 binds a keyless tree from the workspace catalog only. This
+/// inserts the rows after V53, then applies V54, so the UPDATE actually runs.
+#[tokio::test]
+async fn structure_tree_binding_uses_each_workspace_catalog() {
+    let source = branch_migrations();
+    let dir = env::temp_dir().join(format!("braian-v54-{}", Uuid::now_v7().simple()));
+    fs::create_dir_all(&dir).unwrap();
+    for entry in fs::read_dir(&source).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        let Some(version) = migration_version(&name) else {
+            continue;
+        };
+        if version < 54 {
+            fs::copy(entry.path(), dir.join(name)).unwrap();
+        }
+    }
+
+    let db = EmptyDb::create().await;
+    let mut conn = db.connect().await;
+    migrate(&mut conn.client, &dir).await;
+
+    let product = Uuid::parse_str("018f1000-0000-7000-8000-000000000001").unwrap();
+    let item = Uuid::parse_str("018f1000-0000-7000-8000-00000000c011").unwrap();
+    let supplier = Uuid::parse_str("018f1000-0000-7000-8000-00000000c012").unwrap();
+    let spare = Uuid::parse_str("018f1000-0000-7000-8000-00000000c013").unwrap();
+    let product_food = "018f0000-0000-7000-8000-0000000003a1";
+    let product_pantry = "018f0000-0000-7000-8000-0000000003a2";
+    let item_food_old = "018f0000-0000-7000-8000-0000000003b0";
+    let item_food = "018f0000-0000-7000-8000-0000000003b1";
+    let supplier_food = "018f0000-0000-7000-8000-0000000003c1";
+    let supplier_vendor = "018f0000-0000-7000-8000-0000000003c2";
+
+    let principal = Uuid::now_v7();
+    let user = Uuid::now_v7();
+    let batch = Uuid::now_v7();
+    conn.client
+        .execute(
+            "INSERT INTO principals (id, kind, name) VALUES ($1, 'human', 'Ada')",
+            &[&principal],
+        )
+        .await
+        .unwrap();
+    conn.client
+        .execute(
+            "INSERT INTO users (id, principal_id, email, password_hash, role, display_name)
+             VALUES ($1, $2, 'ada-v54@example.com', 'x', 'admin', 'Ada')",
+            &[&user, &principal],
+        )
+        .await
+        .unwrap();
+    conn.client
+        .execute(
+            "INSERT INTO batches (id, actor, kind, source, catalog_id)
+             VALUES ($1, $2, 'interactive', 'test', $3)",
+            &[&batch, &principal, &product],
+        )
+        .await
+        .unwrap();
+    for (id, key, name) in [
+        (item, "item", "Item"),
+        (supplier, "supplier", "Supplier"),
+        (spare, "spare", "Spare"),
+    ] {
+        conn.client
+            .execute(
+                "INSERT INTO catalogs (id, key, name) VALUES ($1, $2, $3)",
+                &[&id, &key, &name],
+            )
+            .await
+            .unwrap();
+    }
+
+    let product_ws = Uuid::now_v7();
+    let item_ws = Uuid::now_v7();
+    let supplier_ws = Uuid::now_v7();
+    let spare_ws = Uuid::now_v7();
+    for (id, name, catalog) in [
+        (product_ws, "Products", product),
+        (item_ws, "Items", item),
+        (supplier_ws, "Suppliers", supplier),
+        (spare_ws, "Spare", spare),
+    ] {
+        conn.client
+            .execute(
+                "INSERT INTO workspaces (id, owner_id, name, catalog_id) VALUES ($1, $2, $3, $4)",
+                &[&id, &user, &name, &catalog],
+            )
+            .await
+            .unwrap();
+    }
+
+    let defs = |food: &str, extra: serde_json::Value| {
+        serde_json::json!({
+            "model_revision": 1,
+            "languages": ["en"],
+            "structures": [
+                {
+                    "id": food,
+                    "key": "food",
+                    "labels": { "en": "Food" }
+                },
+                extra
+            ]
+        })
+    };
+    async fn insert_defs(
+        client: &tokio_postgres::Client,
+        revision: i64,
+        catalog: Uuid,
+        document: &serde_json::Value,
+        batch: Uuid,
+    ) {
+        client
+            .execute(
+                "INSERT INTO definition_revisions (catalog_id, model_revision, definitions, batch_id)
+                 VALUES ($1, $2, $3, $4)",
+                &[&catalog, &revision, document, &batch],
+            )
+            .await
+            .unwrap();
+    }
+    // The item catalog's newest revision is the highest in the database. V46
+    // would stamp every Food title with that row.
+    insert_defs(
+        &conn.client,
+        1,
+        item,
+        &defs(
+            item_food_old,
+            serde_json::json!({"id": "018f0000-0000-7000-8000-0000000003b9", "key": "old"}),
+        ),
+        batch,
+    )
+    .await;
+    insert_defs(
+        &conn.client,
+        100,
+        item,
+        &defs(item_food, serde_json::json!({"id": "018f0000-0000-7000-8000-0000000003ba", "key": "aisle", "labels": {"en": "Aisle"}})),
+        batch,
+    )
+    .await;
+    insert_defs(
+        &conn.client,
+        2,
+        product,
+        &defs(
+            product_food,
+            serde_json::json!({"id": product_pantry, "key": "pantry", "labels": {"en": "Food"}}),
+        ),
+        batch,
+    )
+    .await;
+    insert_defs(
+        &conn.client,
+        9,
+        supplier,
+        &defs(supplier_food, serde_json::json!({"id": supplier_vendor, "key": "vendor", "labels": {"en": "Vendors"}})),
+        batch,
+    )
+    .await;
+
+    let product_food_view = Uuid::now_v7();
+    let product_key_view = Uuid::now_v7();
+    let product_blank_view = Uuid::now_v7();
+    let product_vendors_view = Uuid::now_v7();
+    let product_kept_view = Uuid::now_v7();
+    let product_by_id_view = Uuid::now_v7();
+    let product_deleted_view = Uuid::now_v7();
+    let product_pantry_view = Uuid::now_v7();
+    let item_food_view = Uuid::now_v7();
+    let supplier_food_view = Uuid::now_v7();
+    let supplier_vendors_view = Uuid::now_v7();
+    let spare_food_view = Uuid::now_v7();
+
+    async fn insert_view(
+        client: &tokio_postgres::Client,
+        id: Uuid,
+        workspace: Uuid,
+        title: &str,
+        state: &serde_json::Value,
+    ) {
+        client
+            .execute(
+                "INSERT INTO views (id, workspace_id, type_key, title, pane, position, state)
+                 VALUES ($1, $2, 'structure_tree', $3, 'center', 0, $4)",
+                &[&id, &workspace, &title, state],
+            )
+            .await
+            .unwrap();
+    }
+    insert_view(
+        &conn.client,
+        product_food_view,
+        product_ws,
+        "Food",
+        &serde_json::json!({"expanded": ["dairy"]}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_key_view,
+        product_ws,
+        "food",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_blank_view,
+        product_ws,
+        "Food",
+        &serde_json::json!({"structure_key": "  ", "expanded": ["beverages"]}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_vendors_view,
+        product_ws,
+        "Vendors",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_kept_view,
+        product_ws,
+        "Food",
+        &serde_json::json!({"structure_key": "size", "expanded": ["a"]}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_by_id_view,
+        product_ws,
+        "Renamed",
+        &serde_json::json!({"structure_id": product_food}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_deleted_view,
+        product_ws,
+        "Food",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        product_pantry_view,
+        product_ws,
+        "pantry",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        item_food_view,
+        item_ws,
+        "Food",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        supplier_food_view,
+        supplier_ws,
+        "Food",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        supplier_vendors_view,
+        supplier_ws,
+        "Vendors",
+        &serde_json::json!({}),
+    )
+    .await;
+    insert_view(
+        &conn.client,
+        spare_food_view,
+        spare_ws,
+        "Food",
+        &serde_json::json!({}),
+    )
+    .await;
+    conn.client
+        .execute(
+            "UPDATE views SET deleted_at = now() WHERE id = $1",
+            &[&product_deleted_view],
+        )
+        .await
+        .unwrap();
+
+    fs::copy(
+        source.join("V54__structure_tree_view_binding_per_catalog.sql"),
+        dir.join("V54__structure_tree_view_binding_per_catalog.sql"),
+    )
+    .unwrap();
+    migrate(&mut conn.client, &dir).await;
+
+    async fn states(client: &tokio_postgres::Client) -> BTreeMap<String, serde_json::Value> {
+        let rows = client
+            .query("SELECT id::text, state FROM views", &[])
+            .await
+            .unwrap();
+        let mut out = BTreeMap::new();
+        for row in rows {
+            out.insert(row.get(0), row.get(1));
+        }
+        out
+    }
+
+    let bound = states(&conn.client).await;
+    let key_of = |id: Uuid| {
+        bound[&id.to_string()]["structure_key"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let id_of = |id: Uuid| {
+        bound[&id.to_string()]["structure_id"]
+            .as_str()
+            .map(str::to_owned)
+    };
+
+    assert_eq!(key_of(product_food_view).as_deref(), Some("food"));
+    assert_eq!(id_of(product_food_view).as_deref(), Some(product_food));
+    assert_eq!(
+        bound[&product_food_view.to_string()]["expanded"][0],
+        "dairy"
+    );
+    assert_eq!(key_of(product_key_view).as_deref(), Some("food"));
+    assert_eq!(id_of(product_key_view).as_deref(), Some(product_food));
+    assert_eq!(key_of(product_blank_view).as_deref(), Some("food"));
+    assert_eq!(id_of(product_blank_view).as_deref(), Some(product_food));
+    assert_eq!(
+        bound[&product_blank_view.to_string()]["expanded"][0],
+        "beverages"
+    );
+    assert_eq!(key_of(product_pantry_view).as_deref(), Some("pantry"));
+    assert_eq!(id_of(product_pantry_view).as_deref(), Some(product_pantry));
+    assert_eq!(key_of(item_food_view).as_deref(), Some("food"));
+    assert_eq!(id_of(item_food_view).as_deref(), Some(item_food));
+    assert_ne!(id_of(item_food_view).as_deref(), Some(item_food_old));
+    assert_eq!(key_of(supplier_food_view).as_deref(), Some("food"));
+    assert_eq!(id_of(supplier_food_view).as_deref(), Some(supplier_food));
+    assert_eq!(key_of(supplier_vendors_view).as_deref(), Some("vendor"));
+    assert_eq!(
+        id_of(supplier_vendors_view).as_deref(),
+        Some(supplier_vendor)
+    );
+
+    assert!(
+        key_of(product_vendors_view).is_none(),
+        "Vendors is not a product structure"
+    );
+    assert!(
+        key_of(spare_food_view).is_none(),
+        "a catalog with no definitions is not filled from another"
+    );
+    assert_eq!(
+        bound[&product_kept_view.to_string()]["structure_key"],
+        "size"
+    );
+    assert!(
+        bound[&product_kept_view.to_string()]
+            .get("structure_id")
+            .is_none()
+    );
+    assert!(
+        bound[&product_by_id_view.to_string()]
+            .get("structure_key")
+            .is_none()
+    );
+    assert_eq!(
+        bound[&product_by_id_view.to_string()]["structure_id"],
+        product_food
+    );
+    assert!(key_of(product_deleted_view).is_none());
+
+    let sql = fs::read_to_string(source.join("V54__structure_tree_view_binding_per_catalog.sql"))
+        .unwrap();
+    conn.client.batch_execute(&sql).await.unwrap();
+    assert_eq!(states(&conn.client).await, bound);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 async fn insert_object(client: &tokio_postgres::Client, type_id: Uuid, key: &str, organic: bool) {
     let id = Uuid::now_v7();
     client

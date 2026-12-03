@@ -21,13 +21,11 @@ function viewStructureBinding(view: SavedTreeView): { key: string; id: string } 
   }
 }
 
-function isLegacyKeylessTree(view: SavedTreeView): boolean {
-  if (view.type !== 'structure_tree') return false
-  const binding = viewStructureBinding(view)
-  return !binding.key && !binding.id
-}
-
-/** Reuse a workspace tree view bound to this structure key or id in view state. */
+/** Reuse a workspace tree view bound to this structure key or id in view state.
+ *
+ * Title is not an identity. A keyless tree named "Food" or renamed to another
+ * structure's label must not be claimed by Open structure.
+ */
 export function findStructureTreeView(
   views: SavedTreeView[],
   structureKey: string,
@@ -35,19 +33,11 @@ export function findStructureTreeView(
 ): SavedTreeView | undefined {
   const key = structureKey.trim().toLowerCase()
   const id = structureIdForKey(structureKey, defs).toLowerCase()
-  const keyed = views.find((view) => {
+  return views.find((view) => {
     if (view.type !== 'structure_tree') return false
     const binding = viewStructureBinding(view)
     if (binding.key && binding.key === key) return true
     return Boolean(binding.id && id && binding.id === id)
-  })
-  if (keyed) return keyed
-
-  const label = structureTreeViewTitle(structureKey, defs).trim().toLowerCase()
-  return views.find((view) => {
-    if (!isLegacyKeylessTree(view)) return false
-    const title = view.title.trim().toLowerCase()
-    return title === label || title === key
   })
 }
 
@@ -82,6 +72,18 @@ export function mergeStructureTreeViewState(view: SavedTreeView, structureKey: s
     ? { ...(view.state as Record<string, unknown>) }
     : {}
   return { ...base, ...structureTreeViewState(structureKey, defs) }
+}
+
+/** State to persist when reopening a tree, or null when the workspace lock forbids the write. */
+export function structureTreeBackfillState(
+  view: SavedTreeView,
+  structureKey: string,
+  defs: Json | undefined,
+  workspaceLocked: boolean,
+): Json | null {
+  if (workspaceLocked) return null
+  if (!structureTreeViewNeedsBackfill(view, structureKey, defs)) return null
+  return mergeStructureTreeViewState(view, structureKey, defs)
 }
 
 const PLACEMENT_ANCHOR_TYPES = new Set(['structure_tree', 'object_table'])
