@@ -10,6 +10,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from 'd3-force'
+import { flushSync } from 'react-dom'
 import { ChevronDown, Link2, List, Pin, PinOff, X } from 'lucide-react'
 import {
   useEffect,
@@ -2047,32 +2048,39 @@ export function GraphMap({
     }
   }, [full])
 
-  useLayoutEffect(() => {
-    if (full) {
-      fullWasOpenRef.current = true
-      return
-    }
-    if (!fullWasOpenRef.current) return
-    fullWasOpenRef.current = false
-    const opener = fullOpenerRef.current
-    fullOpenerRef.current = null
+  const focusFullOpener = (opener: HTMLElement | null) => {
     if (!opener?.isConnected) return
     const restore = () => {
       if (opener.isConnected) opener.focus({ preventScroll: true })
     }
     restore()
-    // A fullscreen fit finishes on a later frame; repeat once so focus wins over canvas work.
-    requestAnimationFrame(restore)
-  }, [full])
-
-  const toggleFull = (event: React.MouseEvent<HTMLButtonElement>) => {
-    setFull((value) => {
-      if (!value) fullOpenerRef.current = event.currentTarget
-      return !value
+    queueMicrotask(restore)
+    requestAnimationFrame(() => {
+      restore()
+      requestAnimationFrame(restore)
     })
+    window.setTimeout(restore, 0)
+    // Fullscreen close triggers a fit pass that can briefly steal focus from the canvas.
+    window.setTimeout(restore, CAMERA_IDLE_AFTER_MS + 24)
   }
 
-  const closeFull = () => setFull(false)
+  const closeFull = () => {
+    const opener = fullOpenerRef.current
+    fullOpenerRef.current = null
+    fullWasOpenRef.current = false
+    flushSync(() => setFull(false))
+    focusFullOpener(opener)
+  }
+
+  const toggleFull = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (full) {
+      closeFull()
+      return
+    }
+    fullWasOpenRef.current = true
+    fullOpenerRef.current = event.currentTarget
+    setFull(true)
+  }
 
   useEffect(() => {
     // Nodes and captions that resolve after the first paint (a reload, F5)

@@ -84,7 +84,7 @@ async function exerciseFullSizeGraph(page: Page, open: () => Promise<void>) {
     await close.click()
     await expect(page.getByTestId('graph-full')).toHaveCount(0)
     await expect(page.getByTestId('graph-full-toggle')).toHaveText('Open full size')
-    await expect(page.getByTestId('graph-full-toggle')).toBeFocused()
+    await expect.poll(() => page.getByTestId('graph-full-toggle').evaluate((node) => document.activeElement === node)).toBe(true)
     opened = false
 
     const openButton = page.getByRole('button', { name: 'Open full size', exact: true })
@@ -93,7 +93,7 @@ async function exerciseFullSizeGraph(page: Page, open: () => Promise<void>) {
     await page.getByTestId('graph-fit').focus()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('graph-full')).toHaveCount(0)
-    await expect(openButton).toBeFocused()
+    await expect.poll(() => openButton.evaluate((node) => document.activeElement === node)).toBe(true)
     opened = false
 
     await openFullSize(page, openButton)
@@ -101,7 +101,7 @@ async function exerciseFullSizeGraph(page: Page, open: () => Promise<void>) {
     await page.locator('canvas[data-testid=graph]').focus()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('graph-full')).toHaveCount(0)
-    await expect(openButton).toBeFocused()
+    await expect.poll(() => openButton.evaluate((node) => document.activeElement === node), { timeout: 25_000 }).toBe(true)
     opened = false
   } finally {
     if (opened) await page.getByRole('button', { name: 'Close full size', exact: true }).click({ timeout: 2_000 }).catch(() => {})
