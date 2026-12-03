@@ -8,6 +8,7 @@ import {
   type MeasureEditContext,
   displayMeasureText,
   inlineMeasureEditContext,
+  booleanEditSeed,
   isEditableColumn,
   isEditingCell,
   isTextEditingTarget,
@@ -151,6 +152,37 @@ describe('isEditableColumn', () => {
     expect(isEditableColumn('fat_content.value')).toBe(false)
     expect(isEditableColumn('fat_content.unit')).toBe(false)
     expect(isEditableColumn('allergens.code')).toBe(true)
+  })
+
+  it('blocks file, range and computed attributes when the model is known', () => {
+    const defs = {
+      attributes: [
+        { key: 'image', kind: { type: 'file_ref' } },
+        { key: 'span', kind: { type: 'range' } },
+        { key: 'total', kind: { type: 'number' }, computed: true },
+        { key: 'derived', kind: { type: 'text' }, formula: '1' },
+        { key: 'active', kind: { type: 'boolean' } },
+        { key: 'launched', kind: { type: 'date' } },
+        { key: 'brand', kind: { type: 'object_ref' } },
+      ],
+    }
+    expect(isEditableColumn('image', defs)).toBe(false)
+    expect(isEditableColumn('span', defs)).toBe(false)
+    expect(isEditableColumn('total', defs)).toBe(false)
+    expect(isEditableColumn('derived', defs)).toBe(false)
+    expect(isEditableColumn('active', defs)).toBe(true)
+    expect(isEditableColumn('launched', defs)).toBe(true)
+    expect(isEditableColumn('brand', defs)).toBe(true)
+  })
+})
+
+describe('booleanEditSeed', () => {
+  it('treats true, yes and 1 as checked', () => {
+    expect(booleanEditSeed('true')).toBe('true')
+    expect(booleanEditSeed(' YES ')).toBe('true')
+    expect(booleanEditSeed('1')).toBe('true')
+    expect(booleanEditSeed('false')).toBe('false')
+    expect(booleanEditSeed('')).toBe('false')
   })
 })
 

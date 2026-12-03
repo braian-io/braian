@@ -222,6 +222,7 @@ export function rowClass(status: string): string {
   if (status === 'changed') return 'import-row changed'
   if (status === 'failed') return 'import-row failed'
   if (status === 'delete') return 'import-row delete'
+  if (status === 'unchanged') return 'import-row unchanged'
   return 'import-row'
 }
 
@@ -229,6 +230,8 @@ export function cellClass(state: string): string {
   if (state === 'changed') return 'import-cell changed'
   if (state === 'error') return 'import-cell error'
   if (state === 'warning') return 'import-cell warning'
+  if (state === 'new') return 'import-cell new'
+  if (state === 'same' || state === 'unchanged') return 'import-cell same'
   return 'import-cell'
 }
 

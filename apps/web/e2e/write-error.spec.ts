@@ -51,9 +51,9 @@ test('a failed cell edit shows the server message inline and keeps the previous 
   await editor.press('Enter')
   await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
 
-  // Enter stages the cell; the failed Save keeps the draft and reports the server message.
-  await table.getByTestId('review-and-save').click()
-  await expect(page.getByTestId('draft-save-error')).toContainText('the write failed validation')
+  // Closing the cell writes it. A validation failure stays on the cell and keeps the draft.
+  await expect(nameCell.getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
+  await expect(nameCell.getByTestId('cell-save-state')).toContainText('the write failed validation')
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   await expect(nameCell).toContainText(original)
   await expect(nameCell.getByTestId('cell-diff')).toContainText('Renamed cheddar')

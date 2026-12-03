@@ -1,4 +1,5 @@
 import { Button } from './components/ui/button'
+import { StruckValue } from './diff-grid'
 import { formatCount } from './format'
 import { copy } from './i18n'
 import type { UnmappedProposal } from './review-cells'
@@ -54,9 +55,7 @@ export function CellDiff({
   if (original === undefined) return <>{proposed}</>
   return (
     <span data-testid={testId} data-draft="true">
-      <span className="diff-old">{original || '—'}</span>
-      <span className="diff-arrow">{' → '}</span>
-      <span className="diff-new">{proposed || '—'}</span>
+      <StruckValue before={original} after={proposed} />
     </span>
   )
 }

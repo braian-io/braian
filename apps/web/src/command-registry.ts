@@ -229,6 +229,16 @@ export const registryCommands: RegistryCommand[] = [
       || (Array.isArray(target.objects) && target.objects.length > 0),
   },
   {
+    id: 'cell:edit',
+    title: copy.editCell,
+    contexts: ['cell'],
+    group: 'object',
+    keywords: ['edit', 'cell', 'inline', 'change'],
+    kbd: 'F2',
+    palette: true,
+    when: (target) => target.columnEditable === true,
+  },
+  {
     id: 'table:copy-text',
     title: copy.copyAsTableText,
     contexts: ['row', 'cell'],

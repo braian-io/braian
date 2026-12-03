@@ -87,6 +87,7 @@ import {
   type UiColumn,
 } from './ui-context'
 import { runCommand } from './command-registry'
+import { objectTableFocus } from './object-table-focus'
 import { registryColumnMovePaletteRows, registryLayoutFocusPaletteRows, registryPaletteCommandIds, registryPaletteRows } from './palette-registry-rows'
 import { FieldsMode, type FieldsPaletteOpen } from './fields/fields-mode'
 import { readFieldsHost, subscribeFieldsHost } from './fields-host'
@@ -1783,7 +1784,19 @@ function buildCatalog(
         feedbackEnabled,
         ...(trashActive ? { trashKind: trashActive.kind, trashLabel: trashActive.name } : {}),
         ...(focused?.type === 'object_table'
-          ? { viewId: focused.id, viewType: focused.type, sourceLocked: isSourceLocked(focused.state) }
+          ? {
+              viewId: focused.id,
+              viewType: focused.type,
+              sourceLocked: isSourceLocked(focused.state),
+              ...(objectTableFocus()?.viewId === focused.id
+                ? {
+                    objectId: objectTableFocus()?.objectId,
+                    column: objectTableFocus()?.column,
+                    columnHeader: objectTableFocus()?.header,
+                    columnEditable: objectTableFocus()?.editable,
+                  }
+                : {}),
+            }
           : {}),
       },
     }),

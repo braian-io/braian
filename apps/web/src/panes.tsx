@@ -22,6 +22,8 @@ import {
   commitMeasureEdit,
   inlineMeasureEditContext,
   isEditingCell,
+  booleanEditSeed,
+  columnValueKind,
   isEditableColumn,
   measureEditInitialDraft,
   measureEditContext,
@@ -127,6 +129,8 @@ import {
 import { CellDiff, ObjectDraftBar, UnmappedDraftLinks } from './object-draft-bar'
 import { getSelectionBarActive, subscribeSelectionDraft } from './selection-draft'
 import { acceptProposal, draftSavePlan, isDraftSaveInFlight, runDraftDiscard, runDraftSave, whenDraftSaveIdle } from './object-draft-save'
+import { reloadConflictedCell } from './table-cell-save'
+import { setObjectTableCellEdit, setObjectTableFocus } from './object-table-focus'
 import { useObjectDraftSaving } from './use-object-draft-saving'
 import { useOpenObjectProposals } from './use-open-proposals'
 import { shouldHoldTablePaint, shouldRefreshTableSnapshot } from './table-live-paint'
@@ -339,6 +343,7 @@ export function ObjectTable({
   const [filterSetupError, setFilterSetupError] = useState('')
   const [editingCell, setEditingCell] = useState<{ rowId: string; columnId: string } | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
+  const [cellUi, setCellUi] = useState<Record<string, { state: 'saving' | 'saved' | 'error'; message: string }>>({})
   const [editingMeasureDraft, setEditingMeasureDraft] = useState<MeasureEditDraft | null>(null)
   const [editingMeasureError, setEditingMeasureError] = useState<'empty' | 'invalid' | null>(null)
   const editingMeasureRef = useRef<MeasureEditDraft | null>(null)
@@ -1610,6 +1615,7 @@ export function ObjectTable({
         columnHeader: column ? columnHeader(column) : undefined,
         hiddenColumns,
         typeKey: typeKey || row.type || session.listType || undefined,
+        columnEditable: column ? isEditableColumn(column, defs.data) : false,
         manualSelectionId: activeManualSelectionId || undefined,
         viewId: view.id,
         columnPrefsOverride: hasColumnOverride,
@@ -1846,6 +1852,20 @@ export function ObjectTable({
       return
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return
+    if (event.key === 'F2') {
+      event.preventDefault()
+      const row = rowAt(active)
+      if (row) beginCellEdit(row, cellColumn)
+      return
+    }
+    if (event.key.length === 1 && event.key !== ' ') {
+      const row = rowAt(active)
+      if (row && isEditableColumn(cellColumn, defs.data)) {
+        event.preventDefault()
+        beginCellEdit(row, cellColumn, event.key)
+      }
+      return
+    }
     if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
       event.preventDefault()
       openMenuFromKeyboard(event.target)
@@ -2046,6 +2066,55 @@ export function ObjectTable({
     void navigator.clipboard?.writeText(text)
   }
 
+  const saveStagedCell = (row: ObjRow, columnId: string, language?: string, attribute?: string) => {
+    const key = `${row.id}:${columnId}`
+    setCellUi((current) => ({ ...current, [key]: { state: 'saving', message: '' } }))
+    const principal = me.data?.kind === 'agent' ? 'agent' : 'human'
+    const fileAsProposal = Boolean(viewingAgentRunId()) || principal === 'agent'
+    const plan = draftSavePlan({
+      objectIds: [row.id],
+      serverVersions: { [row.id]: Number(row.version ?? 0) },
+      principal,
+      fileAsProposal,
+      roleCanWrite: me.data ? roleCanWrite(me.data.role) : true,
+      meta: { [row.id]: { key: row.key, type: row.type } },
+      scope: [row.id],
+      surface: 'table',
+    })
+    void runDraftSave(plan, queryClient, viewingAgentRunId() ?? '', { dropOnConflict: true }).then(async (reason) => {
+      if (isDraftSaveInFlight(reason)) {
+        // A save was already running. The newer cell stays staged; write it when the lane frees.
+        void whenDraftSaveIdle().then(() => {
+          if (objectDraftCells(row.id, 'table').some((cell) => cell.columnId === columnId)) {
+            saveStagedCell(row, columnId, language, attribute)
+          }
+        })
+        return
+      }
+      if (!reason) {
+        setCellUi((current) => ({ ...current, [key]: { state: 'saved', message: '' } }))
+        session.push(`${copy.saved} ${row.name || row.key}`)
+        return
+      }
+      const pending = objectDraftCells(row.id, 'table').some((cell) => cell.columnId === columnId)
+      if (!pending) {
+        try {
+          await reloadConflictedCell(queryClient, {
+            objectId: row.id,
+            attribute: attribute ?? columnBaseKey(columnId),
+            columnId,
+            language,
+          })
+        } catch {
+          void queryClient.invalidateQueries({ queryKey: ['objects'] })
+          void queryClient.invalidateQueries({ queryKey: ['object', row.id] })
+          void queryClient.invalidateQueries({ queryKey: ['path-values'] })
+        }
+      }
+      setCellUi((current) => ({ ...current, [key]: { state: 'error', message: reason } }))
+    })
+  }
+
   const commitCellEdit = (row: ObjRow, columnId: string, nextText: string) => {
     const measureCtx = inlineMeasureEditContext(columnId, row.doc, defs.data)
     const measureDraft = editingMeasureRef.current ?? editingMeasureDraft
@@ -2075,6 +2144,7 @@ export function ObjectTable({
         value: result.stored,
         surface: 'table',
       })
+      saveStagedCell(row, columnId, undefined, attrKey)
       return
     }
     // Prevent the input's blur (fired on unmount after Enter) from double-PATCHing.
@@ -2117,8 +2187,11 @@ export function ObjectTable({
       value = cellLanguage && fragment && typeof fragment === 'object'
         ? (fragment as Json)[cellLanguage]
         : fragment
+      const kind = columnValueKind(columnId, defs.data)
+      if (kind === 'boolean') value = nextText === 'true'
+      if (kind === 'date' || kind === 'object_ref') value = nextText
     }
-    // Enter stages the shared draft. Save writes it. A refetch must not be the write.
+    // Closing the cell writes it. A person's edit is a direct save; an agent's is a proposal.
     stageObjectCell({
       objectId: row.id,
       attribute: attrKey,
@@ -2130,6 +2203,7 @@ export function ObjectTable({
       value,
       surface: 'table',
     })
+    saveStagedCell(row, columnId, cellLanguage, attrKey)
   }
 
   const cancelCellEdit = () => {
@@ -2152,8 +2226,16 @@ export function ObjectTable({
   }
 
   /** Open the inline editor from row / path-values data — never from a loading placeholder. */
-  const beginCellEdit = (row: ObjRow, column: string) => {
-    if (!isEditableColumn(column)) return
+  const beginCellEdit = (row: ObjRow, column: string, typed?: string) => {
+    if (!isEditableColumn(column, defs.data)) return
+    const typedText = (seed: string) => {
+      if (typed == null) return seed
+      const kind = columnValueKind(column, defs.data)
+      if (kind === 'boolean' || kind === 'date' || kind === 'value_list' || kind === 'lifecycle' || kind === 'object_ref') return seed
+      if (valueListKeyForColumn(column, defs.data)) return seed
+      if (inlineMeasureEditContext(column, row.doc, defs.data)) return seed
+      return typed
+    }
     // Reopen from the draft that is on screen, not from a read that has not
     // caught up with it. Held committed values win the same way.
     const attribute = columnBaseKey(column)
@@ -2172,7 +2254,7 @@ export function ObjectTable({
     if (seed) {
       editingOriginalRef.current = seed.originalText
       skipBlurCommitRef.current = false
-      setEditingDraft(seed.text)
+      setEditingDraft(columnValueKind(column, defs.data) === 'boolean' ? booleanEditSeed(typedText(seed.text)) : typedText(seed.text))
       setEditingCell({ rowId: row.id, columnId: column })
       return
     }
@@ -2215,7 +2297,8 @@ export function ObjectTable({
     }
     editingOriginalRef.current = initial.text
     skipBlurCommitRef.current = false
-    setEditingDraft(initial.text)
+    const opened = typedText(initial.text)
+    setEditingDraft(columnValueKind(column, defs.data) === 'boolean' ? booleanEditSeed(opened) : opened)
     setEditingMeasureDraft(null)
     editingMeasureRef.current = null
     setEditingCell({ rowId: row.id, columnId: column })
@@ -2335,6 +2418,77 @@ export function ObjectTable({
           </div>
         )
       }
+      const kind = columnValueKind(id, defs.data)
+      if (kind === 'boolean') {
+        return (
+          <input
+            data-testid={`cell-editor-${id}`}
+            className="cell-editor"
+            type="checkbox"
+            autoFocus
+            checked={editingDraft === 'true'}
+            onChange={(event) => {
+              const next = event.target.checked ? 'true' : 'false'
+              setEditingDraft(next)
+              commitCellEdit(row, id, next)
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                endCellEdit()
+              }
+            }}
+            onClick={(event) => event.stopPropagation()}
+          />
+        )
+      }
+      if (kind === 'date') {
+        return (
+          <input
+            data-testid={`cell-editor-${id}`}
+            className="cell-editor"
+            type="date"
+            autoFocus
+            value={editingDraft}
+            onChange={(event) => setEditingDraft(event.target.value)}
+            onBlur={() => {
+              if (skipBlurCommitRef.current) {
+                skipBlurCommitRef.current = false
+                return
+              }
+              commitCellEdit(row, id, editingDraft)
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                commitCellEdit(row, id, editingDraft)
+                focusGrid()
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                endCellEdit()
+              }
+            }}
+            onClick={(event) => event.stopPropagation()}
+          />
+        )
+      }
+      if (kind === 'object_ref') {
+        return (
+          <div className="cell-editor" data-testid={`cell-editor-${id}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <ObjectRefField
+              value={editingDraft}
+              onChange={(next) => {
+                const idValue = typeof next === 'string' ? next : ''
+                setEditingDraft(idValue)
+                commitCellEdit(row, id, idValue)
+              }}
+            />
+          </div>
+        )
+      }
       return (
         <input
           data-testid={`cell-editor-${id}`}
@@ -2362,6 +2516,26 @@ export function ObjectTable({
               event.preventDefault()
               commitCellEdit(row, id, editingDraft)
               focusGrid()
+            }
+            if (event.key === 'Tab') {
+              event.preventDefault()
+              const dir = event.shiftKey ? -1 : 1
+              flushSync(() => {
+                commitCellEdit(row, id, editingDraft)
+              })
+              const at = shown.indexOf(id)
+              let nextIndex = at + dir
+              let next = shown[nextIndex]
+              while (next && !isEditableColumn(next, defs.data)) {
+                nextIndex += dir
+                next = shown[nextIndex]
+              }
+              if (next) {
+                activateColumn(next)
+                beginCellEdit(row, next)
+              } else {
+                focusGrid()
+              }
             }
             if (event.key === 'Escape') {
               event.preventDefault()
@@ -2626,6 +2800,30 @@ export function ObjectTable({
     setLabelFilter('')
     setPathFilters([])
   }
+  useEffect(() => {
+    const row = active >= 0 ? rowAt(active) : undefined
+    if (!row || !cellColumn) {
+      setObjectTableFocus(null)
+      return () => setObjectTableFocus(null)
+    }
+    setObjectTableFocus({
+      viewId: view.id,
+      objectId: row.id,
+      column: cellColumn,
+      header: columnHeader(cellColumn),
+      editable: isEditableColumn(cellColumn, defs.data),
+    })
+    return () => setObjectTableFocus(null)
+  }, [active, cellColumn, knownStamp, view.id, defs.data])
+  useEffect(() => {
+    setObjectTableCellEdit(view.id, (objectId, column) => {
+      if (!isEditableColumn(column, defs.data)) return
+      const index = locateRef.current(objectId)
+      const row = index >= 0 ? rowAt(index) : undefined
+      if (row) beginCellEdit(row, column)
+    })
+    return () => setObjectTableCellEdit(view.id, null)
+  })
   const visibleRows = groupBy ? groupedRows : [...byIndex.values()]
   const visibleIds = new Set(visibleRows.map((row) => row.id))
   const detailOwner = useSyncExternalStore(subscribeDetailDraftOwner, getDetailDraftOwner, getDetailDraftOwner)
@@ -2663,7 +2861,9 @@ export function ObjectTable({
     validationErrors: [],
     roleCanWrite: me.data ? roleCanWrite(me.data.role) : true,
   })
-  const draftCount = [...new Set([...tableObjectIds, ...proposalObjectIds])].length
+  // A table cell saves when it closes, so it does not sit on the Save bar.
+  // The bar stays for proposals the person still has to accept.
+  const draftCount = proposalObjectIds.length
   return (
     <StandardTableChrome
       testId="object-table"
@@ -2948,6 +3148,40 @@ export function ObjectTable({
                         onCellDoubleClick={(row, column) => {
                           beginCellEdit(row, column)
                         }}
+                        columnEditable={(column) => isEditableColumn(column, defs.data)}
+                        cellNote={(column) => {
+                          const note = cellUi[`${row.id}:${column}`]
+                          if (!note) return null
+                          const pending = objectDraftCells(row.id, 'table').some((cell) => cell.columnId === column)
+                          return (
+                            <span
+                              className="cell-save-note"
+                              data-testid="cell-save-state"
+                              data-state={note.state}
+                              aria-label={note.state === 'saved' ? copy.saved : undefined}
+                            >
+                              {note.state === 'saving' ? copy.saving : null}
+                              {note.state === 'error' ? (
+                                <>
+                                  <span className="cell-edit-error" role="alert">{note.message}</span>
+                                  {pending ? (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      data-testid="cell-save-retry"
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+                                        saveStagedCell(row, column)
+                                      }}
+                                    >
+                                      {copy.agentRetry}
+                                    </Button>
+                                  ) : null}
+                                </>
+                              ) : null}
+                            </span>
+                          )
+                        }}
                         onFocusGrid={focusGrid}
                         linkDrop={linkDropId === row.id}
                         draftElsewhere={draftElsewhere.has(row.id)}
@@ -2988,6 +3222,40 @@ export function ObjectTable({
                   onMenu={onRowMenu}
                   onCellDoubleClick={(row, column) => {
                     beginCellEdit(row, column)
+                  }}
+                  columnEditable={(column) => isEditableColumn(column, defs.data)}
+                  cellNote={(column) => {
+                    const note = cellUi[`${row.id}:${column}`]
+                    if (!note) return null
+                    const pending = objectDraftCells(row.id, 'table').some((cell) => cell.columnId === column)
+                    return (
+                      <span
+                        className="cell-save-note"
+                        data-testid="cell-save-state"
+                        data-state={note.state}
+                        aria-label={note.state === 'saved' ? copy.saved : undefined}
+                      >
+                        {note.state === 'saving' ? copy.saving : null}
+                        {note.state === 'error' ? (
+                          <>
+                            <span className="cell-edit-error" role="alert">{note.message}</span>
+                            {pending ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                data-testid="cell-save-retry"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  saveStagedCell(row, column)
+                                }}
+                              >
+                                {copy.agentRetry}
+                              </Button>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </span>
+                    )
                   }}
                   onFocusGrid={focusGrid}
                   linkDrop={linkDropId === row.id}
@@ -3329,6 +3597,8 @@ function Row({
   onMenu,
   onFocusGrid,
   onCellDoubleClick,
+  columnEditable,
+  cellNote,
   linkDrop,
   draftElsewhere = false,
   onLinkDragStart,
@@ -3352,6 +3622,8 @@ function Row({
   onMenu: (index: number, x: number, y: number, column: string) => void
   onFocusGrid: () => void
   onCellDoubleClick?: (row: ObjRow, column: string) => void
+  columnEditable?: (column: string) => boolean
+  cellNote?: (column: string) => ReactNode
   linkDrop?: boolean
   /** The row has a draft staged in Detail. This table does not offer Save for it. */
   draftElsewhere?: boolean
@@ -3448,15 +3720,20 @@ function Row({
       {shown.map((id) => {
         const width = sizes[id] ?? 160
         const content = cell(row, id)
+        const editable = columnEditable ? columnEditable(id) : true
+        const baseTitle = cellTitle(content)
+        const title = editable ? baseTitle : [baseTitle, copy.readOnly].filter(Boolean).join(' · ')
         return (
           <div
             key={id}
-            className={id === activeColumn ? 'cell active-cell' : 'cell'}
+            className={[id === activeColumn ? 'cell active-cell' : 'cell', editable ? 'cell-editable' : 'cell-readonly'].join(' ')}
             data-column={id}
+            data-readonly={editable ? undefined : 'true'}
             style={{ width, minWidth: width, maxWidth: width }}
-            title={cellTitle(content)}
+            title={title}
           >
             {content}
+            {cellNote?.(id)}
           </div>
         )
       })}

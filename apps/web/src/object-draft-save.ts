@@ -1,5 +1,7 @@
-import { api, failureLines, freeObject, type Json } from './api'
+import { ApiError, api, failureLines, freeObject, type Json } from './api'
 import { proposeInAgentSession } from './agent-runs'
+import { copy } from './i18n'
+import { writeErrorMessage } from './write-error'
 import { applyObjectWrite } from './object-write'
 import {
   discardSubmittedCells,
@@ -264,10 +266,26 @@ export async function acceptProposal(proposalId: string, body: Json): Promise<Js
   }) as Json
 }
 
+export type DraftSaveOptions = {
+  /** A 409/412 drops the submitted cells so the caller can reload the row. */
+  dropOnConflict?: boolean
+}
+
+export function isVersionConflict(reason: unknown): boolean {
+  return reason instanceof ApiError && (reason.status === 412 || reason.status === 409)
+}
+
+export function versionConflictMessage(reason: unknown): string {
+  const detail = writeErrorMessage(reason) ?? ''
+  if (!detail || detail === copy.cellVersionConflict) return copy.cellVersionConflict
+  return `${copy.cellVersionConflict} ${detail}`
+}
+
 export async function runDraftSave(
   items: DraftSaveItem[],
   queryClient: QueryClient,
   agentRunId = '',
+  options?: DraftSaveOptions,
 ): Promise<string> {
   if (saving) return DRAFT_SAVE_IN_FLIGHT
   const blocked = items.find((item) => item.kind === 'blocked')
@@ -292,7 +310,12 @@ export async function runDraftSave(
           noteObjectDraftSaved(item.objectId, version, submitted)
           await applyObjectWrite(queryClient, { ...saved, id: String(saved.id ?? item.objectId) })
         } catch (reason) {
-          // Transport, validation, or version error: the submitted cells stay.
+          if (options?.dropOnConflict && isVersionConflict(reason)) {
+            discardSubmittedCells(submitted)
+            errors.push(versionConflictMessage(reason))
+            continue
+          }
+          // Transport or validation: the submitted cells stay.
           errors.push(reasonOf(reason))
         }
       } else if (item.kind === 'propose') {

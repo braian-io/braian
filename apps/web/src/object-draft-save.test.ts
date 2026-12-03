@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Json } from './api'
+import { ApiError, type Json } from './api'
 import {
   objectDraftCells,
   resetObjectDrafts,
@@ -191,6 +191,23 @@ describe('partial and transport failures', () => {
     expect(reason).toContain('network down')
     expect(objectDraftCells('obj-1')).toHaveLength(0)
     expect(objectDraftCells('obj-2')[0]?.proposedText).toBe('Two')
+  })
+
+  it('drops the draft on a version conflict when the caller will reload the row', async () => {
+    stage('obj-1', 'One')
+    mock.methods.patch.mockRejectedValue(new ApiError(412, 'version mismatch', { detail: 'version mismatch' }))
+    const reason = await runDraftSave(humanPlan(['obj-1'], { 'obj-1': 1 }), new QueryClient(), '', { dropOnConflict: true })
+    expect(reason).toContain('This row changed since you started')
+    expect(reason).toContain('version mismatch')
+    expect(objectDraftCells('obj-1')).toHaveLength(0)
+  })
+
+  it('keeps the draft on a validation error even when conflict dropping is on', async () => {
+    stage('obj-1', 'One')
+    mock.methods.patch.mockRejectedValue(new ApiError(422, 'the write failed validation', { detail: 'the write failed validation' }))
+    const reason = await runDraftSave(humanPlan(['obj-1'], { 'obj-1': 1 }), new QueryClient(), '', { dropOnConflict: true })
+    expect(reason).toContain('the write failed validation')
+    expect(objectDraftCells('obj-1')[0]?.proposedText).toBe('One')
   })
 
   it('keeps the draft when the server does not acknowledge a newer revision', async () => {

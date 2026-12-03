@@ -5,7 +5,8 @@ import * as api from '../api/client'
 import { Button } from '../components/ui/button'
 import { StandardTableChrome } from '../standard-table'
 import { copy } from '../i18n'
-import { cellClass, importCellText, rowClass } from '../import/model'
+import { DiffGridCell } from '../diff-grid'
+import { importCellText, rowClass } from '../import/model'
 import { importErrorLines } from '../review-cells'
 import { setSkipInvalid } from '../import/controller'
 
@@ -199,6 +200,7 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
                 key={row.row_no}
                 className={rowClass(row.status)}
                 data-testid={`import-row-${row.status}`}
+                data-row-status={row.status}
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -232,11 +234,10 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
                   const cell = row.cells[String(column.col)]
                   const active = editing?.row === row.row_no && editing.col === column.col
                   return (
-                    <span
+                    <DiffGridCell
                       key={column.col}
-                      className={cellClass(cell?.state ?? 'same')}
-                      title={cell?.error?.message ?? cell?.warning?.message}
-                      data-testid={`draft-cell-${row.row_no}-${column.col}`}
+                      cell={cell}
+                      testId={`draft-cell-${row.row_no}-${column.col}`}
                       tabIndex={editable ? 0 : undefined}
                       onDoubleClick={() => editable && setEditing({ row: row.row_no, col: column.col, text: importCellText(cell?.value) })}
                       onKeyDown={(event) => {
@@ -272,16 +273,8 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
                           onBlur={() => void commit()}
                           style={{ width: '100%' }}
                         />
-                      ) : cell?.state === 'changed' && cell.before ? (
-                        <>
-                          <span className="diff-old">{importCellText(cell.before)}</span>
-                          <span className="diff-arrow">{' -> '}</span>
-                          <span className="diff-new">{importCellText(cell.value)}</span>
-                        </>
-                      ) : (
-                        importCellText(cell?.value)
-                      )}
-                    </span>
+                      ) : null}
+                    </DiffGridCell>
                   )
                 })}
               </div>

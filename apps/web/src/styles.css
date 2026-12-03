@@ -1809,9 +1809,16 @@ button.filter-chip:hover:not(.on) {
   font-size: var(--text-md);
   height: 30px;
 }
+.row .cell.cell-editable { cursor: text; }
+.row .cell.cell-readonly { cursor: not-allowed; }
+.row .cell.row-check,
+.row .cell.row-check * { cursor: pointer; }
+.row .cell button,
+.row .cell a { cursor: pointer; }
 .cell-editor {
   width: 100%;
   min-width: 0;
+  cursor: text;
   height: 22px;
   padding: 0 var(--space-1);
   border: 1px solid var(--accent);
@@ -1820,6 +1827,7 @@ button.filter-chip:hover:not(.on) {
   color: var(--text);
   font: inherit;
 }
+.cell-editor[type='checkbox'] { cursor: pointer; }
 /* The editor already carries an accent border. Its focus lives there, inside the cell. */
 .cell-editor:focus-visible { outline: none; }
 .cell-editor-invalid {
