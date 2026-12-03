@@ -75,7 +75,7 @@ test('dynamic selections can be created, edited and deleted with usage', async (
   await page.getByTestId('assortment-name').fill('Fresh cheese')
   await page.getByTestId('selection-kind').selectOption('dynamic')
   await page.getByTestId('selection-query').fill('type_key:=product && groups:=food:cheese')
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('selection-query').press('Enter')
   await expect(draft).toHaveCount(0)
 
   await openSelections(page)
@@ -105,7 +105,7 @@ test('dynamic selections can be created, edited and deleted with usage', async (
   await expect(edit.locator('select')).toHaveCount(0)
   await page.getByTestId('assortment-name').fill('Aged cheese')
   await page.getByTestId('selection-query').fill('type_key:=product && groups:=food:cheese && a_labels:=organic_eu')
-  await edit.getByTestId('review-and-save').click()
+  await page.getByTestId('selection-query').press('Enter')
   await expect(edit).toHaveCount(0)
   await expect(await selectionRow(page, 'Aged cheese')).toBeVisible()
   await expect(await selectionRow(page, 'Fresh cheese')).toHaveCount(0)
@@ -154,7 +154,7 @@ test('Ctrl+K saves the current view filter as a dynamic selection', async ({ pag
   await expect(page.getByTestId('selection-query')).toHaveValue(/type_key:=product/)
   await expect(page.getByTestId('selection-query')).toHaveValue(/groups:=food:cheese/)
   await page.getByTestId('assortment-name').fill('Cheese filter')
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('assortment-name').press('Enter')
   await expect(draft).toHaveCount(0)
 
   await openSelections(page)

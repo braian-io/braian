@@ -134,7 +134,7 @@ describe('selection drafts', () => {
     expect(writes).toHaveLength(0)
     expect(docs).toHaveLength(0)
 
-    fireEvent.click(screen.getByTestId('discard-draft'))
+    fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('selection-detail')).toBeNull())
     expect(writes).toHaveLength(0)
     expect(docs).toHaveLength(0)
@@ -147,7 +147,7 @@ describe('selection drafts', () => {
       target: { value: 'type_key:=product && groups:=food:cheese' },
     })
     expect(writes).toHaveLength(0)
-    fireEvent.click(screen.getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('selection-query'), { key: 'Enter' })
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].method).toBe('POST')
@@ -185,7 +185,7 @@ describe('selection drafts', () => {
       target: { value: 'type_key:=product && groups:=food:cheese && a_labels:=organic_eu' },
     })
     expect(writes).toHaveLength(0)
-    fireEvent.click(screen.getByTestId('discard-draft'))
+    fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('selection-detail')).toBeNull())
     expect(writes).toHaveLength(0)
     expect(screen.getByTestId('assortment-row').textContent).toContain('Cheese')
@@ -196,7 +196,7 @@ describe('selection drafts', () => {
     fireEvent.change(screen.getByTestId('selection-query'), {
       target: { value: 'type_key:=product && groups:=food:cheese && a_labels:=organic_eu' },
     })
-    fireEvent.click(screen.getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('selection-query'), { key: 'Enter' })
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].method).toBe('PUT')
     expect(writes[0].path).toBe('/v1/assortments/a1')
@@ -238,7 +238,7 @@ describe('selection drafts', () => {
     expect(docs).toHaveLength(0)
   })
 
-  it('hides the draft bar until a real edit and pluralises the count', async () => {
+  it('keeps a new selection local until Enter and shows field errors without a save bar', async () => {
     render(<Harness />)
     fireEvent.click(screen.getByTestId('new-selection-button'))
     const detail = await screen.findByTestId('selection-detail')
@@ -246,13 +246,17 @@ describe('selection drafts', () => {
     expect(within(detail).getByTestId('selection-hint').textContent).toContain('Add to selection')
 
     fireEvent.change(screen.getByTestId('assortment-name'), { target: { value: 'A' } })
-    expect(within(detail).getByTestId('object-draft-bar').textContent).toContain('1 unsaved change')
-    expect(within(detail).getByTestId('object-draft-bar').textContent).not.toContain('1 unsaved changes')
+    expect(screen.queryByTestId('object-draft-bar')).toBeNull()
+    expect(writes).toHaveLength(0)
 
     fireEvent.change(screen.getByTestId('selection-kind'), { target: { value: 'dynamic' } })
     expect(within(detail).getByTestId('selection-hint').textContent).toContain('follows a filter query')
     expect(within(detail).getByTestId('selection-hint').textContent).not.toMatch(/filled by hand/i)
-    expect(within(detail).getByTestId('object-draft-bar').textContent).toContain('2 unsaved changes')
+    expect(screen.queryByTestId('object-draft-bar')).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('assortment-name'), { key: 'Enter' })
+    expect(within(detail).getByTestId('selection-query-error').textContent).toContain('Enter a filter query')
+    expect(writes).toHaveLength(0)
+    expect(docs).toHaveLength(0)
   })
 
   it('shows an inline name error when Save has an empty name', async () => {
@@ -260,7 +264,7 @@ describe('selection drafts', () => {
     fireEvent.click(screen.getByTestId('new-selection-button'))
     const detail = await screen.findByTestId('selection-detail')
     fireEvent.change(screen.getByTestId('selection-kind'), { target: { value: 'dynamic' } })
-    fireEvent.click(within(detail).getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('assortment-name'), { key: 'Enter' })
     expect(within(detail).getByTestId('selection-name-error').textContent).toContain('Enter a name.')
     expect(writes).toHaveLength(0)
     expect(docs).toHaveLength(0)
@@ -273,7 +277,7 @@ describe('selection drafts', () => {
     fireEvent.change(screen.getByTestId('assortment-name'), { target: { value: 'Cheddar text' } })
     fireEvent.change(screen.getByTestId('selection-kind'), { target: { value: 'dynamic' } })
     fireEvent.change(screen.getByTestId('selection-query'), { target: { value: 'cheddar' } })
-    fireEvent.click(within(detail).getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('assortment-name'), { key: 'Enter' })
     await waitFor(() => {
       expect(within(detail).getByTestId('selection-query-error').textContent).toContain('Could not parse the filter query')
     })
@@ -312,7 +316,7 @@ describe('selection drafts', () => {
     await screen.findByTestId('selection-detail')
     expect(screen.queryByTestId('selection-query')).toBeNull()
     fireEvent.change(screen.getByTestId('assortment-name'), { target: { value: 'Hand picked' } })
-    fireEvent.click(screen.getByTestId('review-and-save'))
+    fireEvent.keyDown(screen.getByTestId('assortment-name'), { key: 'Enter' })
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].method).toBe('POST')

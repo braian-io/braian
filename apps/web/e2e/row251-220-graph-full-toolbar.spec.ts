@@ -22,6 +22,15 @@ async function headerBottom(page: Page) {
   return box!.y + box!.height
 }
 
+async function expectChromeTopSynced(page: Page) {
+  const header = page.locator('header.app-bar')
+  const box = await header.boundingBox()
+  expect(box, 'app header box').toBeTruthy()
+  const cssTop = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-chrome-top').trim())
+  expect(cssTop, '--app-chrome-top is set').not.toBe('')
+  expect(parseFloat(cssTop), '--app-chrome-top matches the measured header').toBeCloseTo(box!.height, 0)
+}
+
 async function expectFullSizeToolbarClear(page: Page, close: Locator, headerLimit: number) {
   const toolbar = close.locator('xpath=ancestor::div[contains(@class,"toolbar")][1]')
   await expect(toolbar).toBeVisible()
@@ -31,9 +40,9 @@ async function expectFullSizeToolbarClear(page: Page, close: Locator, headerLimi
   await expect(relayout).toBeVisible()
 
   for (const control of [fit, relayout, close]) {
-    const box = await control.boundingBox()
-    expect(box, `${await control.getAttribute('data-testid') ?? 'control'} box`).toBeTruthy()
-    expect(box!.y, 'toolbar control sits below the app header').toBeGreaterThanOrEqual(headerLimit - 0.5)
+    const controlBox = await control.boundingBox()
+    expect(controlBox, `${await control.getAttribute('data-testid') ?? 'control'} box`).toBeTruthy()
+    expect(controlBox!.y, 'toolbar control sits below the app header').toBeGreaterThanOrEqual(headerLimit - 0.5)
   }
 
   const legend = page.locator('.graph-full .graph-legend').first()
@@ -48,15 +57,19 @@ async function expectFullSizeToolbarClear(page: Page, close: Locator, headerLimi
   expect(legendBox!.y, 'legend clears the app header').toBeGreaterThanOrEqual(headerLimit - 0.5)
 }
 
+async function openFullSize(page: Page, opener: Locator) {
+  await opener.click()
+  await expect(page.getByTestId('graph-full')).toBeVisible()
+  await expect(page.locator('canvas[data-testid=graph]')).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
+}
+
 async function exerciseFullSizeGraph(page: Page, open: () => Promise<void>) {
   const headerLimit = await headerBottom(page)
+  await expectChromeTopSynced(page)
   let opened = false
   try {
     await open()
     opened = true
-    await expect(page.getByTestId('graph-full')).toBeVisible()
-    await expect(page.locator('canvas[data-testid=graph]')).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
-
     const close = page.getByRole('button', { name: 'Close full size', exact: true })
     await expectFullSizeToolbarClear(page, close, headerLimit)
 
@@ -68,9 +81,27 @@ async function exerciseFullSizeGraph(page: Page, open: () => Promise<void>) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     await expectFullSizeToolbarClear(page, close, headerLimit)
 
+    await close.click()
+    await expect(page.getByTestId('graph-full')).toHaveCount(0)
+    await expect(page.getByTestId('graph-full-toggle')).toHaveText('Open full size')
+    await expect.poll(() => page.getByTestId('graph-full-toggle').evaluate((node) => document.activeElement === node)).toBe(true)
+    opened = false
+
+    const openButton = page.getByRole('button', { name: 'Open full size', exact: true })
+    await openFullSize(page, openButton)
+    opened = true
+    await page.getByTestId('graph-fit').focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('graph-full')).toHaveCount(0)
+    await expect.poll(() => openButton.evaluate((node) => document.activeElement === node)).toBe(true)
+    opened = false
+
+    await openFullSize(page, openButton)
+    opened = true
     await page.locator('canvas[data-testid=graph]').focus()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('graph-full')).toHaveCount(0)
+    await expect.poll(() => openButton.evaluate((node) => document.activeElement === node), { timeout: 25_000 }).toBe(true)
     opened = false
   } finally {
     if (opened) await page.getByRole('button', { name: 'Close full size', exact: true }).click({ timeout: 2_000 }).catch(() => {})
@@ -106,7 +137,7 @@ test('model graph full size keeps the toolbar below the app header', async ({ pa
   await login(page)
   await exerciseFullSizeGraph(page, async () => {
     await openModelGraph(page)
-    await page.getByRole('button', { name: 'Open full size', exact: true }).click()
+    await openFullSize(page, page.getByRole('button', { name: 'Open full size', exact: true }))
   })
 })
 
@@ -115,6 +146,26 @@ test('object graph full size keeps the toolbar below the app header', async ({ p
   await login(page)
   await exerciseFullSizeGraph(page, async () => {
     await openArticleGraph(page)
-    await page.getByRole('button', { name: 'Open full size', exact: true }).click()
+    await openFullSize(page, page.getByRole('button', { name: 'Open full size', exact: true }))
   })
+})
+
+test('full-size graph stays usable in a 700 px window', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 700, height: 900 })
+  await login(page)
+  await openModelGraph(page)
+  const headerLimit = await headerBottom(page)
+  await expectChromeTopSynced(page)
+  const openButton = page.getByRole('button', { name: 'Open full size', exact: true })
+  await openFullSize(page, openButton)
+  const close = page.getByRole('button', { name: 'Close full size', exact: true })
+  await expectFullSizeToolbarClear(page, close, headerLimit)
+  const canvas = page.locator('canvas[data-testid=graph]')
+  const canvasBox = await canvas.boundingBox()
+  expect(canvasBox, 'graph canvas box').toBeTruthy()
+  expect(canvasBox!.width, 'narrow window still leaves a wide enough canvas').toBeGreaterThan(280)
+  expect(canvasBox!.height, 'narrow window still leaves a tall enough canvas').toBeGreaterThan(200)
+  await close.click()
+  await expect(page.getByTestId('graph-full')).toHaveCount(0)
 })

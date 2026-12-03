@@ -2,26 +2,51 @@ import { commandTitle, registryCommands, type CommandTarget } from './command-re
 import { copy } from './i18n'
 import type { PaletteItem } from './palette-model'
 
-const subtitles: Record<string, string> = {
-  'theme:toggle': 'Toggle theme',
-  'agent:open': 'Ask the agent',
-  'session:sign-out': 'End this session',
-  'session:reload-new-version': copy.newVersionAvailable,
-  'layout:focus:left': 'Focus the neighbour on the left',
-  'layout:focus:right': 'Focus the neighbour on the right',
-  'layout:focus:up': 'Focus the neighbour above',
-  'layout:focus:down': 'Focus the neighbour below',
-  'layout:move_view_left': 'Move the focused view left',
-  'layout:move_view_right': 'Move the focused view right',
-  'layout:move_view_up': 'Move the focused view up',
-  'layout:move_view_down': 'Move the focused view down',
-  'layout:zoom': 'Show only the focused pane',
-  'graph:reset-zoom': 'Graph',
-  'layout:close_view': 'Close the focused view',
-  'layout:split-left': 'Pull the view out to the left',
-  'layout:split-right': 'Pull the view out to the right',
-  'layout:split-top': 'Pull the view out above',
-  'layout:split-bottom': 'Pull the view out below',
+function subtitleFor(id: string): string {
+  switch (id) {
+    case 'ui:set-language':
+      return copy.language
+    case 'theme:toggle':
+      return copy.subtitleToggleTheme
+    case 'agent:open':
+      return copy.subtitleAskAgent
+    case 'session:sign-out':
+      return copy.subtitleEndSession
+    case 'session:reload-new-version':
+      return copy.newVersionAvailable
+    case 'layout:focus:left':
+      return copy.subtitleFocusLeft
+    case 'layout:focus:right':
+      return copy.subtitleFocusRight
+    case 'layout:focus:up':
+      return copy.subtitleFocusUp
+    case 'layout:focus:down':
+      return copy.subtitleFocusDown
+    case 'layout:move_view_left':
+      return copy.subtitleMoveLeft
+    case 'layout:move_view_right':
+      return copy.subtitleMoveRight
+    case 'layout:move_view_up':
+      return copy.subtitleMoveUp
+    case 'layout:move_view_down':
+      return copy.subtitleMoveDown
+    case 'layout:zoom':
+      return copy.subtitleZoom
+    case 'graph:reset-zoom':
+      return copy.subtitleGraph
+    case 'layout:close_view':
+      return copy.subtitleCloseView
+    case 'layout:split-left':
+      return copy.subtitleSplitLeft
+    case 'layout:split-right':
+      return copy.subtitleSplitRight
+    case 'layout:split-top':
+      return copy.subtitleSplitTop
+    case 'layout:split-bottom':
+      return copy.subtitleSplitBottom
+    default:
+      return ''
+  }
 }
 
 const titleOverrides: Record<string, (target: CommandTarget) => string> = {
@@ -44,7 +69,7 @@ export function registryPaletteRows({ theme = 'dark', target = {} }: RegistryPal
         id: command.id,
         group: command.group ?? 'views',
         title: titleOverrides[command.id]?.(paletteTarget) ?? commandTitle(command, paletteTarget),
-        subtitle: subtitles[command.id] ?? '',
+        subtitle: subtitleFor(command.id),
       }
       if (command.keywords?.length) row.keywords = command.keywords
       if (command.kbd) {
@@ -73,7 +98,7 @@ export function registryLayoutFocusPaletteRows(): PaletteItem[] {
       id: command.id,
       group: command.group ?? 'views',
       title: commandTitle(command),
-      subtitle: subtitles[command.id] ?? '',
+      subtitle: subtitleFor(command.id),
       keywords: command.keywords,
     }
     if (command.kbd) {

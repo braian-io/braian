@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatConvertedMeasure, formatConvertedNumber, formatCount, formatMeasure, formatMeasureEditNumber, formatMeasureStorageNumber, formatTimestamp, formatUnitCode, parseDecimalInput } from './format'
+import { resetUiLocaleForTests, setUiLocale } from './i18n'
 
 describe('format', () => {
   it('rounds converted numbers for display', () => {
@@ -44,5 +45,16 @@ describe('format', () => {
     expect(formatCount(1240)).toBe('1,240')
     expect(formatCount(0)).toBe('0')
     expect(formatCount('12')).toBe('12')
+  })
+
+  it('groups counts and measures with the Swedish locale', () => {
+    setUiLocale('sv')
+    try {
+      expect(formatCount(1240)).toBe('1\u00A0240')
+      expect(formatConvertedNumber(1500.5)).toBe('1\u00A0500,5')
+      expect(formatTimestamp(new Date(2026, 9, 27, 14, 5))).toBe('2026-10-27 14:05')
+    } finally {
+      resetUiLocaleForTests()
+    }
   })
 })

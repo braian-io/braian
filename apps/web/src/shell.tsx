@@ -7,6 +7,7 @@ import { CatalogsView } from './catalogs/views'
 import { flushSync } from 'react-dom'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Plus } from 'lucide-react'
+import { useAppChromeTopRef } from './app-chrome-insets'
 import { StatusBar, useOnline } from './status-bar'
 import { isConnected, type LiveState } from './status-message'
 import { TrashTable } from './trash-table'
@@ -59,7 +60,7 @@ import {
   queueOpenTypeView,
   takeQueuedOpenTypeView,
 } from './open-type-view-queue'
-import { copy } from './i18n'
+import { bindUiLocaleUser, copy, hydrateUiLocale, setUiLocale, useUiLocale, type UiLocale } from './i18n'
 import { agentDockShare, applyLayoutCommand, findTabs, focusView, migrateLayout, views as layoutViews, type LayoutDoc, type Place } from './layout'
 import { cloneObjectTableView, draftTypeRef, objectTableForTypeToken, objectTableTemplateForType, objectTableViewForPeerRetarget, objectTableViewForType } from './open-type-view'
 import { ConsequenceHost } from './consequence'
@@ -266,6 +267,8 @@ function layoutCommand(name: string) {
 }
 
 export function Shell() {
+  const appBarRef = useRef<HTMLElement>(null)
+  useAppChromeTopRef(appBarRef)
   const queryClient = useQueryClient()
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const navigate = useNavigate()
@@ -273,6 +276,19 @@ export function Shell() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   const themeRef = useRef(theme)
   themeRef.current = theme
+  const uiLocale = useUiLocale()
+  const userIdRef = useRef('')
+  userIdRef.current = me.data?.user_id ?? ''
+  useEffect(() => {
+    hydrateUiLocale()
+  }, [])
+  useEffect(() => {
+    const id = me.data?.user_id
+    if (id) bindUiLocaleUser(id)
+  }, [me.data?.user_id])
+  useEffect(() => {
+    document.documentElement.lang = uiLocale
+  }, [uiLocale])
   const signOutRef = useRef<() => void>(() => {})
   const [booted, setBooted] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
@@ -695,6 +711,10 @@ export function Shell() {
       registerCommandRunner('feedback:send', () => openFeedback()),
       registerCommandRunner('theme:toggle', () => {
         setTheme(themeRef.current === 'dark' ? 'light' : 'dark')
+      }),
+      registerCommandRunner('ui:set-language', (target) => {
+        const raw = typeof target.locale === 'string' ? target.locale : ''
+        if (raw === 'en' || raw === 'sv') setUiLocale(raw, userIdRef.current || undefined)
       }),
       registerCommandRunner('agent:open', () => {
         captureAgentOpener()
@@ -1738,6 +1758,14 @@ export function Shell() {
   useEffect(() => {
     return onUi((event) => {
       if (event.name === 'ui.set_theme') setTheme(event.args.theme === 'light' ? 'light' : 'dark')
+      if (event.name === 'ui.set_language') {
+        const raw = typeof event.args.locale === 'string'
+          ? event.args.locale
+          : typeof event.args.language === 'string'
+            ? event.args.language
+            : ''
+        if (raw === 'en' || raw === 'sv') setUiLocale(raw, userIdRef.current || undefined)
+      }
       if (event.name === 'ui.set_catalog') {
         const catalogId = typeof event.args.catalogId === 'string'
           ? event.args.catalogId
@@ -3015,7 +3043,7 @@ export function Shell() {
 
   return (
     <div className="app" data-agent-control={agentControlled ? 'true' : undefined} data-agent-session={viewingRunId && !agentControlled ? 'true' : undefined}>
-      <header className="app-bar" inert={agentControlled || undefined}>
+      <header className="app-bar" ref={appBarRef} inert={agentControlled || undefined}>
         <div className="brand">
           <img src="/brand/braian-mark.svg" alt="" width={16} height={16} />
           <span>{copy.product}</span>
@@ -3072,7 +3100,9 @@ export function Shell() {
           role={user.role}
           connection={isConnected(online, liveState) ? 'online' : 'offline'}
           theme={theme}
+          locale={uiLocale}
           onToggleTheme={() => { void runCommand('theme:toggle') }}
+          onSetLocale={(next: UiLocale) => { void runCommand('ui:set-language', { locale: next }) }}
           onOpenTrash={() => requestOpenTrashTable()}
           onSignOut={() => { void runCommand('session:sign-out') }}
         />

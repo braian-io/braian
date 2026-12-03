@@ -1,3 +1,5 @@
+import { getUiLocale } from './i18n'
+
 export type SelectedObject = { id: string; key: string; name: string; type: string; version?: string }
 
 export type UiPane = { id: string; type: string; title: string; focused: boolean }
@@ -32,6 +34,8 @@ export type UiContextSnapshot = {
   /** The focused table has a personal column-prefs override that can be reset. */
   columnPrefsOverride: boolean
   language: string
+  /** Chrome language (`en` or `sv`), separate from the data `language`. */
+  uiLocale: string
 }
 
 export type ReadUiContextOptions = {
@@ -331,6 +335,7 @@ export function readUiContext(options?: ReadUiContextOptions): UiContextSnapshot
     activeColumn,
     columnPrefsOverride,
     language: frame.language || 'en',
+    uiLocale: getUiLocale(),
   }
 }
 

@@ -537,3 +537,36 @@ describe('GraphMap model type node menu', () => {
     expect(screen.queryByTestId('context-menu')).toBeNull()
   })
 })
+
+describe('GraphMap full size', () => {
+  it('closes from the toolbar with Escape', async () => {
+    renderModelGraph()
+    const open = screen.getByTestId('graph-full-toggle')
+    await act(async () => {
+      fireEvent.click(open)
+    })
+    expect(screen.getByTestId('graph-full')).toBeTruthy()
+    const fit = screen.getByTestId('graph-fit')
+    fit.focus()
+    await act(async () => {
+      fireEvent.keyDown(fit, { key: 'Escape', bubbles: true })
+    })
+    expect(screen.queryByTestId('graph-full')).toBeNull()
+  })
+
+  it('closes from the Close full size button and returns focus to the opener', async () => {
+    renderModelGraph()
+    const open = screen.getByTestId('graph-full-toggle')
+    open.focus()
+    await act(async () => {
+      fireEvent.click(open)
+    })
+    const close = screen.getByTestId('graph-full-toggle')
+    expect(close.textContent).toContain('Close full size')
+    await act(async () => {
+      fireEvent.click(close)
+    })
+    expect(screen.queryByTestId('graph-full')).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+})

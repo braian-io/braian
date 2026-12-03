@@ -134,7 +134,7 @@ test('Edit selection from the row menu keeps focus in Detail and renames a manua
   expect((await articleCheese(page))?.name).toBe('Cheese')
   // Type fast and press Save in the next action: the full value must win.
   await name.pressSequentially('Aged cheese 215', { delay: 0 })
-  await detail.getByTestId('review-and-save').click()
+  await name.press('Enter')
   await expect(detail).toHaveCount(0)
   await noStrandedOverlay(page)
   await expectCheeseEverywhere(page, 'Aged cheese 215')
@@ -169,11 +169,11 @@ test('Save shows a pending state and stores the full fast-typed name', async ({ 
   await name.click()
   await page.keyboard.press('Control+A')
   await name.pressSequentially('Aged cheese 215 pending', { delay: 0 })
-  const save = detail.getByTestId('review-and-save')
-  await save.click()
+  await name.press('Enter')
 
-  await expect(save).toBeDisabled()
+  await expect(detail.locator('form')).toHaveAttribute('aria-busy', 'true')
   await expect(detail).toBeVisible()
+  await expect(detail.getByTestId('review-and-save')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('06-saving.png') })
   release()
   await expect(detail).toHaveCount(0)
@@ -191,7 +191,7 @@ test('Discard closes without saving and leaves the page interactive', async ({ p
   await openSelections(page)
   const detail = await openEdit(page)
   await page.getByTestId('assortment-name').fill('Cheese discard 215')
-  await detail.getByTestId('discard-draft').click()
+  await page.keyboard.press('Escape')
   await expect(detail).toHaveCount(0)
   await noStrandedOverlay(page)
   expect((await articleCheese(page))?.name).toBe('Cheese')
@@ -224,11 +224,11 @@ test('Editing stays clickable after repeated open and save', async ({ page }) =>
     await name.click()
     await name.fill(`Cheese cycle 215 ${cycle}`)
     if (cycle < 2) {
-      await detail.getByTestId('discard-draft').click()
+      await page.keyboard.press('Escape')
       await expect(detail).toHaveCount(0)
       await expect(selectionRow(page, 'Cheese')).toBeVisible()
     } else {
-      await detail.getByTestId('review-and-save').click()
+      await name.press('Enter')
       await expect(detail).toHaveCount(0)
       await expect(selectionRow(page, 'Cheese cycle 215 2')).toBeVisible()
     }
@@ -258,7 +258,7 @@ test('A staged table draft does not block the Edit selection Detail', async ({ p
     const detail = await openEdit(page)
     await expect(page.getByTestId('assortment-name')).toBeFocused()
     await page.getByTestId('assortment-name').fill('Cheese with draft 215')
-    await detail.getByTestId('discard-draft').click()
+    await page.keyboard.press('Escape')
     await expect(detail).toHaveCount(0)
     await expect(nameCell).toContainText('Draft article 215')
   } finally {

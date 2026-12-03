@@ -57,7 +57,7 @@ test('an invalid filter is rejected at Save with an inline query error', async (
   const response = page.waitForResponse(
     (item) => item.url().includes('/v1/assortments') && item.request().method() === 'POST',
   )
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('selection-query').press('Enter')
   expect((await response).status()).toBe(422)
   await expect(draft.getByTestId('selection-query-error')).toContainText('Could not parse the filter query')
   await expect(draft).toBeVisible()
@@ -83,7 +83,7 @@ test('save filter as selection keeps the table search term', async ({ page }) =>
   await expect(page.getByTestId('selection-search')).toHaveValue('oat')
   const name = `Oat search ${Date.now().toString(36)}`
   await page.getByTestId('assortment-name').fill(name)
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('assortment-name').press('Enter')
   await expect(draft).toHaveCount(0)
 
   await openSelections(page)
@@ -103,29 +103,31 @@ test('save filter as selection keeps the table search term', async ({ page }) =>
   expect(selection?.query.q).toBe('oat')
 })
 
-test('the unsaved counter waits for an edit and stays inside a narrow pane', async ({ page }) => {
+test('a new selection has no save bar, and the form stays inside a narrow pane', async ({ page }) => {
   await login(page)
   await openSelections(page)
   await page.getByTestId('new-selection-button').click()
   const draft = page.getByTestId('selection-detail')
   await expect(draft).toBeVisible()
   await expect(draft.getByTestId('object-draft-bar')).toHaveCount(0)
+  await expect(draft.getByTestId('review-and-save')).toHaveCount(0)
   await expect(draft.getByTestId('selection-hint')).toContainText('Add to selection')
 
-  await page.getByTestId('assortment-name').fill('A')
-  const label = draft.getByTestId('object-draft-bar').locator('span').first()
-  await expect(label).toHaveText('1 unsaved change')
+  const name = `Narrow ${Date.now().toString(36)}`
+  await page.getByTestId('assortment-name').fill(name)
+  await expect(draft.getByTestId('object-draft-bar')).toHaveCount(0)
 
   await page.getByTestId('selection-kind').selectOption('dynamic')
   await expect(draft.getByTestId('selection-hint')).toContainText('follows a filter query')
   await expect(draft.getByTestId('selection-hint')).not.toContainText(/filled by hand/i)
-  await expect(label).toHaveText('2 unsaved changes')
+  await expect(draft.getByTestId('object-draft-bar')).toHaveCount(0)
+  await expect(selectionRow(page, name)).toHaveCount(0)
 
   const pane = page.locator('section.pane').filter({ has: draft }).first()
   const paneBox = await pane.boundingBox()
   expect(paneBox).toBeTruthy()
   if (!paneBox) return
-  for (const id of ['review-and-save', 'discard-draft']) {
+  for (const id of ['assortment-name', 'selection-query']) {
     const box = await draft.getByTestId(id).boundingBox()
     expect(box, id).toBeTruthy()
     if (!box) continue
@@ -134,6 +136,10 @@ test('the unsaved counter waits for an edit and stays inside a narrow pane', asy
     expect(box.y).toBeGreaterThanOrEqual(paneBox.y - 1)
     expect(box.y + box.height).toBeLessThanOrEqual(paneBox.y + paneBox.height + 1)
   }
+
+  await page.keyboard.press('Escape')
+  await expect(draft).toHaveCount(0)
+  await expect(selectionRow(page, name)).toHaveCount(0)
 })
 
 test('saving with an empty name shows an inline name error', async ({ page }) => {
@@ -147,7 +153,7 @@ test('saving with an empty name shows an inline name error', async ({ page }) =>
   await expect(draft).toBeVisible()
 
   await page.getByTestId('selection-kind').selectOption('dynamic')
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('assortment-name').press('Enter')
   await expect(draft.getByTestId('selection-name-error')).toContainText('Enter a name.')
   await expect(draft).toBeVisible()
 })
@@ -161,7 +167,7 @@ test('deleting a manual selection does not say Loading on confirm', async ({ pag
   await expect(draft).toBeVisible()
   await expect(draft.getByTestId('selection-hint')).toContainText('Add to selection')
   await page.getByTestId('assortment-name').fill(name)
-  await draft.getByTestId('review-and-save').click()
+  await page.getByTestId('assortment-name').press('Enter')
   await expect(draft).toHaveCount(0)
 
   const row = selectionRow(page, name)
