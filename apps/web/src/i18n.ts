@@ -1,785 +1,194 @@
-/** UI copy. One map so a later locale can replace it. */
+import { useSyncExternalStore } from 'react'
+import { en, type Catalog } from './messages/en'
+import { sv } from './messages/sv'
+
+/**
+ * Content language for product values and attribute labels.
+ * Independent of the UI locale. Product data languages are a separate feature.
+ */
 export const uiLanguage = 'en' as const
 
-export const copy = {
-  product: 'Braian',
-  catalog: 'Catalog',
-  switchCatalog: 'Switch catalog',
-  masterCatalog: 'Product',
-  catalogs: 'Catalogs',
-  inferModel: 'Infer model',
-  inferModelHelp: 'Propose attributes from the catalog data. Nothing is added until the proposal is approved.',
-  catalogProposalReady: 'Review the proposal before anything changes.',
-  inferNothingNew: 'No new attributes to add.',
-  newCatalog: 'New catalog',
-  catalogCreateFailed: 'Could not create the catalog',
-  inferModelFailed: 'Could not infer the model',
-  catalogKey: 'Catalog key',
-  catalogKeyHint: 'Short id used in API paths, for example product.',
-  catalogName: 'Catalog name',
-  catalogNameHint: 'Display name shown in pickers, for example Product.',
-  catalogEditable: 'Editable',
-  catalogEditableHint: 'Allow imports and edits in this catalog.',
-  catalogType: 'Type',
-  catalogTypeHint: 'Object type stored in this catalog. Link objects may still live here when this catalog is the from side.',
-  renameCatalog: 'Rename catalog',
-  deleteCatalog: 'Delete catalog',
-  catalogKeyLocked: 'Catalog key cannot be changed after creation.',
-  loginTitle: 'Sign in',
-  email: 'Email',
-  password: 'Password',
-  signIn: 'Sign in',
-  signOut: 'Sign out',
-  loginFailed: 'Wrong email or password.',
-  search: 'Search',
-  sendFeedback: 'Send feedback',
-  feedbackIntro: 'Share a bug report or idea with the team. Context is attached automatically.',
-  feedbackMessage: 'Message',
-  feedbackMessagePlaceholder: 'What happened? What did you expect?',
-  feedbackScreenshotPreview: 'Screenshot preview',
-  feedbackScreenshotAlt: 'App screenshot preview',
-  feedbackContextPreview: 'Context preview',
-  feedbackIncludeScreenshot: 'Include screenshot',
-  feedbackIncludeLog: 'Include recent log',
-  feedbackSending: 'Sending…',
-  feedbackSent: 'Feedback sent',
-  feedbackSendFailed: 'Could not send feedback',
-  searchPlaceholder: 'Search… prefix = for exact',
-  commandPlaceholder: 'Search, open views, or ask AI',
-  shortcuts: 'Keyboard shortcuts',
-  close: 'Close',
-  save: 'Save',
-  discard: 'Discard',
-  validate: 'Validate',
-  acceptAll: 'Save all',
-  acceptSelected: 'Save selected',
-  saveAll: 'Save all',
-  discardAll: 'Discard all',
-  acceptField: 'Keep',
-  rejectField: 'Reject',
-  pending: 'Pending',
-  suggested: 'suggested',
-  suggestedChange: 'suggested change',
-  suggestedChanges: 'suggested changes',
-  importJob: 'Import job',
-  rollback: 'Restore',
-  restoreThisVersion: 'Restore this version',
-  restoredVersionFrom: 'Restored version from {time}',
-  restoreAlreadyMatches: 'This object already matches that version.',
-  massEdit: 'Set status OK',
-  export: 'Export',
-  exportStarted: 'Export started',
-  exportReady: 'Export ready',
-  exportFailed: 'Export failed',
-  newObject: 'New object',
-  createObjectHint: 'Enter a number and a name.',
-  createNameHint: 'Enter a name.',
-  newListValue: 'New value',
-  newUnit: 'New unit',
-  newUnitHint:
-    'Add a unit to a family. A new family name creates the family, and this unit is its base (factor 1, offset 0).',
-  factor: 'Factor',
-  labels: 'Labels',
-  offset: 'Offset',
-  symbol: 'Symbol',
-  defaultUnit: 'Default unit',
-  activity: 'Activity',
-  objects: 'Objects',
-  noRows: 'no rows',
-  noObjects: 'No objects yet.',
-  noMatches: 'No matches for “{query}”.',
-  noMatchesFilters: 'No matches for the active filters.',
-  noMatchesHint: 'Try fewer words or clear the filter.',
-  clearSearch: 'Clear search',
-  loadingObjects: 'Loading objects…',
-  objectsError: 'The objects could not be loaded.',
-  newRow: 'New row',
-  unitsView: 'Units',
-  valueListValues: 'List values',
-  allowedTreesHint: 'Structures this object type may use for grouping.',
-  usedInSummary: '{count} places',
-  usedInSummaryOne: '{count} place',
-  shortText: 'Short text',
-  longText: 'Long text',
-  loading: 'Loading…',
-  workspaceOpeningWhenReady: 'Opening when the workspace is ready…',
-  layoutLocked: 'layout is locked',
-  saved: 'Saved',
-  conflict: 'Conflict',
-  agent: 'Agent',
-  agentNewChat: 'New chat',
-  agentConversation: 'Conversation',
-  askAgent: 'Ask the agent',
-  agentDraft: 'agent draft',
-  ownDraft: 'own draft',
-  agentUnavailable: "AI isn't set up for this workspace",
-  agentUnavailableHint: "AI isn't set up for this workspace. An administrator sets OPENAI_API_KEY on the server before the agent can reply.",
-  agentWorking: 'Working',
-  agentWaiting: 'Waiting',
-  agentWaitingForYou: 'Waiting for you',
-  agentDone: 'Done',
-  agentFailed: 'Failed',
-  agentApprove: 'Approve',
-  agentReject: 'Reject',
-  agentProposalOpen: 'Open',
-  agentProposalAccepted: 'Accepted',
-  agentProposalDiscarded: 'Rejected',
-  agentReverted: 'Reverted',
-  agentUndoConflict: "Can't undo. The object changed after you approved.",
-  agentModelFailed: 'The model request failed. Try again, or check the AI settings.',
-  agentStaleApprove: 'This proposal is stale and cannot be saved.',
-  agentProposalStale: 'Stale. The object changed, so this proposal will not be applied.',
-  agentEmptyRun: 'The agent has not replied yet.',
-  agentRunMissing: 'This agent run could not be loaded.',
-  agentRetry: 'Retry',
-  agentTryAgain: 'Try again',
-  agentFollowUp: 'Reply',
-  agentWorkingPlaceholder: 'Agent is working…',
-  agentSend: 'Send',
-  agentSendTooltip: 'Send (Enter)',
-  agentResume: 'Resume',
-  agentResumeTooltip: 'Resume (Enter)',
-  agentRunInBackground: 'Run in background',
-  agentShow: 'Show session',
-  agentBackToMine: 'Back to mine',
-  agentViewingSession: "You're viewing the agent's session",
-  agentTakeOver: 'Take over',
-  agentUsingYourSession: 'The agent is using your session',
-  agentPaused: 'Paused',
-  agentSessionProposed: 'Proposed — waiting for approval',
-  agentPropose: 'Propose',
-  agentReviewResults: 'Review results',
-  agentAnswer: 'Answer',
-  agentFinishedNotice: '{title} finished · {proposals}',
-  agentProposalCountOne: '1 proposal',
-  agentProposalCount: '{count} proposals',
-  agentsFinished: '{count} agents finished',
-  agentWaitingNotice: '{title} is waiting for you',
-  agentFailedNotice: '{title} failed',
-  agents: 'Agents',
-  agentsTable: 'Agents table',
-  agentsOpen: 'Open an agent run',
-  agentColumnName: 'Name',
-  agentColumnStatus: 'Status',
-  agentColumnProposals: 'Proposals',
-  agentColumnUpdated: 'Updated',
-  agentsEmpty: 'No agents yet.',
-  agentWorkingOne: '1 agent working',
-  agentsWorking: '{count} agents working',
-  agentApproved: 'Approved by you',
-  agentRejectedByYou: 'Rejected by you',
-  agentRedo: 'Ask the agent to redo it',
-  agentRedoDraft: 'The proposal is stale. Please redo it.',
-  proposalStale: 'Stale',
-  proposalAlreadyAccepted: 'Proposal already accepted',
-  proposalAlreadyDiscarded: 'Proposal already discarded',
-  proposalAlreadyClosed: 'Proposal already closed',
-  restoreConflict: 'Someone else changed this. Reload to see the latest version.',
-  discardProposalTitle: 'Discard all?',
-  discardProposalDescription: 'This discards the pending rows and closes the proposal without saving.',
-  discardProposalFallback: 'Pending rows will be thrown away and the proposal will be closed without saving.',
-  loadingProposal: 'Loading proposal…',
-  agentEmpty: 'The model replied without text.',
-  lightMode: 'Light mode',
-  darkMode: 'Dark mode',
-  account: 'Account',
-  openAgent: 'Open agent',
-  saving: 'Saving…',
-  fieldInvalid: 'Enter a valid value',
-  fieldInvalidNumber: 'Enter a number',
-  fieldWholeNumber: 'Enter a whole number',
-  fieldTooLong: 'Use at most {max} characters',
-  fieldDate: 'Enter a date as YYYY-MM-DD',
-  fieldChoice: 'Choose a value from the list',
-  saveFailed: 'Save failed',
-  locked: 'Locked',
-  language: 'Language',
-  status: 'Status',
-  type: 'Type',
-  connectedStatus: 'Connected',
-  offlineStatus: 'Offline',
-  reconnecting: 'Offline / reconnecting…',
-  newVersionAvailable: 'A new version is available',
-  reloadPage: 'Reload',
-  reloadToNewVersion: 'Reload to new version',
-  structure: 'Structure',
-  assortments: 'Selections',
-  newSelection: 'New selection',
-  newSelectionHint: 'Name a saved selection and choose whether it follows a filter or is filled by hand.',
-  manualSelectionHint: 'Filled by hand: select rows and choose Add to selection…, or drag them onto the selection.',
-  addToSelection: 'Add to selection…',
-  removeFromSelection: 'Remove from selection',
-  removeFromSelectionConfirm: 'Remove {count} objects from this selection?',
-  noManualSelections: 'No manual selections.',
-  onlyManualSelection: 'Only a manual selection can add or remove objects.',
-  addChild: 'Add child',
-  addSibling: 'Add sibling',
-  duplicate: 'Duplicate',
-  name: 'Name',
-  rename: 'Rename',
-  deleteGroup: 'Delete',
-  deleteMenu: 'Delete…',
-  copyAsTableText: 'Copy as table text',
-  deleteObjectTitle: 'Delete objects',
-  deleteObjectDescription: 'The objects move to Trash. Links removed with them can be restored from Trash.',
-  deleteObjectCounting: 'Counting objects and links…',
-  deleteObjectFailed: 'Could not delete the object',
-  deleteObjectDone: 'Moved to Trash.',
-  objectDeleted: 'This object was deleted.',
-  objectDeletedHint: 'Restore it from Trash to see it here again.',
-  unsavedChange: 'unsaved change',
-  unsavedChanges: 'unsaved changes',
-  unsavedTableTitle: 'Unsaved changes',
-  unsavedTableDescription: 'This table has edits that are not saved yet.',
-  modelTableDraftRestoreTrimmed: 'Some unsaved table edits were dropped because the model changed.',
-  modelTableDraftRestoreFieldDropped(attributeKey: string, field: string) {
-    return `Dropped unsaved change to ${attributeKey} (${field}) because the model changed.`
-  },
-  modelChangedReload: 'Model changed – reload',
-  modelTableDraftRemoteChanged: 'This table draft was changed in another tab.',
-  loadRemoteDraft: 'Load it',
-  openDraftInTable: 'Open in the table',
-  reviewAndSave: 'Save',
-  reviewDraft: 'Review draft',
-  unmappedDraftCreate: 'A new object draft needs review.',
-  unmappedDraftDelete: 'A delete draft needs review.',
-  unmappedDraftModel: 'A model draft needs review.',
-  discardDraft: 'Discard draft',
-  rebaseDraft: 'Rebase draft',
-  draftConflict: 'The model changed since this draft. Rebase it onto the current revision.',
-  newType: 'New type',
-  newValueList: 'New value list',
-  newUnitFamily: 'New unit family',
-  newTree: 'New tree',
-  undoModel: 'Undo model change',
-  deleteType: 'Delete type',
-  deleteAttribute: 'Delete attribute',
-  deleteStructure: 'Delete structure',
-  deleteValueList: 'Delete value list',
-  deleteOption: 'Delete option',
-  deleteUnitFamily: 'Delete unit family',
-  deleteUnit: 'Delete unit',
-  min: 'Min',
-  max: 'Max',
-  maxLength: 'Max length',
-  textForm: 'Text form',
-  integer: 'Integer',
-  media: 'Media',
-  attributeTypeLocked: "Type can't be changed while values exist",
-  enterPositiveInteger: 'Enter a whole number greater than zero.',
-  multiple: 'Multiple',
-  options: 'Options',
-  baseUnit: 'Base unit',
-  valueLists: 'Value lists',
-  unitFamilies: 'Unit families',
-  properties: 'Properties',
-  savedModel: 'Model saved',
-  deleteGroupConfirm: 'Delete this group?',
-  affectedObjects: 'objects in this group',
-  saveAssortment: 'Save selection',
-  saveAssortmentNeeds: 'Select a group in the structure first.',
-  saveFilterAsSelection: 'Save filter as selection',
-  saveFilterAsSelectionHint: 'Save the current view filter as a dynamic selection',
-  saveFilterNeeds: 'Set a filter in the view first.',
-  editSelection: 'Edit selection',
-  deleteSelection: 'Delete selection',
-  deleteSelectionDetail: 'Delete this selection? Views that use it fall back to all objects.',
-  selectionDeleted: 'Selection deleted',
-  selectionKind: 'Kind',
-  dynamicSelection: 'Dynamic',
-  manualSelection: 'Manual',
-  dynamicSelectionHint: 'A dynamic selection follows a filter query and shows the objects that match now.',
-  selectionNameRequired: 'Enter a name.',
-  selectionSearch: 'Search',
-  selectionSearchHint: 'Free-text search, saved with the filter. The same term as the table search box.',
-  filterQuery: 'Filter query',
-  filterQueryHint: 'Same filter syntax as a view, for example type_key:=product && groups:=food:cheese.',
-  filterQueryRequired: 'Enter a filter query.',
-  checkingSelectionUse: 'Checking saved views, jobs, and webhooks.',
-  checkingSelectionUseAction: 'Checking uses',
-  noSelectionUsage: 'Not used by a saved view, job, or webhook.',
-  noAssortments: 'No selections.',
-  matchingObjects: 'matching objects',
-  newGroup: 'New group',
-  proposed: 'Proposed. Review before it is saved.',
-  detail: 'Detail',
-  detailEmpty: 'Select a row to see its details.',
-  detailKeysMove: 'select a row and show it here',
-  detailKeysOpen: 'confirm the focused row',
-  detailKeysPalette: 'search or ask',
-  numberPlaceholder: 'Number',
-  history: 'History',
-  historyEmpty: 'No changes yet. Edits and accepted proposals appear here.',
-  historyError: 'The history could not be loaded.',
-  jobsError: 'The job runs could not be loaded.',
-  noRuns: 'No runs yet.',
-  asOf: 'As it was',
-  viewAsItWas: 'View as it was',
-  timeTravel: 'Time travel',
-  createdBy: 'Created by',
-  created: 'Created',
-  oneChange: 'change',
-  manyChanges: 'changes',
-  viaAgent: 'via agent',
-  viaImport: 'via import',
-  impact: 'Impact',
-  calculate: 'Calculate',
-  all: 'All',
-  pickClass: 'Pick a group in the tree.',
-  attributes: 'Attributes',
-  jobs: 'Jobs',
-  batches: 'Batch log',
-  proposals: 'Proposals',
-  dataModel: 'Data model',
-  graph: 'Graph',
-  columns: 'Columns',
-  selectFields: 'Select fields',
-  columnPrefsLoadError: "Couldn't load saved view, showing defaults",
-  groupBy: 'Group',
-  filter: 'Filter',
-  filterBy: 'Filter by',
-  exportColumns: 'Export columns',
-  pathSearch: 'Search attributes',
-  pathValue: 'Value',
-  pathEmpty: 'No attributes match',
-  selectAll: 'Select all',
-  selectAllMatching: 'Select all {count} matching',
-  nSelected: '{count} selected',
-  selectRow: 'Select row',
-  clearSelection: 'Clear selection',
-  open: 'Open',
-  run: 'Run',
-  back: 'Back',
-  pick: 'Pick',
-  drill: 'Drill',
-  toggleOpen: 'Toggle / open',
-  askAi: 'Ask AI',
-  placeRight: 'Open to the right',
-  dockLeft: 'Dock left',
-  dockRight: 'Dock right',
-  dockTop: 'Dock top',
-  dockBottom: 'Dock bottom',
-  addAsTab: 'Add as tab',
-  addView: 'Add view',
-  dataSource: 'Data source',
-  selectSource: 'Select source',
-  changeSource: 'Change source',
-  lockViewSource: 'Lock view',
-  unlockViewSource: 'Unlock view',
-  current: 'Current',
-  shown: 'Shown',
-  notSelected: 'Not selected',
-  hidden: 'Hidden',
-  allOfType: 'All {type}',
-  clearViewSource: 'Clear data source and show {label}',
-  noLinkedOfType: 'No linked {type} for {object}',
-  selectRowIn: 'Select a row in {view}',
-  peerSourceRowsAndMore: '{shown} and {count} more',
-  peerSourceRowCount: '{count} {type}',
-  sourceMissing: 'Source no longer exists',
-  showAll: 'Show all',
-  showEntityType: 'Show {type}',
-  fromSourceLabel: '{type} from {source}',
-  fromSourceViaLabel: '{type} from {source} via {linkType}',
-  wouldCreateCycle: 'Would create a cycle',
-  wouldCreateCycleFollows: 'Would create a cycle ({type} follows {source})',
-  linkedTo: 'Linked to: {source}',
-  viewMenu: 'View menu',
-  closeView: 'Close view',
-  maximize: 'Maximize',
-  restore: 'Restore',
-  doubleClickMaximize: 'Double-click to maximize',
-  doubleClickRestore: 'Double-click to restore',
-  moveLeft: 'Move left',
-  moveRight: 'Move right',
-  moveUp: 'Move up',
-  moveDown: 'Move down',
-  splitLeft: 'Split left',
-  splitRight: 'Split right',
-  splitTop: 'Split above',
-  splitBottom: 'Split below',
-  resetLayout: 'Reset layout',
-  newTab: 'New tab',
-  hideColumn: 'Hide column',
-  resetToDefault: 'Reset to default',
-  showColumn: 'Show column',
-  moveColumnLeft: 'Move column left',
-  moveColumnRight: 'Move column right',
-  show: 'Show',
-  lockWorkspace: 'Lock workspace',
-  unlockWorkspace: 'Unlock workspace',
-  copyShare: 'Copy share link',
-  newWorkspace: 'New from template',
-  newWorkspaceButton: 'New workspace',
-  workspaceMenu: 'Workspace menu',
-  deleteWorkspace: 'Delete workspace',
-  deleteWorkspaceConfirm: 'Delete this workspace? It moves to Trash with its views, and object data stays.',
-  deleteWorkspaceLast: 'The last workspace cannot be deleted',
-  deleteWorkspaceLocked: 'Unlock the workspace before deleting it',
-  deleteWorkspacePickTemplate: 'Pick a template in the command palette',
-  trash: 'Trash',
-  trashEmpty: 'Nothing is in the trash.',
-  trashRestore: 'Restore',
-  trashRestored: 'Restored',
-  trashRestoreFailed: 'Could not restore this item',
-  trashColumnNumber: 'Number',
-  trashColumnName: 'Name',
-  trashColumnType: 'Type',
-  trashColumnDeleted: 'Deleted',
-  trashPurge: 'Delete permanently',
-  trashPurgeTitle: 'Delete permanently?',
-  trashPurgeConfirm: 'Delete {name} permanently? This cannot be undone.',
-  trashPurged: 'Permanently deleted',
-  trashPurgeFailed: 'Could not delete this item permanently',
-  trashKind: {
-    object: 'Object',
-    workspace: 'Workspace',
-    view: 'View',
-    assortment: 'Selection',
-    import_mapping: 'Import mapping',
-    catalog: 'Catalog',
-  } as Record<string, string>,
-  contextMenu: 'Actions',
-  enrichObjects: 'Enrich',
-  classAttributes: 'Group attributes',
-  classAttributesEmpty: 'Select an object to see the attributes on its groups.',
-  noClassAttributes: 'No attributes',
-  noClasses: 'This object has no groups.',
-  singular: 'Singular',
-  plural: 'Plural',
-  reviewWorkspace: 'Review',
-  classTab: 'Group',
-  impactTab: 'Impact',
-  external: 'External',
-  empty: 'Nothing to show',
-  validation: 'Validation stopped the save.',
-  live: 'live',
-  indexed: 'index',
-  split: 'Split',
-  identity: 'Identity',
-  description: 'Description',
-  classification: 'Classification',
-  measures: 'Measures',
-  dates: 'Dates',
-  references: 'References',
-  other: 'Other',
-  expand: 'Expand',
-  showMembers: 'Show members',
-  collapse: 'Collapse',
-  group: 'Group',
-  removeFromGroup: 'Remove from group',
-  send: 'Send',
-  before: 'Before',
-  after: 'After',
-  assortment: 'Selection',
-  statusCheck: 'Status check',
-  bulkWrite: 'Bulk write',
-  setField: 'Set field',
-  setFieldAttribute: 'Field',
-  setFieldValue: 'Value',
-  setFieldHint: 'The value is written on every selected row.',
-  setFieldConfirm: 'Set {field} on {count} {noun}?',
-  setFieldPartial: '{applied} updated. {failed} could not be updated.',
-  setFieldObjects: 'objects',
-  setFieldNone: 'This type has no fields to set.',
-  treeDropAdd: 'Add',
-  treeDropMove: 'Move',
-  treeDropOne: '{verb} to {group}',
-  treeDropMany: '{verb} {count} {noun} to {group}',
-  treeDropConfirm: '{verb} {count} {noun} to {group}?',
-  treeDropDenied: "{types} can't be placed in {structure}",
-  treeDropLoading: 'Loading definitions…',
-  treeDropProposal: 'The change was filed as a proposal and was not saved.',
-  affected: 'Affected objects',
-  samples: 'Sample',
-  origin: 'Origin',
-  pickObject: 'Search number or name',
-  rows: 'rows',
-  row: 'row',
-  classMoved: 'The group was moved',
-  invalid: 'invalid',
-  moveTo: 'Move to…',
-  inherited: 'Inherited',
-  from: 'From',
-  own: 'Own',
-  confirm: 'Confirm',
-  cancel: 'Cancel',
-  dismiss: 'Dismiss',
-  modelDiff: 'Model diff',
-  noJob: 'No job reads these fields.',
-  addAttribute: 'Add attribute',
-  required: 'Required',
-  showByDefault: 'Show by default',
-  showMoreFields: 'Show more fields',
-  showFewerFields: 'Show fewer fields',
-  multiValue: 'Multi-value',
-  languages: 'Languages',
-  openFull: 'Open full size',
-  closeFull: 'Close full size',
-  reviewChange: 'Review the change before it is saved.',
-  reviewChangeTitle: 'Review change',
-  noValuesDeleted: 'No values will be deleted',
-  allowedTreesLinkRemoved: 'The Allowed trees link on {types} is removed too.',
-  allowedTreesFor: 'Allowed trees for',
-  objectType: 'object type',
-  none: 'none',
-  destructiveSave: 'This deletes stored data.',
-  cut: 'Cut',
-  paste: 'Paste',
-  parent: 'Parent',
-  unit: 'Unit',
-  emptyModel: 'No groups in this structure yet.',
-  loadingModel: 'Loading the data model…',
-  errorModel: 'The data model could not be loaded.',
-  graphEmpty: 'Select an object to see its graph.',
-  graphLoading: 'Drawing the graph…',
-  graphError: 'The graph could not be loaded.',
-  detailLoadFailed: 'Could not load this object.',
-  attributeProvenance: 'Attribute provenance',
-  moreActions: 'More actions',
-  chooseFile: 'Choose file',
-  replaceFile: 'Replace',
-  clearFile: 'Remove',
-  noFile: 'No file',
-  file: 'File',
-  yes: 'Yes',
-  no: 'No',
-  number: 'Number',
-  fitGraph: 'Fit',
-  relayout: 'Re-layout',
-  pin: 'Pin',
-  unpin: 'Unpin',
-  openValue: 'Open value',
-  graphProperties: 'Properties',
-  nodeObject: 'Object',
-  nodeType: 'Object type',
-  nodeClass: 'Group',
-  nodeGroup: 'Group',
-  nodeValue: 'Value',
-  nodeAssortment: 'Selection',
-  nodeStructure: 'Structure',
-  hasValue: 'Has',
-  fromClass: 'From group',
-  fromGroup: 'From group',
-  fromType: 'From type',
-  placedIn: 'Placed in',
-  appliesIn: 'Applies in',
-  inAssortment: 'In selection',
-  inStructure: 'In structure',
-  newStructure: 'New structure',
-  move: 'Move',
-  delete: 'Delete',
-  structureRoot: 'Root',
-  deleteStructureTitle: 'Delete structure',
-  deleteGroupTitle: 'Delete group',
-  moveGroupTitle: 'Move group',
-  objectsInGroup: 'objects are in this group or a group under it',
-  objectsInStructure: 'objects are placed in this structure',
-  moveObjectsTo: 'Move objects to',
-  groupsRemovedToo: 'Groups under it are removed as well.',
-  nowhereToMove: 'There is no other group that can receive the objects.',
-  structureOccupiedHint: 'Move or delete the objects before deleting the structure.',
-  nameRequired: 'Enter a name.',
-  openObject: 'Open object',
-  articleOf: 'Article of',
-  variantOf: 'Variant of',
-  related: 'Related',
-  replacesRelation: 'Replaces',
-  noValue: 'No value',
-  definedHere: 'Defined here',
-  changedBy: 'Changed by',
-  changedAt: 'Changed at',
-  graphSelect: 'Select a node',
-  graphDismiss: 'Dismiss details',
-  graphCapped: 'Showing the first 400 nodes.',
-  graphLegend: 'Node types',
-  objectTypes: 'Object types',
-  linkTypes: 'Link types',
-  newLinkType: 'New link type',
-  deleteLinkType: 'Delete link type',
-  addLink: 'Add link…',
-  removeLink: 'Remove link',
-  linkRemoved: 'Link removed',
-  undo: 'Undo',
-  linkTo: 'Link to',
-  editLink: 'Edit link attributes',
-  linkAttribute: 'Attribute',
-  linkForwardLabel: 'Forward label',
-  linkReverseLabel: 'Reverse label',
-  toType: 'To type',
-  cardinality: 'Cardinality',
-  cardinalityOne: 'One',
-  cardinalityMany: 'Many',
-  confirmRemoveLink: 'Remove the link to {peer}? Its link values are deleted too.',
-  structures: 'Structures',
-  anObjectHere: 'An object here gets these fields',
-  fromSource: 'from',
-  key: 'Key',
-  renameKey: 'Rename key…',
-  keyRenameWarning: 'External integrations that use the old key « {key} » will stop working',
-  standardAttributes: 'Standard attributes',
-  allowedTrees: 'Allowed trees…',
-  unplaced: 'Unplaced',
-  updated: 'Updated',
-  updatedBy: 'Updated by',
-  by: 'by',
-  moveToGroup: 'Move to group…',
-  namePlaceholder: 'Name',
-  searchable: 'Searchable',
-  filterable: 'Filterable',
-  sortable: 'Sortable',
-  columnNotSortable: 'Not sortable',
-  more: 'More',
-  filterRows: 'Filter',
-  filterRowsLabel: 'Filter rows',
-  filterFields: 'Filter fields…',
-  leftOut: '{count} left out',
-  leaveOutInvalid: 'Leave out invalid cells instead of skipping the row',
-  leaveOutInvalidHint: 'Rows with an invalid cell are imported without that cell instead of being skipped.',
-  includeRow: 'Include row {row}',
-  editField: 'Edit {field}',
-  editCell: 'Edit cell',
-  readOnly: 'Read-only',
-  cellVersionConflict: 'This row changed since you started. The latest value is shown.',
-  sortByName: 'Sort by name',
-  sortByType: 'Sort by type',
-  attributeName: 'Name',
-  attributeType: 'Type',
-  attribute: 'Attribute',
-  valueOption: 'Option',
-  attributeDefinitions: 'Attribute definitions',
-  usedIn: 'Used in',
-  unitFamily: 'Unit family',
-  valueList: 'Value list',
-  flags: 'Flags',
-  allKinds: 'All kinds',
-  addToType: 'Add to type…',
-  addToGroup: 'Add to group…',
-  renameAttribute: 'Rename…',
-  newAttribute: 'New attribute',
-  standardFlag: 'Standard',
-  noAttributesMatch: 'No attributes match.',
-  kindAll: 'Kind',
-  pickModel: 'Select an object type or a structure group to see its attributes.',
-  pickValueList: 'Select a value list to see its values.',
-  missingViewTab: 'Unavailable',
-  unknownView: 'This view is no longer available.',
-  unknownViewDetail: 'It was removed or replaced. Open another view from the workspace tabs.',
-  conflictAttribute: 'That name already exists with a different type or unit.',
-  removeFromHere: 'Remove from here',
-  removeFromThisType: 'Remove from this type',
-  deleteAttributeEverywhere: 'Delete attribute everywhere…',
-  noUnit: 'None',
-  kindText: 'Text',
-  kindBoolean: 'Boolean',
-  kindDate: 'Date',
-  kindDateTime: 'Date and time',
-  kindValueList: 'Value list',
-  kindRange: 'Range',
-  kindFile: 'File',
-  kindReference: 'Reference',
-  previewType: 'Object type',
-  importFile: 'Import file…',
-  importDrop: 'Drop an Excel or CSV file here',
-  importChoose: 'Choose file',
-  importDropOverlay: 'Drop to import',
-  importSteps: '1 Map columns · 2 Check changes · 3 Save',
-  importStepMap: 'Map',
-  importStepCheck: 'Check',
-  importStepSave: 'Save',
-  importChooseField: 'Choose a field',
-  importDontImport: "Don't import",
-  importFileColumn: 'File',
-  importAttribute: 'Attribute',
-  importNext: 'Next',
-  importSaveMappingAs: 'Save mapping as…',
-  importSaveMapping: 'Save mapping',
-  importSaveMappingHint: 'The mapping is reused when a file has the same columns.',
-  importMappingSaved: 'Mapping saved. It is reused when a file has the same columns.',
-  importMappingSavedAs: 'Saved as {name}.',
-  importSavedMapping: 'Saved mapping',
-  importUsingMapping: 'Using saved mapping {name}.',
-  importManualMapping: 'Manual mapping.',
-  importMappings: 'Import mappings',
-  importMappingSource: 'Source',
-  importObjectType: 'Object type',
-  importDeleteMapping: 'Delete this mapping?',
-  importDeleteMappingBody: 'Delete {name}? You can still map columns by hand.',
-  importNoSavedMappings: 'No saved mappings yet. Save one from the mapping step of an import.',
-  importEmptyClears: 'Empty cells remove the stored value (otherwise they are left unchanged)',
-  importApprove: 'Save',
-  importAiSuggesting: 'AI is suggesting a mapping…',
-  importPreparing: 'Preparing import',
-  importBack: 'Back to mapping',
-  importSave: 'Save',
-  importAnother: 'Import another file',
-  importFailedDownload: 'Download failing rows (.xlsx)',
-  importReplace: 'Replace the current import?',
-  importCloseConfirm: 'Close this import? A running save keeps going.',
-  importYes: 'Yes',
-  importNo: 'No',
-  importMatchedBy: 'Matched by',
-  importNone: 'None',
-  importColumnMapping: 'Column mapping',
-  importColumn: 'Column {number}',
-  importBusy: 'Another import is open. Finish or close it first.',
-  importOpenFailed: 'That import could not be opened.',
-  importApproveFailed: 'Could not check this import',
-  importSummary: 'Imported {created} · Updated {updated} · Skipped {skipped}',
-  importFailedSkipped: '{failed} with errors will be skipped',
-  importWas: 'was: {value}',
-  importNoId: 'No id column — every row will be created as new.',
-  importChecking: 'Checking…',
-  importNew: 'New',
-  importChanged: 'Changed',
-  importDelete: 'Delete',
-  importErrors: 'Errors',
-  importUnchanged: 'Unchanged',
-  importExcluded: 'Excluded',
-  importAction: 'Action (create/update/delete)',
-  importEmpty: 'empty',
-  importSearchFields: 'Search fields',
-  importColumns: 'File columns',
-  importModel: 'Data model',
-  importDeleteObjects: 'This will delete',
-  importObjectsWord: 'objects.',
-  linkSearchPlaceholder: 'Search name or number…',
-  linkChoose: 'choose',
-  linkType: 'Link type',
-  linkInvalid: 'This is not a valid link type.',
-  linkInvalidTitle: 'Not a valid link type',
-  linkToName: 'Link to {name}',
-  linkToCount: 'Link {name} to {count} objects',
-  linkBulkConfirm: 'Link {what} to {name}?',
-  linkDragVerb: 'Link {label}',
-  linkMenuVerb: 'Link {label}…',
-  linkOneObject: '1 object',
-  linkManyObjects: '{count} objects',
-  linkCant: "{from} can't link to {to}",
-  linkCan: '{from} can link to {to}.',
-  linkCanNothing: "{from} can't link to anything.",
-  linkEnds: '{left}{middle}{right}',
-  linkEndsRelation: ' — {label} — ',
-  linkEndsArrow: ' ← ',
-  linkMore: '+{count} more',
-  linkFieldNumber: 'Enter a number.',
-  linkCardinalityConflict: 'This {type} already has a {other} link. The link type allows only one. Replace it with this link?',
-  linkCardinalityGeneric: 'Only one link of this type is allowed here. Replace the existing link with this one?',
-  linkCardinalityFailed: 'Only one link of this type is allowed here. Replace the existing link instead.',
-  linkReplace: 'Replace link',
-  linkReplacing: 'Replacing…',
-  linkReplaceMissing: 'Could not find the existing link to replace.',
-  linkReplaced: 'Replaced the existing link',
-  linkedToast: 'Linked {what} to {name}',
-  linkedFiled: 'Linked {linked}, filed {filed} for review',
-  linkedPartial: 'Linked {done} of {total}. {failed} failed: {name} ({reason})',
-  undoKept: 'Undid {done} of {total}. {name} changed since, kept.',
-  linkTypesLoading: 'Loading link types…',
-  linkSelected: 'Link selected to…',
-  linkFromHere: 'From this object',
-  linkToHere: 'To this object',
-  linkProposalFailed: 'Could not file the proposal.',
-  noResultsFor: 'No results for "{query}"',
-} as const
+export const uiLocales = ['en', 'sv'] as const
+export type UiLocale = (typeof uiLocales)[number]
 
-export type MessageKey = keyof typeof copy
+const catalogs: Record<UiLocale, Catalog> = { en, sv }
+
+let locale: UiLocale = 'en'
+let explicitChoice = false
+let boundUser = ''
+const listeners = new Set<() => void>()
+
+const DEVICE_KEY = 'braian.uiLanguage'
+const DEVICE_USER_KEY = 'braian.uiLanguageUser'
+
+function storage(): Storage | null {
+  if (typeof localStorage === 'undefined') return null
+  return localStorage
+}
+
+function readKey(key: string): string | null {
+  try {
+    const raw = storage()?.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    return typeof parsed === 'string' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeKey(key: string, value: string) {
+  storage()?.setItem(key, JSON.stringify(value))
+}
+
+export function isUiLocale(value: string): value is UiLocale {
+  return (uiLocales as readonly string[]).includes(value)
+}
+
+/**
+ * Browser default. Playwright sets locale `sv-SE` and `navigator.webdriver`;
+ * an automated browser stays on English until a person chooses a language,
+ * which is the test user's default.
+ */
+export function localeFromBrowser(languages: readonly string[], webdriver = false): UiLocale {
+  if (webdriver) return 'en'
+  for (const tag of languages) {
+    const base = tag.toLowerCase().split('-')[0]
+    if (base === 'sv' || base === 'en') return base
+  }
+  return 'en'
+}
+
+function browserLocale(): UiLocale {
+  if (typeof navigator === 'undefined') return 'en'
+  const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
+  return localeFromBrowser(tags.filter((tag): tag is string => typeof tag === 'string'), Boolean(navigator.webdriver))
+}
+
+function storedLocale(key: string): UiLocale | null {
+  const raw = readKey(key)
+  return raw && isUiLocale(raw) ? raw : null
+}
+
+function userKey(userId: string) {
+  return `${DEVICE_KEY}.${userId}`
+}
+
+function emit() {
+  for (const listener of listeners) listener()
+}
+
+export function getUiLocale(): UiLocale {
+  return locale
+}
+
+export function subscribeUiLocale(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function applyLocale(next: UiLocale) {
+  if (locale === next) return
+  locale = next
+  emit()
+}
+
+/** Apply a stored or browser locale after hydration so the first paint matches the server. */
+export function hydrateUiLocale() {
+  applyLocale(storedLocale(DEVICE_KEY) ?? browserLocale())
+}
+
+/**
+ * Keep the signed-in person's language.
+ * A choice made this session wins, then their stored language, then the browser.
+ */
+export function bindUiLocaleUser(userId: string) {
+  if (!userId) return
+  if (explicitChoice && boundUser === userId) {
+    writeKey(userKey(userId), locale)
+    writeKey(DEVICE_KEY, locale)
+    writeKey(DEVICE_USER_KEY, userId)
+    return
+  }
+  const own = storedLocale(userKey(userId))
+  if (own) {
+    writeKey(DEVICE_KEY, own)
+    writeKey(DEVICE_USER_KEY, userId)
+    boundUser = userId
+    applyLocale(own)
+    return
+  }
+  const next = explicitChoice ? locale : browserLocale()
+  writeKey(userKey(userId), next)
+  writeKey(DEVICE_KEY, next)
+  writeKey(DEVICE_USER_KEY, userId)
+  boundUser = userId
+  applyLocale(next)
+}
+
+export function setUiLocale(next: UiLocale, userId?: string) {
+  if (!isUiLocale(next)) return
+  explicitChoice = true
+  if (userId) boundUser = userId
+  const changed = locale !== next
+  locale = next
+  writeKey(DEVICE_KEY, next)
+  if (userId) {
+    writeKey(userKey(userId), next)
+    writeKey(DEVICE_USER_KEY, userId)
+  }
+  if (typeof document !== 'undefined') document.documentElement.lang = next
+  if (changed) emit()
+}
+
+/** NumberFormat locale for the active UI language. */
+export function intlLocale(current = getUiLocale()): string {
+  return current === 'sv' ? 'sv-SE' : 'en'
+}
+
+/**
+ * DateTimeFormat locale. Both `en-SE` and `sv-SE` use the ISO date order the
+ * English UI already shows (`YYYY-MM-DD HH:mm`).
+ */
+export function dateLocale(current = getUiLocale()): string {
+  return current === 'sv' ? 'sv-SE' : 'en-SE'
+}
+
+export function useUiLocale(): UiLocale {
+  return useSyncExternalStore(subscribeUiLocale, getUiLocale, () => 'en')
+}
+
+/** Test helper. Clears the in-memory choice without touching storage. */
+export function resetUiLocaleForTests() {
+  explicitChoice = false
+  boundUser = ''
+  const changed = locale !== 'en'
+  locale = 'en'
+  if (changed) emit()
+}
+
+function currentCatalog(): Catalog {
+  return catalogs[locale]
+}
+
+export const copy: Catalog = new Proxy({} as Catalog, {
+  get(_target, prop) {
+    if (typeof prop !== 'string') return undefined
+    return currentCatalog()[prop as keyof Catalog]
+  },
+  ownKeys() {
+    return Reflect.ownKeys(currentCatalog())
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    if (typeof prop !== 'string' || !(prop in currentCatalog())) return undefined
+    return {
+      configurable: true,
+      enumerable: true,
+      value: currentCatalog()[prop as keyof Catalog],
+    }
+  },
+})
+
+export type MessageKey = keyof Catalog

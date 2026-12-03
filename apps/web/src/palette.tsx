@@ -27,6 +27,7 @@ import { objectPaletteRows } from './palette-objects'
 import { viewPaletteRows } from './palette-views'
 import { workspacePaletteRows } from './palette-workspaces'
 import { addViewRootItem, addViewSubmenuRows, isAddViewRoot, parseAddViewChoice } from './palette-add-view'
+import { isLanguageRoot, languageSubmenuRows, parseLanguageChoice } from './palette-language'
 import {
   isOpenStructureSubmenuFrame,
   isOpenStructureRoot,
@@ -780,6 +781,23 @@ export function CommandPalette({
       })
       onClose()
       return
+    }
+    if (isLanguageRoot(id)) {
+      setStack((current) => [...current, {
+        label: `${copy.changeLanguage} ›`,
+        rows: languageSubmenuRows(),
+      }])
+      setQuery('')
+      setActive(0)
+      return
+    }
+    {
+      const locale = parseLanguageChoice(id)
+      if (locale) {
+        void runCommand('ui:set-language', { locale })
+        onClose()
+        return
+      }
     }
     if (isSwitchCatalogRoot(id)) {
       setStack((current) => [...current, {
@@ -1780,7 +1798,7 @@ function buildCatalog(
       id: `workspace:${workspace.id}`,
       group: 'views' as const,
       title: workspaceDisplayName(workspace.name, workspace.share_token),
-      subtitle: 'Open workspace',
+      subtitle: copy.subtitleOpenWorkspace,
       kbd: index < 9 ? `Ctrl+${index + 1}` : undefined,
       shortcut: index < 9 ? `Ctrl+${index + 1}` : undefined,
     })),
@@ -1791,14 +1809,14 @@ function buildCatalog(
         id: `view:${view.id}`,
         group: 'views' as const,
         title: displayViewTitle(view, types, openTypeKey),
-        subtitle: 'Open view',
+        subtitle: copy.subtitleOpenView,
         ...(view.type === 'structure_tree'
           ? { keywords: [view.type, view.title, 'tree', 'structure'] as string[] }
           : {}),
       })),
     newFromTemplateRootItem(),
-    { id: 'import:file', group: 'views', title: copy.importFile, subtitle: 'Drop an Excel or CSV file' },
-    { id: 'import:mappings', group: 'views', title: copy.importMappings, subtitle: 'Saved column mappings', keywords: ['import', 'mapping', 'saved', 'columns'] },
+    { id: 'import:file', group: 'views', title: copy.importFile, subtitle: copy.subtitleImportDrop },
+    { id: 'import:mappings', group: 'views', title: copy.importMappings, subtitle: copy.subtitleImportMappings, keywords: ['import', 'mapping', 'saved', 'columns'] },
     ...(!views.some((view) => view.type === 'attribute_definitions')
       ? [{
           id: 'goto:attribute-definitions',
@@ -1808,8 +1826,8 @@ function buildCatalog(
           keywords: ['attribute', 'definition', 'model'],
         }]
       : []),
-    { id: 'model:rename-key', group: 'model', title: copy.renameKey, subtitle: 'Change a key. External integrations that use the old key will stop working', keywords: ['rename', 'key', 'attribute'] },
-    { id: 'model:allowed-trees', group: 'model', title: copy.allowedTrees, subtitle: 'Choose the trees a type may use', keywords: ['tree', 'structure', 'type'] },
+    { id: 'model:rename-key', group: 'model', title: copy.renameKey, subtitle: copy.subtitleRenameKey, keywords: ['rename', 'key', 'attribute'] },
+    { id: 'model:allowed-trees', group: 'model', title: copy.allowedTrees, subtitle: copy.subtitleAllowedTrees, keywords: ['tree', 'structure', 'type'] },
     ...registryPaletteRows({
       theme,
       target: {
@@ -1833,8 +1851,8 @@ function buildCatalog(
       },
     }),
     ...registryLayoutFocusPaletteRows(),
-    { id: 'layout:reset_layout', group: 'views', title: 'Reset layout', subtitle: 'Restore the saved workspace layout' },
-    { id: 'workspace:delete', group: 'views', title: 'Delete workspace', subtitle: 'Remove the active workspace and its layout', keywords: ['delete', 'remove', 'workspace'] },
+    { id: 'layout:reset_layout', group: 'views', title: copy.resetLayout, subtitle: copy.subtitleResetLayout },
+    { id: 'workspace:delete', group: 'views', title: copy.deleteWorkspace, subtitle: copy.subtitleDeleteWorkspace, keywords: ['delete', 'remove', 'workspace'] },
     addViewRootItem(),
     openStructureRootItem(),
     ...(showSelectSource ? [selectSourceRootItem()] : []),
@@ -1855,15 +1873,15 @@ function buildCatalog(
 // Field and column commands for the open table.
 function columnEntries(columns: UiColumn[], activeColumn: string | null, columnPrefsOverride = false): PaletteItem[] {
   const items: PaletteItem[] = [
-    { id: 'fields:select', group: 'views', title: `${copy.selectFields} ›`, subtitle: 'Choose and reorder columns', keywords: ['field', 'column', 'select', 'show', 'hide', 'reorder'] },
-    { id: 'filter:by', group: 'views', title: `${copy.filterBy} ›`, subtitle: 'Attribute, part or link', keywords: ['filter', 'path', 'unit'] },
-    { id: 'export:columns', group: 'views', title: `${copy.exportColumns} ›`, subtitle: 'Add a column to the next export', keywords: ['export', 'path', 'column'] },
+    { id: 'fields:select', group: 'views', title: `${copy.selectFields} ›`, subtitle: copy.subtitleSelectFields, keywords: ['field', 'column', 'select', 'show', 'hide', 'reorder'] },
+    { id: 'filter:by', group: 'views', title: `${copy.filterBy} ›`, subtitle: copy.subtitleFilterBy, keywords: ['filter', 'path', 'unit'] },
+    { id: 'export:columns', group: 'views', title: `${copy.exportColumns} ›`, subtitle: copy.subtitleExportColumns, keywords: ['export', 'path', 'column'] },
   ]
   if (columnPrefsOverride) {
-    items.push({ id: 'columns:reset', group: 'views', title: copy.resetToDefault, subtitle: 'Restore the view default columns', keywords: ['column', 'reset', 'default', 'visibility', 'order'] })
+    items.push({ id: 'columns:reset', group: 'views', title: copy.resetToDefault, subtitle: copy.subtitleResetColumns, keywords: ['column', 'reset', 'default', 'visibility', 'order'] })
   }
   if (columns.some((column) => !column.hidden)) {
-    items.push({ id: 'columns:hide', group: 'views', title: `${copy.hideColumn} ›`, subtitle: 'Pick a column in the open table', keywords: ['column'] })
+    items.push({ id: 'columns:hide', group: 'views', title: `${copy.hideColumn} ›`, subtitle: copy.subtitleHideColumn, keywords: ['column'] })
   }
   const active = activeColumn && columns.some((column) => column.id === activeColumn && !column.hidden)
     ? activeColumn

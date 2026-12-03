@@ -398,6 +398,13 @@ fn registry() -> &'static [Operation] {
             params: &[],
         },
         Operation {
+            name: "ui.set_language",
+            title: "Set the UI language",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
             name: "ui.export",
             title: "Export",
             permission: Role::Viewer,
@@ -2310,7 +2317,8 @@ fn empty_ui_context() -> Value {
         "filter": "",
         "sort": "",
         "columns": [],
-        "language": ""
+        "language": "",
+        "uiLocale": "en"
     })
 }
 
@@ -2412,6 +2420,11 @@ fn compact_ui_context(context: &Value) -> Value {
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    let ui_locale = if field_text(context, "uiLocale", 8) == "sv" {
+        "sv"
+    } else {
+        "en"
+    };
     json!({
         "workspace": workspace,
         "panes": panes,
@@ -2421,6 +2434,7 @@ fn compact_ui_context(context: &Value) -> Value {
         "sort": field_text(context, "sort", 120),
         "columns": columns,
         "language": field_text(context, "language", 16),
+        "uiLocale": ui_locale,
     })
 }
 
@@ -2449,7 +2463,7 @@ To add or remove products in a manual selection, call assortment_add_members or 
 Answer in the same language as the person's latest message, whatever it is. Never refuse or stall because of language. \
 For a clear edit, such as renaming the selected object, call propose_change immediately with the fields to change. Put a display name in values.name as a language map in the data language from the snapshot, unless the person names another language. Do not change number, key, or id unless the person asked to change that identifier. Proposals are already approved in the UI, so never ask whether you should create one or wait for permission. \
 Call ask_person only when a real decision is missing, such as which of several ambiguous fields to use. Do not guess and do not use it to confirm an obvious action. \
-The UI snapshot is the current screen: workspace, open panes with their types, focused pane, selected objects (id, key, name, type, version), active filter and sort, the open table's columns (id, header, hidden), and the data language. \
+The UI snapshot is the current screen: workspace, open panes with their types, focused pane, selected objects (id, key, name, type, version), active filter and sort, the open table's columns (id, header, hidden), the data language (`language`), and the UI language (`uiLocale`, en or sv). Call ui_set_language with {{\"locale\": \"sv\"}} or {{\"locale\": \"en\"}} to change the UI language. Do not translate product values when the UI language changes. \
 To hide or show a column, call ui_hide_column or ui_show_column with {{\"column\": id}}. \
 To move a column, call ui_move_column with {{\"column\": id, \"direction\": \"left\" or \"right\", \"viewId\": focused pane id}}. \
 Answer questions about the selection, the open views, or the workspace from that snapshot. Do not call search or list_objects for those questions, and do not ask for a screenshot. \
@@ -9763,6 +9777,7 @@ mod tests {
         "ui.hide_column",
         "ui.move_column",
         "ui.set_theme",
+        "ui.set_language",
         "ui.set_catalog",
         "ui.export",
         "ui.get_context",

@@ -1,88 +1,99 @@
 import type { Json } from './api'
+import { copy } from './i18n'
 
-/** Palette progress lines. UI copy is English. */
+function fill(template: string, values: Record<string, string>) {
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (token, key: string) => values[key] ?? token)
+}
+
+/** Palette progress lines. Text follows the active UI locale. */
 export function stepText(op: string, args: Json = {}, typeName?: { singular?: string; plural?: string }): string {
   const query = text(args.q ?? args.text ?? args.filter)
   const plural = typeName?.plural?.trim()
   const singular = typeName?.singular?.trim()
   switch (op) {
     case 'read':
-      return 'Reading the question…'
+      return copy.stepReadingQuestion
     case 'search':
     case 'list_objects':
-      return query ? `Filtering on '${query}'…` : plural ? `Opening a list of ${plural.toLowerCase()}…` : 'Opening a list of objects…'
+      return query
+        ? fill(copy.stepFilteringOn, { query })
+        : plural
+          ? fill(copy.stepOpeningListOf, { plural: plural.toLowerCase() })
+          : copy.stepOpeningList
     case 'ui.filter':
-      return `Filtering on '${query}'…`
+      return fill(copy.stepFilteringOn, { query })
     case 'ui.group':
-      return 'Grouping the list…'
+      return copy.stepGrouping
     case 'ui.sort':
-      return 'Sorting the list…'
+      return copy.stepSorting
     case 'ui.open_workspace':
     case 'ui.open_template':
-      return 'Opening the workspace…'
+      return copy.stepOpeningWorkspace
     case 'ui.open_changes':
-      return 'Opening the changes…'
+      return copy.stepOpeningChanges
     case 'ui.open_view':
     case 'ui.place':
     case 'open_view':
-      return 'Opening the view…'
+      return copy.stepOpeningView
     case 'move_view':
     case 'move_view_left':
     case 'move_view_right':
     case 'move_view_up':
     case 'move_view_down':
-      return 'Moving the view…'
+      return copy.stepMovingView
     case 'split':
-      return 'Splitting the pane…'
+      return copy.stepSplitting
     case 'resize':
-      return 'Resizing the pane…'
+      return copy.stepResizing
     case 'swap':
-      return 'Swapping the views…'
+      return copy.stepSwapping
     case 'focus':
-      return 'Focusing the pane…'
+      return copy.stepFocusing
     case 'zoom':
-      return 'Maximizing the pane…'
+      return copy.stepMaximizing
     case 'close_view':
-      return 'Closing the view…'
+      return copy.stepClosingView
     case 'reset_layout':
-      return 'Resetting the layout…'
+      return copy.stepResettingLayout
     case 'get_layout':
-      return 'Reading the layout…'
+      return copy.stepReadingLayout
     case 'ui.select':
     case 'get_object':
-      return singular ? `Opening the ${singular}…` : 'Opening the object…'
+      return singular ? fill(copy.stepOpeningThe, { singular }) : copy.stepOpeningObject
     case 'ui.get_context':
-      return 'Reading the screen…'
+      return copy.stepReadingScreen
     case 'ui.get_selection':
-      return 'Reading the selection…'
+      return copy.stepReadingSelection
     case 'ui.select_rows':
-      return 'Selecting the rows…'
+      return copy.stepSelectingRows
     case 'ui.show_column':
     case 'ui.hide_column':
     case 'ui.move_column':
-      return 'Changing the columns…'
+      return copy.stepChangingColumns
     case 'ui.set_theme':
-      return 'Switching theme…'
+      return copy.stepSwitchingTheme
+    case 'ui.set_language':
+      return copy.stepSwitchingLanguage
     case 'ui.export':
     case 'export':
-      return 'Exporting…'
+      return copy.stepExporting
     case 'patch_object':
     case 'create_object':
     case 'mass_edit':
     case 'create_link':
     case 'rollback':
-      return 'Preparing a proposal…'
+      return copy.stepPreparingProposal
     case 'list_assortments':
-      return 'Listing selections…'
+      return copy.stepListingSelections
     case 'assortment.save':
-      return 'Preparing a selection…'
+      return copy.stepPreparingSelection
     case 'assortment.add_members':
     case 'assortment.remove_members':
-      return 'Preparing a selection change…'
+      return copy.stepPreparingSelectionChange
     case 'model.list_attribute_definitions':
-      return 'Listing attribute definitions…'
+      return copy.stepListingAttributes
     case 'model.attribute_usage':
-      return 'Reading attribute usage…'
+      return copy.stepReadingUsage
     case 'model.command':
     case 'model.draft':
     case 'model.move_class':
@@ -106,9 +117,9 @@ export function stepText(op: string, args: Json = {}, typeName?: { singular?: st
     case 'model.duplicate_group':
     case 'model.delete_group':
     case 'model.set_parent':
-      return 'Preparing a data model proposal…'
+      return copy.stepPreparingModel
     default:
-      return `Running ${op}…`
+      return fill(copy.stepRunning, { op })
   }
 }
 

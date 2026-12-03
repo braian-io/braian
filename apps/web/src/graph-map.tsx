@@ -10,8 +10,19 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from 'd3-force'
+import { flushSync } from 'react-dom'
 import { ChevronDown, Link2, List, Pin, PinOff, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react'
 import { api, catalogName, searchQuery, textValue, type Json } from './api'
 import { Button } from './components/ui/button'
 import { MetaChip, typeLabel } from './chips'
@@ -551,6 +562,8 @@ export function GraphMap({
   const menuFocusRef = useRef('')
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [full, setFull] = useState(false)
+  const fullOpenerRef = useRef<HTMLElement | null>(null)
+  const fullWasOpenRef = useRef(false)
   const [markers, setMarkers] = useState<Record<string, Marker>>({})
   const [shownEdges, setShownEdges] = useState<Set<string>>(() => new Set())
   const markersRef = useRef<Record<string, Marker>>({})
@@ -2035,6 +2048,40 @@ export function GraphMap({
     }
   }, [full])
 
+  const focusFullOpener = (opener: HTMLElement | null) => {
+    if (!opener?.isConnected) return
+    const restore = () => {
+      if (opener.isConnected) opener.focus({ preventScroll: true })
+    }
+    restore()
+    queueMicrotask(restore)
+    requestAnimationFrame(() => {
+      restore()
+      requestAnimationFrame(restore)
+    })
+    window.setTimeout(restore, 0)
+    // Fullscreen close triggers a fit pass that can briefly steal focus from the canvas.
+    window.setTimeout(restore, CAMERA_IDLE_AFTER_MS + 24)
+  }
+
+  const closeFull = () => {
+    const opener = fullOpenerRef.current
+    fullOpenerRef.current = null
+    fullWasOpenRef.current = false
+    flushSync(() => setFull(false))
+    focusFullOpener(opener)
+  }
+
+  const toggleFull = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (full) {
+      closeFull()
+      return
+    }
+    fullWasOpenRef.current = true
+    fullOpenerRef.current = event.currentTarget
+    setFull(true)
+  }
+
   useEffect(() => {
     // Nodes and captions that resolve after the first paint (a reload, F5)
     // still get an idle refit while the initial load settles. After that the
@@ -2499,7 +2546,7 @@ export function GraphMap({
   const onKey = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
     if (event.key === 'Escape') {
       if (full) {
-        setFull(false)
+        closeFull()
         return
       }
       if (density === 'narrow' && sheet !== 'dismissed' && selected) {
@@ -2534,11 +2581,18 @@ export function GraphMap({
   const onStageKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.target === canvasRef.current) return
     if (full) {
-      setFull(false)
+      closeFull()
       return
     }
     if (density !== 'narrow' || sheet === 'dismissed' || !selected) return
     setSheet('dismissed')
+  }
+
+  const onToolbarKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !full) return
+    event.preventDefault()
+    event.stopPropagation()
+    closeFull()
   }
 
   const pin = () => {
@@ -2563,14 +2617,14 @@ export function GraphMap({
 
   return (
     <div className={full ? 'graph-wrap graph-full' : 'graph-wrap'} data-testid={full ? 'graph-full' : undefined}>
-      <div className="toolbar">
+      <div className="toolbar" onKeyDown={onToolbarKey}>
         <Button type="button" variant="default" data-testid="graph-fit" onClick={() => apiRef.current.fit()}>
           {copy.fitGraph}
         </Button>
         <Button type="button" variant="default" data-testid="graph-relayout" onClick={() => apiRef.current.relayout()}>
           {copy.relayout}
         </Button>
-        <Button type="button" variant="default" onClick={() => setFull((value) => !value)}>
+        <Button type="button" variant="default" data-testid="graph-full-toggle" onClick={toggleFull}>
           {full ? copy.closeFull : copy.openFull}
         </Button>
         {model.capped ? <span className="hint">{copy.graphCapped}</span> : null}

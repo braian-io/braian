@@ -19,6 +19,8 @@ SKIP = {
     Path("crates/api/src/import/parse.rs"),
     Path("crates/synth"),
     Path("crates/bench"),
+    # Swedish UI strings live only in this catalog.
+    Path("apps/web/src/messages/sv.ts"),
 }
 WORDS = (
     "artikel",

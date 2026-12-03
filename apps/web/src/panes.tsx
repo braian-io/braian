@@ -4276,12 +4276,12 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
       const writes = (plan: ReturnType<typeof draftSavePlan>) => plan.some((item) => item.kind === 'patch' || item.kind === 'propose')
       let plan = planFor()
       if (!writes(plan)) return ''
-      let reason = await runDraftSave(plan, queryClient, viewingAgentRunId() ?? '')
+      let reason = await runDraftSave(plan, queryClient, viewingAgentRunId() ?? '', { dropOnConflict: true })
       if (isDraftSaveInFlight(reason)) {
         await whenDraftSaveIdle()
         plan = planFor()
         if (!writes(plan)) return ''
-        reason = await runDraftSave(plan, queryClient, viewingAgentRunId() ?? '')
+        reason = await runDraftSave(plan, queryClient, viewingAgentRunId() ?? '', { dropOnConflict: true })
       }
       if (reason || isDraftSaveInFlight(reason)) return isDraftSaveInFlight(reason) ? '' : reason
       session.push(`${copy.saved} ${label}`)
@@ -4326,13 +4326,22 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
       return Promise.resolve('')
     }
     markField(key, { state: 'saving', message: '' })
-    return persistDetail().then((reason) => {
-      if (reason) {
-        markField(key, { state: 'error', message: reason })
-        return reason
+    return persistDetail().then(async (reason) => {
+      if (!reason) {
+        markField(key, { state: 'saved', message: '' })
+        return ''
       }
-      markField(key, { state: 'saved', message: '' })
-      return ''
+      if (reason.includes(copy.cellVersionConflict)) {
+        try {
+          const fresh = await api.get('/v1/objects/{id}', { params: { path: { id: objectId } } }) as Json
+          await applyObjectWrite(queryClient, { ...fresh, id: String(fresh.id ?? objectId) })
+        } catch {
+          void queryClient.invalidateQueries({ queryKey: ['object', objectId] })
+          void queryClient.invalidateQueries({ queryKey: ['objects'] })
+        }
+      }
+      markField(key, { state: 'error', message: reason })
+      return reason
     })
   }
   const detailReview = reviewCapabilities({

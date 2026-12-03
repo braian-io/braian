@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { api, type Json } from './api'
@@ -7,6 +7,7 @@ import { LinkAttributeFields } from './link-field-inputs'
 import { linkDraftFromItem, linkFieldErrors, linkFieldValues, linkTypeFields, type LinkField } from './link-choices'
 import { linkFailure, type LinkWriteFailure } from './link-write'
 import { pushLinkUi } from './link-ui'
+import { isVersionConflict, versionConflictMessage } from './object-draft-save'
 import { acknowledgeWriteError } from './write-status'
 import { writeErrorMessage } from './write-error'
 
@@ -33,6 +34,8 @@ export function LinkEditDialog({
 }) {
   const fields = useMemo(() => linkTypeFields(defs, linkType), [defs, linkType])
   const [draft, setDraft] = useState(() => linkDraftFromItem(fields, link))
+  const opened = useRef(draft)
+  const cancelClose = useRef(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -67,8 +70,14 @@ export function LinkEditDialog({
     return true
   }
 
+  const unchanged = fields.every((field) => (draft[field.key] ?? '') === (opened.current[field.key] ?? ''))
+
   const save = () => {
-    if (saving || fields.length === 0) return
+    if (saving) return
+    if (fields.length === 0 || unchanged) {
+      onClose()
+      return
+    }
     const errors = linkFieldErrors(fields, draft)
     if (Object.keys(fieldErrors).length > 0 || Object.keys(errors).length > 0) {
       setFieldErrors((state) => ({ ...state, ...errors }))
@@ -80,7 +89,7 @@ export function LinkEditDialog({
       setError(copy.validation)
       return
     }
-  setSaving(true)
+    setSaving(true)
     setError('')
     void api.patch('/v1/links/{id}', {
       params: { path: { id: link.id }, header: { 'If-Match': version } },
@@ -95,6 +104,12 @@ export function LinkEditDialog({
         to_id: '',
         values: linkFieldValues(fields, draft),
       })
+      if (isVersionConflict(reason)) {
+        setError(versionConflictMessage(reason))
+        acknowledgeWriteError(failure.status)
+        onSaved()
+        return
+      }
       if (!applyFieldErrors(failure, fields)) {
         setError(writeErrorMessage(reason) || failure.message)
         acknowledgeWriteError(failure.status)
@@ -104,13 +119,25 @@ export function LinkEditDialog({
     })
   }
 
+  const requestClose = () => {
+    if (cancelClose.current) {
+      cancelClose.current = false
+      onClose()
+      return
+    }
+    save()
+  }
+
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+    <Dialog open onOpenChange={(next) => { if (!next) requestClose() }}>
       <DialogContent
         className="create-dialog"
         data-testid="link-edit-dialog"
         aria-label={copy.editLink}
-        onEscapeKeyDown={(event) => event.stopPropagation()}
+        onEscapeKeyDown={(event) => {
+          event.stopPropagation()
+          cancelClose.current = true
+        }}
       >
         <div className="create-head">
           <DialogTitle>{copy.editLink}</DialogTitle>
@@ -126,8 +153,14 @@ export function LinkEditDialog({
           />
           {error ? <p className="error" role="alert" data-testid="link-edit-error">{error}</p> : null}
           <div className="dialog-actions">
-            <Button type="button" variant="default" onClick={onClose}>{copy.cancel}</Button>
-            <Button type="submit" variant="primary" data-testid="link-edit-save" disabled={saving}>{copy.save}</Button>
+            <Button
+              type="button"
+              variant="default"
+              onMouseDown={() => { cancelClose.current = true }}
+              onClick={onClose}
+            >
+              {copy.cancel}
+            </Button>
           </div>
         </form>
       </DialogContent>
