@@ -176,7 +176,11 @@ test.describe('row 216 delete object', () => {
       await page.getByTestId('user-menu-trash').click()
       const trash = page.getByTestId('trash-table-chrome')
       await expect(trash).toBeVisible()
-      const item = trash.locator('[data-testid="trash-row"]').filter({ hasText: `${prefix}-A` }).first()
+      // The cascade link's name also contains the object key, and trash order is
+      // not fixed. Restore the object row; that is what brings the link back.
+      const item = trash.locator('[data-testid="trash-row"]').filter({
+        has: page.getByRole('gridcell', { name: `${prefix}-A`, exact: true }),
+      })
       await expect(item).toBeVisible()
       await item.click({ button: 'right' })
       await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Restore' }).click()
