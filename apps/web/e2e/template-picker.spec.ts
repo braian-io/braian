@@ -63,7 +63,7 @@ test('tab menu keeps New from template in Ctrl+K and the palette creates a tab',
   const menu = page.getByTestId('workspace-menu')
   await expect(menu).toBeVisible()
   await expect(menu.getByTestId('workspace-new-from-template')).toHaveCount(0)
-  await expect(menu.getByRole('button', { name: 'Reset layout' })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: 'Reset layout' })).toHaveCount(0)
 
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
