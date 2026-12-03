@@ -27,7 +27,6 @@ import {
   discardSelectionDraft,
   getSelectionDraft,
   retainSelectionSurface,
-  selectionDraftChanges,
   startEditSelection,
   startNewSelection,
   subscribeSelectionDraft,
@@ -41,7 +40,6 @@ import { assortmentDisplayName } from './demo-labels'
 import { searchDocuments, structureCaption } from './graph-scene'
 import { copy, uiLanguage } from './i18n'
 import { registerCommandRunner } from './command-registry'
-import { ObjectDraftBar } from './object-draft-bar'
 import { typeNames } from './type-labels'
 import { errorCodeFromBody, writeErrorMessage } from './write-error'
 import { RemoveSelectionConfirm, SelectionPicker, selectionDropHandlers, type AddSelectionRequest } from './selection-picker'
@@ -99,6 +97,8 @@ function SelectionDraftDetail({
   const [queryError, setQueryError] = useState('')
   const [saving, setSaving] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const closing = useRef(false)
+  const savingRef = useRef(false)
   const queryClient = useQueryClient()
   const identity = draft ? `${draft.mode}:${draft.id ?? 'new'}` : ''
 
@@ -120,15 +120,20 @@ function SelectionDraftDetail({
   }, [identity])
 
   useEffect(() => {
+    closing.current = false
+  }, [identity])
+
+  useEffect(() => {
     if (!draft) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || saving) return
+      if (event.key !== 'Escape' || savingRef.current) return
       event.preventDefault()
+      closing.current = true
       discardSelectionDraft()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [draft, saving])
+  }, [draft])
 
   useEffect(() => {
     if (draft && !draft.type && firstType) updateSelectionDraft({ type: firstType })
@@ -139,13 +144,15 @@ function SelectionDraftDetail({
   const typeLabel = types.find((type) => type.key === draft.type || type.id === draft.type)?.plural || draft.type
 
   const save = async () => {
-    if (saving) return
+    if (savingRef.current || closing.current) return
+    const current = getSelectionDraft()
+    if (!current) return
     // Fast typing can outrun React state; the input's value is the source of
     // truth so a click immediately after the last key cannot save a prefix.
-    const title = (nameRef.current?.value ?? draft.name).trim()
-    const chosen = draft.type || workspaceType || firstType
+    const title = (nameRef.current?.value ?? current.name).trim()
+    const chosen = current.type || workspaceType || firstType
     const nextNameError = title ? '' : copy.selectionNameRequired
-    const nextQueryError = draft.kind === 'dynamic' && !draft.query.trim() ? copy.filterQueryRequired : ''
+    const nextQueryError = current.kind === 'dynamic' && !current.query.trim() ? copy.filterQueryRequired : ''
     setNameError(nextNameError)
     setQueryError(nextQueryError)
     setError('')
@@ -153,18 +160,19 @@ function SelectionDraftDetail({
       if (nextNameError) nameRef.current?.focus()
       return
     }
+    savingRef.current = true
     setSaving(true)
-    const manual = editing ? draft.manual : manualSelectionQuery(session)
+    const manual = editing ? current.manual : manualSelectionQuery(session)
     const body = {
-      ...(editing && draft.id ? { id: draft.id } : {}),
+      ...(editing && current.id ? { id: current.id } : {}),
       name: title,
       ...(editing ? {} : { type: chosen }),
-      kind: draft.kind,
-      query: selectionQueryValue(draft.kind, draft.query, manual, draft.q),
+      kind: current.kind,
+      query: selectionQueryValue(current.kind, current.query, manual, current.q),
     }
     try {
-      const saved = editing && draft.id
-        ? await api.put('/v1/assortments/{id}', { params: { path: { id: draft.id } }, body })
+      const saved = editing && current.id
+        ? await api.put('/v1/assortments/{id}', { params: { path: { id: current.id } }, body })
         : await api.post('/v1/assortments', { body })
       session.push(copy.saved)
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) onSaved?.(saved as Json)
@@ -176,11 +184,17 @@ function SelectionDraftDetail({
       if (message && (code === 'invalid_query' || code === 'invalid_path')) setQueryError(message)
       else if (message) setError(message)
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
 
-  const changes = selectionDraftChanges(draft)
+  const commitOnLeave = (event: { relatedTarget: EventTarget | null; currentTarget: HTMLElement }) => {
+    if (closing.current || savingRef.current) return
+    const next = event.relatedTarget
+    if (next instanceof Node && event.currentTarget.contains(next)) return
+    void save()
+  }
 
   return (
     <div className="assortment-open selection-detail" data-testid="selection-detail">
@@ -194,10 +208,17 @@ function SelectionDraftDetail({
       </p>
       <form
         className="form"
+        aria-busy={saving}
         onSubmit={(event) => {
           event.preventDefault()
           void save()
         }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          void save()
+        }}
+        onBlur={commitOnLeave}
       >
         <label className="model-field">
           <span>{copy.assortment}</span>
@@ -308,21 +329,6 @@ function SelectionDraftDetail({
           </>
         ) : null}
         {error ? <p className="error" data-testid="selection-error">{error}</p> : null}
-        <ObjectDraftBar
-          count={changes}
-          canSave
-          canDiscard
-          saveReason=""
-          discardReason=""
-          pending={saving}
-          onSave={() => void save()}
-          onDiscard={() => {
-            setError('')
-            setNameError('')
-            setQueryError('')
-            discardSelectionDraft()
-          }}
-        />
       </form>
     </div>
   )
