@@ -1,4 +1,5 @@
 import { score, type FrecencyEntry } from './frecency'
+import { copy, type MessageKey } from './i18n'
 
 export type PaletteGroup =
   | 'recent'
@@ -36,17 +37,24 @@ export type PaletteItem = {
   entity?: boolean
 }
 
-export const groupTitle: Record<Exclude<PaletteGroup, 'ask'>, string> = {
-  recent: 'Recent',
-  navigation: 'Navigation',
-  create: 'Create',
-  model: 'Data model',
-  links: 'Links',
-  search: 'Objects',
-  views: 'Navigation',
-  best: 'Navigation',
-  object: 'Navigation',
+const groupTitleKey: Record<Exclude<PaletteGroup, 'ask'>, MessageKey> = {
+  recent: 'paletteRecent',
+  navigation: 'paletteNavigation',
+  create: 'paletteCreate',
+  model: 'dataModel',
+  links: 'paletteLinks',
+  search: 'objects',
+  views: 'paletteNavigation',
+  best: 'paletteNavigation',
+  object: 'paletteNavigation',
 }
+
+export const groupTitle: Record<Exclude<PaletteGroup, 'ask'>, string> = new Proxy({} as Record<Exclude<PaletteGroup, 'ask'>, string>, {
+  get(_target, prop: string) {
+    const key = groupTitleKey[prop as keyof typeof groupTitleKey]
+    return key ? String(copy[key]) : ''
+  },
+})
 
 export const groupOrder: PaletteGroup[] = ['recent', 'navigation', 'create', 'model', 'links', 'search', 'ask']
 

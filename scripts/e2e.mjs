@@ -206,6 +206,7 @@ const specs = [
   'e2e/row229-search-isolation.spec.ts',
   'e2e/row230-links-polish.spec.ts',
   'e2e/row275-invalid-table-sort.spec.ts',
+  'e2e/ui-language.spec.ts',
 ]
 
 // Explicit compose targeting. The default keeps `just up` and CI on the
@@ -458,6 +459,7 @@ const measuredSeconds = {
   'e2e/row229-search-isolation.spec.ts': 240,
   'e2e/row230-links-polish.spec.ts': 90,
   'e2e/row275-invalid-table-sort.spec.ts': 200,
+  'e2e/ui-language.spec.ts': 40,
 }
 
 const reseedSeconds = 4
