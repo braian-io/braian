@@ -242,20 +242,46 @@ så `stack` är inte en GitHub required check.
 
 `scripts/ci-changes.sh` klassar diffen. `skip`: docs, markdown och landningen
 (`apps/landing`). `web`: `apps/web`, `packages`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
-`package.json` och `scripts/e2e.mjs`; Playwright kör då mot ett cachat
+`package.json`, `scripts/e2e.mjs`, `scripts/e2e-plan.mjs`, `scripts/e2e-weights.json`,
+`scripts/e2e-calibrate.mjs`, `scripts/e2e-calibrate.test.mjs` och
+`scripts/e2e-weights-pr.sh`; Playwright kör då mot ett cachat
 `profile.ci`-binär utan att kompilera Rust. `full`: Rust, SQL, workflows, `docs/api` och allt annat. Push
 till `main` kör alltid `full` så att cachen fylls för nästa pull request.
 Ändringar i workflow-filen är `full`.
 
-E2e delas i åtta viktade shards. Vikterna i `scripts/e2e.mjs` är varje specs
-faktiska `Playwright shard`-tid i sekunder, kalibrerade 2026-11-12 första
-gången mot de tio senaste gröna körningarna (andel av shard-totalen) och
-därefter om mot per-fil-tiderna i PR #312:s efter-körningar 966 och 967,
-efter att den första packningen missade målet när `column-move-race` och
-`layout` var för lätta. Packaren lägger den längsta filen först och varje
-registrerad spec körs exakt en gång; shardsen delar inte filer. Varje shard
-har egen Postgres, Typesense, seed, API och webbserver. `load` ligger
-utanför e2e-kritiska vägen.
+E2e delas i åtta viktade shards. Vikterna i `scripts/e2e-weights.json` är
+varje specs Playwright-tid i hela sekunder. Packaren i `scripts/e2e-plan.mjs`
+lägger på 4 s för databasåterställning och API-start, lägger den längsta filen
+först, och varje registrerad spec körs exakt en gång. Shardsen delar inte
+filer. En spec som saknas i filen får 4 s per `test(`-anrop plus de 4 s
+omstarten. Varje shard har egen Postgres, Typesense, seed, API och webbserver.
+`load` ligger utanför e2e-kritiska vägen.
+
+CI skriver en Playwright-JSON per spec (`stats.duration`, inklusive fixturer i
+den processen) till `apps/web/test-results/timings/` när specen körs i en egen
+Playwright-process. Det är fallet i CI (`BRAIAN_E2E_ISOLATE=1`). Artefakten
+heter `e2e-timings-<shard>` och laddas upp även när sharden failar.
+`BRAIAN_E2E_TIMING=0` stänger av rapporten. Vilka tester som körs och deras
+timeouts ändras inte.
+
+`.github/workflows/e2e-weights.yml` körs måndagar 06:17 UTC och via
+`workflow_dispatch` (indata `runs`, standard 10). `scripts/e2e-calibrate.mjs`
+tar de N senaste lyckade `push`-körningarna av `ci.yml` på `main`, hoppar över
+körningar utan timing-artefakter, och sätter varje spec till den övre medianen
+av `ceil(duration / 1000)`. Vid jämnt antal är det det större av de två
+mittenvärdena, så två körningar ger den långsammare. En spec som syns två
+gånger i samma körning behåller den långsammare tiden. En spec utan prov
+behåller sin sparade vikt. En ny spec utan vikt skrivs inte in; packaren
+använder reserven ovan. Skriptet rör inte filen alls om ingen av de N
+körningarna har artefakter.
+
+Workflowen committar bara `scripts/e2e-weights.json` på grenen
+`chore/e2e-shard-weights` och öppnar eller uppdaterar en pull request mot
+`main`. Den pushar aldrig `main`. Finns grenen redan mergas `main` in i den;
+en konflikt avbryts i stället för att force-pushas. GitHub startar inte annan
+CI från den här workflowens `GITHUB_TOKEN`. Prognosen för de åtta shardsen
+står i pull request-texten. En push från en person till grenen startar CI.
+Lokal kontroll utan nät: `node scripts/e2e-calibrate.mjs --from <katalog>`.
 
 Väggklockan mäts som `updated_at - run_started_at` för en grön `ci.yml`-körning
 via GitHub API (`list_workflow_runs`). Jobb- och stegtider kommer från

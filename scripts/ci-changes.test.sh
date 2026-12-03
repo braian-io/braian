@@ -30,6 +30,11 @@ check pnpm-lock web pnpm-lock.yaml
 check pnpm-workspace web pnpm-workspace.yaml
 check root-package web package.json
 check e2e-runner web scripts/e2e.mjs
+check e2e-weights web scripts/e2e-weights.json
+check e2e-calibrate web scripts/e2e-calibrate.mjs
+check e2e-plan web scripts/e2e-plan.mjs
+check weights-and-docs web scripts/e2e-weights.json docs/dev.md
+check weights-and-workflow full scripts/e2e-weights.json .github/workflows/e2e-weights.yml
 check web-and-docs web apps/web/src/main.tsx docs/dev.md
 
 # docs and landing do no heavy CI.
