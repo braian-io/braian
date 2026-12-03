@@ -1940,14 +1940,16 @@ async fn seed_catalog_with_plan(
         )
         .await?;
     let mut types: HashMap<ObjectId, TypeId> = HashMap::new();
+    let mut live_types: HashMap<ObjectId, TypeId> = HashMap::new();
     for object in stored {
+        types.insert(object.object.id, object.object.type_id);
         if object.deleted_at.is_none() {
-            types.insert(object.object.id, object.object.type_id);
+            live_types.insert(object.object.id, object.object.type_id);
         }
     }
     let mut plan_changed = false;
     for index in 0..target {
-        let Some(stored_type) = types.get(&synthetic_id(index)) else {
+        let Some(stored_type) = live_types.get(&synthetic_id(index)) else {
             continue;
         };
         let slot = slot_for(index, suppliers, products);
@@ -4220,6 +4222,85 @@ mod tests {
         assert_split_demo(db.store()).await;
         run(db.store(), None).await.expect("second seed");
         assert_split_demo(db.store()).await;
+    }
+
+    #[tokio::test]
+    async fn seed_stays_idempotent_when_a_soft_deleted_article_remains_in_product() {
+        load_test_database_url();
+        let _restore = SeedEnv::set(&[
+            ("BRAIAN_DEMO_EMAIL", "split-soft-delete@example.com"),
+            ("BRAIAN_DEMO_PASSWORD", "seed-test-password"),
+            ("BRAIAN_SEED_COUNT", "1640"),
+        ]);
+        let db = braian_store::testing::TestDb::create().await;
+        let store = db.store();
+        run(store, None).await.expect("first seed");
+
+        let index = 1638u32;
+        let id = synthetic_id(index);
+        let article = store.get_object(id).await.expect("get").expect("article");
+        assert_eq!(article.key, "SYN-001638");
+        let item = store
+            .catalog_by_key("item")
+            .await
+            .expect("item")
+            .expect("item catalog");
+        let user = store
+            .user_by_email("split-soft-delete@example.com")
+            .await
+            .expect("user")
+            .expect("demo user");
+        let actor = Actor {
+            actor: user.principal_id,
+            on_behalf_of: None,
+            kind: BatchKind::Interactive,
+            source: "test".into(),
+        };
+        store
+            .with_catalog(item.id)
+            .write_batch(
+                &actor,
+                vec![ObjectOp::Delete {
+                    id,
+                    base_version: Some(article.version),
+                }],
+            )
+            .await
+            .expect("soft delete");
+        let deleted = store.get_object(id).await.expect("reload").expect("row");
+        assert!(deleted.deleted_at.is_some());
+
+        let config = braian_store::admin::parse_config(&db.database_url()).expect("config");
+        let conn = braian_store::admin::PgConn::connect(config)
+            .await
+            .expect("connect");
+        conn.client
+            .execute(
+                "UPDATE objects SET catalog_id = $1 WHERE id = $2",
+                &[&MASTER_CATALOG_ID.as_uuid(), &id.as_uuid()],
+            )
+            .await
+            .expect("simulate pre-split placement");
+
+        ensure_demo_catalogs_on_startup(store).await.expect("split");
+        let placed = store
+            .object_catalog(id.as_uuid())
+            .await
+            .expect("catalog")
+            .expect("catalog id");
+        assert_eq!(placed, item.id);
+
+        run(store, None).await.expect("second seed");
+        let after = store.get_object(id).await.expect("after").expect("row");
+        assert!(after.deleted_at.is_some(), "seed must not resurrect trash");
+        assert_eq!(
+            store
+                .object_catalog(id.as_uuid())
+                .await
+                .expect("catalog")
+                .expect("catalog id"),
+            item.id
+        );
     }
 
     #[tokio::test]
