@@ -4441,6 +4441,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_seeded_workspace_layout_is_a_strict_layout_node() {
+        let ids = [
+            "018f2000-0000-7000-8000-000000000002",
+            "018f2000-0000-7000-8000-000000000003",
+            "018f2000-0000-7000-8000-000000000004",
+            "018f2000-0000-7000-8000-000000000005",
+            "018f2000-0000-7000-8000-000000000007",
+            "018f2000-0000-7000-8000-000000000008",
+            "not-a-seeded-workspace",
+        ];
+        for id in ids {
+            braian_config::validate_workspace_layout(&super::layout(id))
+                .unwrap_or_else(|error| panic!("{id}: {error}"));
+        }
+    }
+
     fn assortment_includes(query: &Value, labels: &[String]) -> bool {
         match query.get("labels") {
             Some(Value::String(code)) => labels.iter().any(|label| label == code),

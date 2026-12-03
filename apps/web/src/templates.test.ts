@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type Json } from './api'
-import { leaves } from './layout'
+import { leaves, type Node } from './layout'
 import { typeNames } from './type-labels'
 import {
   canonicalShareToken,
@@ -163,6 +163,29 @@ describe('typeWorkspaceTemplate peer table', () => {
       [ids[1]],
       [ids[2], ids[3], ids[4]],
     ])
+  })
+})
+
+function assertStrictNode(node: Node) {
+  if (node.type === 'tabs') {
+    expect(node.views.every((id) => id.length > 0)).toBe(true)
+    if (node.views.length === 0) expect(node.active).toBe(0)
+    else expect(node.active).toBeLessThan(node.views.length)
+    return
+  }
+  expect(node.children.length).toBeGreaterThanOrEqual(2)
+  expect(node.ratios).toHaveLength(node.children.length)
+  const sum = node.ratios.reduce((total, ratio) => total + ratio, 0)
+  expect(Math.abs(sum - 1)).toBeLessThan(1e-3)
+  for (const child of node.children) assertStrictNode(child)
+}
+
+describe('built-in template layouts', () => {
+  it('matches the strict layout tree', () => {
+    const ids = Array.from({ length: 12 }, (_, index) => `view-${index}`)
+    for (const template of workspaceTemplates(typeNames(defs, 'en'), defs)) {
+      assertStrictNode(template.layout(ids))
+    }
   })
 })
 
