@@ -451,9 +451,11 @@ impl Store {
         Ok(())
     }
 
-    /// Moves live objects of `type_ids` into `to`, with their change rows.
+    /// Moves objects of `type_ids` into `to`, with their change rows.
     ///
-    /// A proposal moves only when every object it names now lives in `to`.
+    /// Soft-deleted rows move too so type-bound catalogs stay consistent after
+    /// a demo split. A proposal moves only when every object it names now lives
+    /// in `to`.
     pub async fn move_objects(
         &self,
         from: CatalogId,
@@ -471,7 +473,7 @@ impl Store {
             .query_one(
                 "WITH moved AS (
                     UPDATE objects SET catalog_id = $2
-                    WHERE catalog_id = $1 AND type_id = ANY($3::uuid[]) AND deleted_at IS NULL
+                    WHERE catalog_id = $1 AND type_id = ANY($3::uuid[])
                     RETURNING id
                 )
                 SELECT count(*)::bigint FROM moved",
