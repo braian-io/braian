@@ -543,6 +543,7 @@ export const copy = {
   no: 'No',
   number: 'Number',
   fitGraph: 'Fit',
+  resetZoom: 'Reset zoom',
   relayout: 'Re-layout',
   pin: 'Pin',
   unpin: 'Unpin',
@@ -777,6 +778,7 @@ export const copy = {
   linkToHere: 'To this object',
   linkProposalFailed: 'Could not file the proposal.',
   noResultsFor: 'No results for "{query}"',
+  linkAlreadyLinked: 'Already linked.',
 } as const
 
 export type MessageKey = keyof typeof copy

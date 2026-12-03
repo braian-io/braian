@@ -12,6 +12,7 @@ import {
   relationLabel,
   sentenceCaseLabel,
   structureCaption,
+  truncateCaption,
   visibleCaptionIds,
   visibleLabelIds,
 } from './graph-scene'
@@ -397,5 +398,38 @@ describe('graph scene', () => {
     for (let step = 0; step < 40; step += 1) sim.tick()
     expect(performance.now() - started).toBeLessThan(1000)
     expect(Number.isFinite(nodes[0]?.x)).toBe(true)
+  })
+
+  it('keeps a stored link id on the peer edge', () => {
+    const scene = buildScene({
+      graph: {
+        id: 'art',
+        key: 'ART-1',
+        type: 'article',
+        groups: {},
+        links: [{
+          id: 'link-1',
+          link_type: 'product_articles',
+          label: 'Product',
+          object_id: 'prod',
+          key: 'PROD-1',
+          type_key: 'product',
+          type_label: 'Product',
+          direction: 'incoming',
+        }],
+        attributes: [],
+      },
+      defs,
+    })
+    const edge = scene.edges.find((item) => item.target === 'object:prod' || item.source === 'object:prod')
+    expect(edge?.linkId).toBe('link-1')
+    expect(edge?.id).toContain('link-1')
+  })
+
+  it('truncates a caption with an ellipsis when it does not fit', () => {
+    const measure = (value: string) => value.length * 10
+    expect(truncateCaption('Food', 40, measure)).toBe('Food')
+    expect(truncateCaption('Nutri-Score', 50, measure)).toBe('Nutr…')
+    expect(truncateCaption('Nutri-Score', 0, measure)).toBe('')
   })
 })

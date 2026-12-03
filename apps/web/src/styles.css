@@ -2086,11 +2086,13 @@ canvas.graph.panning { cursor: grabbing; }
   position: absolute;
   z-index: 3;
   transform: translate(-50%, -50%);
-  border: 2px solid var(--accent);
+  border: 2px solid var(--text);
   border-radius: 50%;
   pointer-events: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg) 65%, transparent);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent);
 }
+.graph-wrap:not(.graph-full) .graph-stage[data-inspector='side'] .graph-canvas-wrap { right: 256px; }
+.graph-label-tip { position: absolute; z-index: 1; pointer-events: none; }
 .graph-legend {
   position: absolute;
   left: 8px;
@@ -2192,11 +2194,11 @@ canvas.graph.panning { cursor: grabbing; }
     top: 8px;
     right: auto;
     bottom: auto;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     max-width: calc(100% - 16px);
-    overflow-x: auto;
+    overflow: visible;
   }
-  .legend-chip { flex: none; gap: var(--space-1); padding: 0 var(--space-1_5); }
+  .legend-chip { max-width: 100%; flex: none; gap: var(--space-1); padding: 0 var(--space-1_5); }
   .legend-chip .legend-label {
     max-width: 12ch;
     overflow: hidden;

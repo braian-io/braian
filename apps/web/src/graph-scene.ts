@@ -155,6 +155,8 @@ export type SceneEdge = {
   source: string
   target: string
   label: string
+  /** Stored link id when this edge is an object link that can be removed. */
+  linkId?: string
 }
 
 export type Scene = { nodes: SceneNode[]; edges: SceneEdge[] }
@@ -290,13 +292,39 @@ export function parseTypedId(id: string) {
   return { kind, structure: rest.slice(0, second), key: rest.slice(second + 1) }
 }
 
-function link(source: string, label: string, target: string): SceneEdge {
-  return { id: undirectedId(source, label, target), source, target, label }
+function link(source: string, label: string, target: string, linkId?: string): SceneEdge {
+  return {
+    id: undirectedId(source, label, target, linkId),
+    source,
+    target,
+    label,
+    ...(linkId ? { linkId } : {}),
+  }
 }
 
-function undirectedId(source: string, label: string, target: string) {
+function undirectedId(source: string, label: string, target: string, linkId?: string) {
   const [left, right] = source < target ? [source, target] : [target, source]
-  return `${left}|${label}|${right}`
+  return linkId ? `${left}|${label}|${right}|${linkId}` : `${left}|${label}|${right}`
+}
+
+/** Shorten a caption to `maxWidth` with an ellipsis. The full string is unchanged when it fits. */
+export function truncateCaption(text: string, maxWidth: number, measure: (value: string) => number) {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (!clean || !(maxWidth > 0)) return ''
+  if (measure(clean) <= maxWidth) return clean
+  const ellipsis = '…'
+  if (measure(ellipsis) > maxWidth) return ''
+  const chars = [...clean]
+  let lo = 0
+  let hi = chars.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    const candidate = `${chars.slice(0, mid).join('')}${ellipsis}`
+    if (measure(candidate) <= maxWidth) lo = mid
+    else hi = mid - 1
+  }
+  const cut = chars.slice(0, lo).join('').trimEnd()
+  return cut ? `${cut}${ellipsis}` : ellipsis
 }
 
 function attributeDef(defs: Json | undefined, key: string) {
@@ -568,7 +596,8 @@ export function buildScene(input: {
         { label: copy.identity, value: relKey },
       ],
     })
-    putEdge(edges, link(selfId, edgeLabel, nodeId))
+    const linkId = String(linkRow.id ?? '')
+    putEdge(edges, link(selfId, edgeLabel, nodeId, linkId || undefined))
   }
 
   return { nodes: [...nodes.values()], edges: [...edges.values()] }
@@ -603,7 +632,7 @@ export function mergeScene(base: Scene, extra: Scene): Scene {
   }
   const edges = new Map<string, SceneEdge>()
   for (const item of [...base.edges, ...extra.edges]) {
-    const id = undirectedId(item.source, item.label, item.target)
+    const id = undirectedId(item.source, item.label, item.target, item.linkId)
     if (!edges.has(id)) edges.set(id, { ...item, id })
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()] }

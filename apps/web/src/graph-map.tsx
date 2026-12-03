@@ -11,9 +11,11 @@ import {
   type SimulationNodeDatum,
 } from 'd3-force'
 import { ChevronDown, Link2, List, Pin, PinOff, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { api, catalogName, searchQuery, textValue, type Json } from './api'
 import { Button } from './components/ui/button'
+import { Dialog, DialogContent, DialogDescription } from './components/ui/dialog'
 import { MetaChip, typeLabel } from './chips'
 import {
   buildScene,
@@ -33,6 +35,7 @@ import {
   placedSceneNodes,
   searchDocuments,
   NAMED_CAPTION_PRIORITY,
+  truncateCaption,
   visibleCaptionIds,
   visibleLabelIds,
   type KnownObject,
@@ -69,6 +72,7 @@ import {
 } from './graph-chrome'
 import { buildModelScene, expandModelType, mergeModelScene } from './graph-model-scene'
 import { curvePoint, edgeLabelMode, placeEdgeLabelWithFallback, type EdgeLabelBox, type EdgeLabelNode } from './graph-edge-label'
+import { graphRemoveItems, placeNewNode, removableGraphLinks, spatialNeighbor } from './graph-nav'
 import { tryChooseModelSelection } from './model-table-draft'
 import { isTypeId } from './catalog-scope'
 import { openObjectLabel, typeNames } from './type-labels'
@@ -77,10 +81,11 @@ import { linkChoices } from './link-section'
 import { LinkAddFlow, type LinkAddRequest, type Rect } from './link-add'
 import { openSharedContextMenu, prefersNativeContextMenu } from './shared-context-menu'
 import { registerCommandRunner, type CommandTarget, type RegistryCommand } from './command-registry'
+import { reportWriteError, writeErrorMessage } from './write-error'
 import { requestOpenModelType } from './model-type-open'
 
 type SimNode = SimulationNodeDatum & SceneNode & { degree: number }
-type SimLink = SimulationLinkDatum<SimNode> & { id: string; label: string }
+type SimLink = SimulationLinkDatum<SimNode> & { id: string; label: string; linkId?: string }
 type Marker = {
   x: number
   y: number
@@ -89,6 +94,8 @@ type Marker = {
   /** The same label rectangle in canvas-local coordinates, for the DOM mirror. */
   localLabel: Rect
   shown: boolean
+  /** Full caption when the painted label is truncated. */
+  tip?: string
 }
 const NO_GRAPH: Json = {}
 
@@ -442,7 +449,12 @@ export function runGraphNodeCommand(
   target: CommandTarget,
   onAddLink?: (request: LinkAddRequest) => void,
   onExpand?: () => void,
+  onRemoveLink?: (linkId: string) => void,
 ) {
+  if (id.startsWith('graph:remove-link:')) {
+    onRemoveLink?.(id.slice('graph:remove-link:'.length))
+    return
+  }
   if (id === 'graph:node:expand') {
     onExpand?.()
     return
@@ -488,15 +500,19 @@ export function openGraphNodeMenu(
   bounds?: Rect,
   dialogAnchor?: Rect,
   onExpand?: () => void,
+  removeLinks?: Array<{ linkId: string; label: string }>,
+  onRemoveLink?: (linkId: string) => void,
 ) {
-  const extra = graphNodeMenuExtras(defs, node)
+  const extra = [...graphNodeMenuExtras(defs, node), ...graphRemoveItems(removeLinks ?? [])]
   const target = {
     ...graphNodeTarget(node),
     ...(dialogAnchor || avoid ? { anchor: dialogAnchor ?? avoid } : {}),
     ...(stage ? { stage } : {}),
   }
   for (const command of extra) {
-    registerCommandRunner(command.id, (next) => runGraphNodeCommand(command.id, { ...target, ...next }, onAddLink, onExpand))
+    registerCommandRunner(command.id, (next) =>
+      runGraphNodeCommand(command.id, { ...target, ...next }, onAddLink, onExpand, onRemoveLink),
+    )
   }
   openSharedContextMenu({
     context: 'graph-node',
@@ -548,6 +564,12 @@ export function GraphMap({
   const [known, setKnown] = useState<Record<string, KnownObject>>({})
   const [selected, setSelected] = useState(focusKey)
   const [focused, setFocused] = useState('')
+  const [zoomPct, setZoomPct] = useState<number | null>(null)
+  const [removeConfirm, setRemoveConfirm] = useState<{ id: string; peer: string; peerObjectId?: string } | null>(null)
+  const [removeError, setRemoveError] = useState('')
+  const queryClient = useContext(QueryClientContext)
+  const zoomPctRef = useRef<number | null>(null)
+  const removeTargetRef = useRef<{ id: string; peer: string; peerObjectId?: string } | null>(null)
   const menuFocusRef = useRef('')
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [full, setFull] = useState(false)
@@ -713,6 +735,33 @@ export function GraphMap({
     if (node?.kind === 'type' && node.typeKey) tryChooseModelSelection({ kind: 'type', typeKey: node.typeKey })
   }
   pinRef.current = setPinTick
+  const edgesRef = useRef(placed.edges)
+  edgesRef.current = placed.edges
+  if (!modelMode) {
+    const selectedLinks = removableGraphLinks(selected, focusKey, placed.edges)
+    if (selectedLinks.length === 1) {
+      const peer = placed.nodes.find((node) => node.id === selected)
+      removeTargetRef.current = {
+        id: selectedLinks[0]?.linkId ?? '',
+        peer: peer?.caption || selectedLinks[0]?.label || '',
+        peerObjectId: peer?.objectId,
+      }
+    } else removeTargetRef.current = null
+  }
+
+  useEffect(() => registerCommandRunner('graph:reset-zoom', () => apiRef.current.fit()), [])
+  useEffect(() => {
+    if (modelMode) return
+    const onRemove = (event: Event) => {
+      const link = removeTargetRef.current
+      if (!link?.id) return
+      event.stopImmediatePropagation()
+      setRemoveError('')
+      setRemoveConfirm(link)
+    }
+    window.addEventListener('braian-remove-link', onRemove, true)
+    return () => window.removeEventListener('braian-remove-link', onRemove, true)
+  }, [modelMode])
 
   // Once the user grows the graph (expand or add-link), stop treating later
   // scene changes as part of the initial load. Freeze the pre-growth ids so the
@@ -1045,6 +1094,35 @@ export function GraphMap({
       return best
     }
 
+    const hitTestEdge = (ox: number, oy: number) => {
+      const links = sim.force<ForceLink<SimNode, SimLink>>('link')?.links() ?? []
+      let best: SimLink | undefined
+      let bestDistance = 8
+      for (const link of links) {
+        if (!link.linkId) continue
+        const source = endNode(link.source)
+        const target = endNode(link.target)
+        if (!source || !target || source.x == null || source.y == null || target.x == null || target.y == null) continue
+        if (isLegendHidden(hiddenRef.current, source) || isLegendHidden(hiddenRef.current, target)) continue
+        const from = screenOf(source.x, source.y)
+        const to = screenOf(target.x, target.y)
+        const dx = to.x - from.x
+        const dy = to.y - from.y
+        const len = Math.hypot(dx, dy) || 1
+        const bend = bendOf(link.id, len)
+        const control = { x: (from.x + to.x) / 2 + (-dy / len) * bend, y: (from.y + to.y) / 2 + (dx / len) * bend }
+        for (let step = 0; step <= 16; step += 1) {
+          const point = curvePoint(from, control, to, step / 16)
+          const distance = Math.hypot(point.x - ox, point.y - oy)
+          if (distance < bestDistance) {
+            best = link
+            bestDistance = distance
+          }
+        }
+      }
+      return best
+    }
+
     const highlightedIds = () => {
       const highlight = new Set<string>()
       const hover = hoverRef.id
@@ -1060,6 +1138,15 @@ export function GraphMap({
       return highlight
     }
 
+    const paintedCaption = (caption: string) => {
+      const pane = Math.max(0, canvas.clientWidth)
+      const narrow = densityRef.current === 'narrow'
+      const max = narrow ? Math.min(Math.max(48, pane - 8), 112) : Math.max(48, pane - 8)
+      const text = truncateCaption(caption, max, (value) => context.measureText(value).width)
+      const full = caption.replace(/\s+/g, ' ').trim()
+      return { text: text || full, truncated: Boolean(text) && text !== full }
+    }
+
     const publish = (shown: Set<string>) => {
       const rect = canvas.getBoundingClientRect()
       const graphRoot = canvas.closest('.graph-wrap') ?? document
@@ -1073,7 +1160,8 @@ export function GraphMap({
         const point = screenOf(node.x, node.y)
         const labelRadius = nodeRadius(node.kind, node.degree ?? 0) * transform.k
         const radius = Math.round(labelRadius)
-        const textWidth = context.measureText(node.caption).width
+        const painted = paintedCaption(node.caption)
+        const textWidth = context.measureText(painted.text).width
         const active = node.id === current || highlight.has(node.id)
         const placement = placeNodeLabel(
           point.y,
@@ -1108,6 +1196,7 @@ export function GraphMap({
             bottom: label.bottom - rect.top,
           },
           shown: shown.has(node.id),
+          ...(painted.truncated ? { tip: node.caption } : {}),
         }
         next[node.id] = marker
         const button = graphRoot.querySelector<HTMLElement>(
@@ -1121,6 +1210,9 @@ export function GraphMap({
           button.setAttribute('data-label-top', String(label.top))
           button.setAttribute('data-label-right', String(label.right))
           button.setAttribute('data-label-bottom', String(label.bottom))
+          button.setAttribute('data-label-truncated', painted.truncated ? 'true' : 'false')
+          if (painted.truncated) button.setAttribute('title', node.caption)
+          else button.removeAttribute('title')
         }
       }
       context.restore()
@@ -1189,8 +1281,11 @@ export function GraphMap({
       context.font = '12px "Inter Variable", Inter, sans-serif'
       const labelCenters = new Map<string, number>()
       const labelPlacements = new Map<string, ReturnType<typeof placeNodeLabel>>()
+      const paintText = new Map<string, string>()
       const captionBoxes: LabelBox[] = placedNodes.map(({ node, point, radius }) => {
-        const textWidth = context.measureText(node.caption).width
+        const painted = paintedCaption(node.caption)
+        paintText.set(node.id, painted.text)
+        const textWidth = context.measureText(painted.text).width
         const centerX = clampLabelCenter(point.x, textWidth, canvas.clientWidth)
         labelCenters.set(node.id, centerX)
         const active = node.id === current || highlight.has(node.id)
@@ -1236,6 +1331,11 @@ export function GraphMap({
       const edgeRects: Record<string, Rect> = {}
 
       canvas.dataset.zoom = transform.k.toFixed(2)
+      const pct = Math.round(transform.k * 100)
+      if (zoomPctRef.current !== pct) {
+        zoomPctRef.current = pct
+        if (alive) setZoomPct(pct)
+      }
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       context.clearRect(0, 0, width, height)
       context.fillStyle = colors.bg
@@ -1453,7 +1553,7 @@ export function GraphMap({
         if (!placement) continue
         context.save()
         context.globalAlpha = emphasized ? 1 : 0.28
-        haloText(context, node.caption, centerX, placement.captionY, colors.text, colors.bg)
+        haloText(context, paintText.get(node.id) ?? node.caption, centerX, placement.captionY, colors.text, colors.bg)
         if (active && node.subtitle && transform.k >= 0.6) {
           context.font = '10px "Inter Variable", Inter, sans-serif'
           const subtitleWidth = context.measureText(node.subtitle).width
@@ -1670,6 +1770,8 @@ export function GraphMap({
     const onPointerMove = (event: PointerEvent) => {
       const hit = hitTest(event.offsetX, event.offsetY)
       const nextHover = hit?.id ?? ''
+      const tip = hit ? markersRef.current[hit.id]?.tip ?? '' : ''
+      if (canvas.title !== tip) canvas.title = tip
       if (hoverRef.id !== nextHover) {
         hoverRef.id = nextHover
         canvas.style.cursor = nextHover ? 'pointer' : mode === 'pan' ? 'grabbing' : 'grab'
@@ -1769,6 +1871,30 @@ export function GraphMap({
       const hit = hitTest(point.x, point.y)
       const stage = stageRect()
       if (!hit || !canOpenGraphNodeMenu(hit)) {
+        const edge = hitTestEdge(point.x, point.y)
+        if (edge?.linkId) {
+          const sourceId = endId(edge.source)
+          const targetId = endId(edge.target)
+          const focus = focusKeyRef.current
+          const peerId = sourceId === focus ? targetId : targetId === focus ? sourceId : sourceId
+          const peer = sim.nodes().find((node) => node.id === peerId)
+          selectRef.current(peerId)
+          focusNodeButton(peerId, canvas)
+          const linkId = edge.linkId
+          registerCommandRunner(`graph:remove-link:${linkId}`, () => {
+            setRemoveError('')
+            setRemoveConfirm({ id: linkId, peer: peer?.caption || edge.label, peerObjectId: peer?.objectId })
+          })
+          openSharedContextMenu({
+            context: 'graph-node',
+            x: event.clientX,
+            y: event.clientY,
+            extraOnly: true,
+            extra: graphRemoveItems([{ linkId, label: edge.label }]),
+            ...(stage ? { bounds: stage } : {}),
+          })
+          return
+        }
         canvas.focus({ preventScroll: true })
         openGraphCanvasMenu(event.clientX, event.clientY, stage)
         return
@@ -1805,6 +1931,11 @@ export function GraphMap({
         stage,
         avoid,
         () => expandRef.current(hit),
+        removableGraphLinks(hit.id, focusKeyRef.current, edgesRef.current),
+        (linkId) => {
+          setRemoveError('')
+          setRemoveConfirm({ id: linkId, peer: hit.caption, peerObjectId: hit.objectId })
+        },
       )
     }
 
@@ -1929,9 +2060,9 @@ export function GraphMap({
     const next: SimNode[] = placed.nodes.map((node, index) => {
       const degree = tally.get(node.id) ?? 0
       const old = previous.get(node.id)
-      if (!old) {
-        // A new node joins beside the neighbour it was linked to, so the rest of
-        // the graph does not jump to make room.
+        if (!old) {
+        // A new node joins beside the neighbour it was linked to, clear of the
+        // discs already there, so the rest of the graph does not jump.
         const edge = placed.edges.find(
           (item) =>
             (item.source === node.id && previous.has(item.target)) ||
@@ -1942,8 +2073,19 @@ export function GraphMap({
         let pos = seed(node.kind, index, placed.nodes.length)
         if (neighbour && neighbour.x != null && neighbour.y != null) {
           const angle = (index / Math.max(1, placed.nodes.length)) * Math.PI * 2
-          const distance = 72 + nodeRadius(node.kind, degree) + nodeRadius(neighbour.kind, neighbour.degree ?? 0)
-          pos = { x: neighbour.x + Math.cos(angle) * distance, y: neighbour.y + Math.sin(angle) * distance }
+          const occupied = [...previous.values()]
+            .filter((item) => item.x != null && item.y != null)
+            .map((item) => ({
+              x: item.x ?? 0,
+              y: item.y ?? 0,
+              r: nodeRadius(item.kind, item.degree ?? 0),
+            }))
+          pos = placeNewNode(
+            { x: neighbour.x, y: neighbour.y, r: nodeRadius(neighbour.kind, neighbour.degree ?? 0) },
+            occupied,
+            nodeRadius(node.kind, degree),
+            angle,
+          )
         }
         return { ...node, degree, x: pos.x, y: pos.y, vx: 0, vy: 0 }
       }
@@ -1964,6 +2106,7 @@ export function GraphMap({
       source: edge.source,
       target: edge.target,
       label: edge.label,
+      ...(edge.linkId ? { linkId: edge.linkId } : {}),
     }))
     const oldNodes = sim.nodes()
     const sameNodes = reuse && oldNodes.length === next.length && next.every((node, index) => oldNodes[index]?.id === node.id)
@@ -2414,6 +2557,34 @@ export function GraphMap({
     requestSystemFitRef.current(initialSettledRef.current ? 'resize' : 'initial')
   }, [selected, showProperties, pinned, placement, chrome.maxHeightPx])
   const shown = placed.nodes.filter((node) => !isLegendHidden(hidden, node))
+  const tabTarget = shown.some((node) => node.id === selected)
+    ? selected
+    : shown.some((node) => node.id === focusKey)
+      ? focusKey
+      : shown[0]?.id
+  const confirmRemove = () => {
+    if (!removeConfirm) return
+    const removal = removeConfirm
+    void api.delete('/v1/links/{id}', { params: { path: { id: removal.id } } }).then(() => {
+      setRemoveConfirm(null)
+      setRemoveError('')
+      const peerId = removal.peerObjectId
+      void queryClient?.invalidateQueries({ queryKey: ['object', focusId] })
+      if (peerId) void queryClient?.invalidateQueries({ queryKey: ['object', peerId] })
+      void queryClient?.invalidateQueries({ queryKey: ['objects'] })
+      void queryClient?.invalidateQueries({ queryKey: ['peer-links'] })
+      void queryClient?.invalidateQueries({ queryKey: ['link-search'] })
+      void queryClient?.invalidateQueries({ queryKey: ['history', focusId] })
+      if (peerId) void queryClient?.invalidateQueries({ queryKey: ['history', peerId] })
+      void queryClient?.invalidateQueries({ queryKey: ['graph', focusId] })
+      if (peerId) void queryClient?.invalidateQueries({ queryKey: ['graph', peerId] })
+      void queryClient?.invalidateQueries({ queryKey: ['trash'] })
+    }).catch((reason: unknown) => {
+      const message = writeErrorMessage(reason)
+      if (message) setRemoveError(message)
+      else reportWriteError(reason)
+    })
+  }
   const shownFocus = focused || menuFocusRef.current
   const focusedNode = shownFocus ? shown.find((node) => node.id === shownFocus) : undefined
   const focusMarker = focusedNode ? markers[focusedNode.id] : undefined
@@ -2435,6 +2606,7 @@ export function GraphMap({
   const openGraphCanvasMenu = (x: number, y: number, stage: Rect | undefined) => {
     registerCommandRunner('graph:canvas:fit', () => apiRef.current.fit())
     registerCommandRunner('graph:canvas:relayout', () => apiRef.current.relayout())
+    registerCommandRunner('graph:reset-zoom', () => apiRef.current.fit())
     openSharedContextMenu({
       context: 'graph-node',
       x,
@@ -2443,6 +2615,7 @@ export function GraphMap({
       extra: [
         { id: 'graph:canvas:fit', title: copy.fitGraph, contexts: ['graph-node'], group: 'object', palette: false },
         { id: 'graph:canvas:relayout', title: copy.relayout, contexts: ['graph-node'], group: 'object', palette: false },
+        { id: 'graph:reset-zoom', title: copy.resetZoom, contexts: ['graph-node'], group: 'views', palette: false },
       ],
       ...(stage ? { bounds: stage } : {}),
     })
@@ -2489,6 +2662,11 @@ export function GraphMap({
       stage,
       avoid,
       () => expandRef.current(node),
+      removableGraphLinks(node.id, focusKey, placed.edges),
+      (linkId) => {
+        setRemoveError('')
+        setRemoveConfirm({ id: linkId, peer: node.caption, peerObjectId: node.objectId })
+      },
     )
   }
   const opensNodeMenu = (event: { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) =>
@@ -2523,12 +2701,22 @@ export function GraphMap({
       else void expand(selectedNode)
       return
     }
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      const link = removeTargetRef.current
+      if (!link?.id) return
+      event.preventDefault()
+      setRemoveError('')
+      setRemoveConfirm(link)
+      return
+    }
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
     event.preventDefault()
     const direction = event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : event.key === 'ArrowLeft' ? 'left' : 'right'
     const nodes = simRef.current?.nodes() ?? []
-    setSelected((current) => spatialNeighbor(nodes, hidden, current, direction))
+    const next = spatialNeighbor(nodes, hidden, selectedRef.current || focusKey, direction, isLegendHidden)
+    setSelected(next)
     revealSheet()
+    stageRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(next)}"]`)?.focus({ preventScroll: true })
   }
 
   const onStageKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -2573,6 +2761,18 @@ export function GraphMap({
         <Button type="button" variant="default" onClick={() => setFull((value) => !value)}>
           {full ? copy.closeFull : copy.openFull}
         </Button>
+        {zoomPct != null ? (
+          <Button
+            type="button"
+            variant="default"
+            data-testid="graph-zoom"
+            title={copy.resetZoom}
+            aria-label={copy.resetZoom}
+            onClick={() => apiRef.current.fit()}
+          >
+            {zoomPct}%
+          </Button>
+        ) : null}
         {model.capped ? <span className="hint">{copy.graphCapped}</span> : null}
       </div>
       <div
@@ -2581,8 +2781,99 @@ export function GraphMap({
         data-testid="graph-stage"
         data-density={pane ? density : undefined}
         data-legend={pane ? legendLayout(density) : undefined}
+        data-inspector={pane ? placement : undefined}
         onKeyDown={onStageKey}
       >
+        <div className="graph-a11y" data-testid="graph-nodes">
+          {shown.map((node) => (
+            <button
+              key={node.id}
+              type="button"
+              tabIndex={node.id === tabTarget ? 0 : -1}
+              data-node-id={node.id}
+              data-selected={node.id === selected ? 'true' : undefined}
+              data-subtitle={node.subtitle}
+              data-x={markers[node.id] ? String(markers[node.id].x) : undefined}
+              data-y={markers[node.id] ? String(markers[node.id].y) : undefined}
+              data-r={markers[node.id] ? String(markers[node.id].r) : undefined}
+              data-label-left={markers[node.id] ? String(markers[node.id].label.left) : undefined}
+              data-label-top={markers[node.id] ? String(markers[node.id].label.top) : undefined}
+              data-label-right={markers[node.id] ? String(markers[node.id].label.right) : undefined}
+              data-label-bottom={markers[node.id] ? String(markers[node.id].label.bottom) : undefined}
+              data-label-truncated={markers[node.id]?.tip ? 'true' : undefined}
+              title={markers[node.id]?.tip}
+              onClick={() => selectRef.current(node.id)}
+              onDoubleClick={() => {
+                selectRef.current(node.id)
+                void expand(node)
+              }}
+              onFocus={() => setFocused(node.id)}
+              onBlur={() => {
+                const id = node.id
+                requestAnimationFrame(() => {
+                  const active = document.activeElement
+                  const menuOpen = Boolean(document.querySelector('[data-testid="context-menu"]'))
+                  if (menuOpen || (active instanceof Element && active.closest('[data-testid="context-menu"]'))) return
+                  setFocused((current) => (current === id ? '' : current))
+                })
+              }}
+              onContextMenu={(event) => {
+                if (!canOpenGraphNodeMenu(node) || prefersNativeContextMenu(event.target)) return
+                event.preventDefault()
+                openMenuForNode(node)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (full) {
+                    setFull(false)
+                    return
+                  }
+                  if (density === 'narrow' && sheet !== 'dismissed' && selected) {
+                    setSheet('dismissed')
+                    return
+                  }
+                  setSelected('')
+                  return
+                }
+                if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+                  event.preventDefault()
+                  if (node.objectId && expandedRef.current.has(node.id)) openObject(node.objectId)
+                  else void expand(node)
+                  return
+                }
+                if (event.key === 'Delete' || event.key === 'Backspace') {
+                  const links = removableGraphLinks(node.id, focusKey, placed.edges)
+                  const link = links.length === 1 ? links[0] : undefined
+                  if (!link) return
+                  event.preventDefault()
+                  setRemoveError('')
+                  setRemoveConfirm({ id: link.linkId, peer: node.caption || link.label, peerObjectId: node.objectId })
+                  return
+                }
+                if (opensNodeMenu(event)) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (canOpenGraphNodeMenu(node)) openMenuForNode(node)
+                  return
+                }
+                if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+                event.preventDefault()
+                const direction =
+                  event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : event.key === 'ArrowLeft' ? 'left' : 'right'
+                const next = spatialNeighbor(simRef.current?.nodes() ?? [], hidden, node.id, direction, isLegendHidden)
+                if (!next || next === node.id) return
+                setSelected(next)
+                revealSheet()
+                const button = stageRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(next)}"]`)
+                button?.focus({ preventScroll: true })
+              }}
+            >
+              {node.caption}
+            </button>
+          ))}
+        </div>
         <div className="graph-frame">
           <div className="graph-canvas-wrap">
             <canvas
@@ -2592,7 +2883,7 @@ export function GraphMap({
               data-camera-busy="true"
               role="img"
               aria-label={copy.graph}
-              tabIndex={0}
+              tabIndex={-1}
               onKeyDown={onKey}
             />
             <div className="graph-labels" data-testid="graph-labels" aria-hidden="true">
@@ -2606,6 +2897,22 @@ export function GraphMap({
                   >
                     {scene.nodes.find((node) => node.id === id)?.caption ?? ''}
                   </span>
+                ) : null,
+              )}
+              {Object.entries(markers).map(([id, marker]) =>
+                marker.tip && marker.localLabel ? (
+                  <span
+                    key={`${id}-tip`}
+                    className="graph-label-tip"
+                    data-graph-tip={id}
+                    title={marker.tip}
+                    style={{
+                      left: marker.localLabel.left,
+                      top: marker.localLabel.top,
+                      width: Math.max(0, marker.localLabel.right - marker.localLabel.left),
+                      height: Math.max(0, marker.localLabel.bottom - marker.localLabel.top),
+                    }}
+                  />
                 ) : null,
               )}
             </div>
@@ -2669,66 +2976,6 @@ export function GraphMap({
           />
         </div>
       </div>
-      <div className="graph-a11y" data-testid="graph-nodes">
-        {shown.map((node) => (
-          <button
-            key={node.id}
-            type="button"
-            data-node-id={node.id}
-            data-selected={node.id === selected ? 'true' : undefined}
-            data-subtitle={node.subtitle}
-            data-x={markers[node.id] ? String(markers[node.id].x) : undefined}
-            data-y={markers[node.id] ? String(markers[node.id].y) : undefined}
-            data-r={markers[node.id] ? String(markers[node.id].r) : undefined}
-            data-label-left={markers[node.id] ? String(markers[node.id].label.left) : undefined}
-            data-label-top={markers[node.id] ? String(markers[node.id].label.top) : undefined}
-            data-label-right={markers[node.id] ? String(markers[node.id].label.right) : undefined}
-            data-label-bottom={markers[node.id] ? String(markers[node.id].label.bottom) : undefined}
-            onClick={() => selectRef.current(node.id)}
-            onDoubleClick={() => {
-              selectRef.current(node.id)
-              void expand(node)
-            }}
-            onFocus={() => setFocused(node.id)}
-            onBlur={() => {
-              const id = node.id
-              requestAnimationFrame(() => {
-                const active = document.activeElement
-                const menuOpen = Boolean(document.querySelector('[data-testid="context-menu"]'))
-                if (menuOpen || (active instanceof Element && active.closest('[data-testid="context-menu"]'))) return
-                setFocused((current) => (current === id ? '' : current))
-              })
-            }}
-            onContextMenu={(event) => {
-              if (!canOpenGraphNodeMenu(node) || prefersNativeContextMenu(event.target)) return
-              event.preventDefault()
-              openMenuForNode(node)
-            }}
-            onKeyDown={(event) => {
-              if (opensNodeMenu(event)) {
-                // Shift+F10 / ContextMenu on any node must not fall through to
-                // the browser menu, even when the node has no node actions.
-                event.preventDefault()
-                event.stopPropagation()
-                if (canOpenGraphNodeMenu(node)) openMenuForNode(node)
-                return
-              }
-              if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
-              event.preventDefault()
-              const direction =
-                event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : event.key === 'ArrowLeft' ? 'left' : 'right'
-              const next = spatialNeighbor(simRef.current?.nodes() ?? [], hidden, node.id, direction)
-              if (!next || next === node.id) return
-              setSelected(next)
-              revealSheet()
-              const button = stageRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(next)}"]`)
-              button?.focus({ preventScroll: true })
-            }}
-          >
-            {node.caption}
-          </button>
-        ))}
-      </div>
       <div className="graph-a11y" data-testid="graph-edges">
         {placed.edges.map((edge) => (
           <span
@@ -2736,6 +2983,7 @@ export function GraphMap({
             data-edge-id={edge.id}
             data-source={edge.source}
             data-target={edge.target}
+            data-link-id={edge.linkId}
             data-shown={shownEdges.has(edge.id) ? 'true' : 'false'}
           >{edge.label}</span>
         ))}
@@ -2758,6 +3006,24 @@ export function GraphMap({
           request={add}
           onClose={() => setAdd(null)}
         />
+      ) : null}
+      {removeConfirm ? (
+        <Dialog open onOpenChange={(next) => { if (!next) setRemoveConfirm(null) }}>
+          <DialogContent
+            data-testid="link-confirm"
+            aria-label={copy.removeLink}
+            onEscapeKeyDown={(event) => event.stopPropagation()}
+          >
+            <DialogDescription asChild>
+              <p>{copy.confirmRemoveLink.replace('{peer}', removeConfirm.peer)}</p>
+            </DialogDescription>
+            {removeError ? <p className="error" data-testid="link-confirm-error">{removeError}</p> : null}
+            <div className="toolbar">
+              <Button type="button" variant="ghost" autoFocus onClick={() => setRemoveConfirm(null)}>{copy.cancel}</Button>
+              <Button type="button" variant="danger" data-testid="link-confirm-remove" onClick={confirmRemove}>{copy.removeLink}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   )
@@ -2978,33 +3244,6 @@ function seed(kind: NodeKind, index: number, total: number) {
   const angle = (index / Math.max(1, total)) * Math.PI * 2 + ring
   const radius = ring * 72
   return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
-}
-
-function spatialNeighbor(
-  nodes: SimNode[],
-  hidden: Set<string>,
-  current: string,
-  direction: 'up' | 'down' | 'left' | 'right',
-) {
-  const visible = nodes.filter((node) => !isLegendHidden(hidden, node) && node.x != null && node.y != null)
-  const self = visible.find((node) => node.id === current) ?? visible[0]
-  if (!self) return current
-  let best = self.id
-  let bestScore = Infinity
-  for (const node of visible) {
-    if (node.id === self.id) continue
-    const dx = (node.x ?? 0) - (self.x ?? 0)
-    const dy = (node.y ?? 0) - (self.y ?? 0)
-    const forward = direction === 'right' ? dx : direction === 'left' ? -dx : direction === 'down' ? dy : -dy
-    if (forward < 8) continue
-    const lateral = direction === 'left' || direction === 'right' ? Math.abs(dy) : Math.abs(dx)
-    const score = lateral * 2.2 + forward
-    if (score < bestScore) {
-      bestScore = score
-      best = node.id
-    }
-  }
-  return best
 }
 
 function endId(end: SimLink['source']) {

@@ -200,7 +200,7 @@ test('empty canvas right-click opens only our Fit / Re-layout menu', async ({ pa
   // Chrome's menu. It never shows a node menu.
   const menu = page.getByTestId('context-menu')
   await expect(menu).toBeVisible()
-  expect(await menuEntries(menu)).toEqual(['Fit', 'Re-layout'])
+  expect(await menuEntries(menu)).toEqual(['Fit', 'Re-layout', 'Reset zoom'])
   await shot(page, 'empty-canvas-right-click')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)

@@ -454,14 +454,17 @@ test('a narrow pane reaches the canvas and nodes by Tab, arrows, Shift+F10 and E
   await canvas.focus()
   expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('graph')
 
-  let reachedNode = false
-  for (let step = 0; step < 40 && !reachedNode; step += 1) {
+  await page.getByTestId('graph-fit').focus()
+  const stops: string[] = []
+  for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press('Tab')
-    reachedNode = await page.evaluate(() =>
-      Boolean(document.activeElement?.closest('[data-testid="graph-nodes"]') && document.activeElement?.getAttribute('data-node-id')),
-    )
+    const stop = await page.evaluate(() => document.activeElement?.getAttribute('data-node-id') ?? document.activeElement?.getAttribute('data-testid') ?? '')
+    stops.push(stop)
+    if (stop.startsWith('object:') || stop.startsWith('value:')) break
   }
-  expect(reachedNode, 'Tab reaches the graph nodes').toBe(true)
+  expect(stops.at(-1), 'Tab from Fit lands on the hub').toBe(`object:${PRODUCT.id}`)
+  expect(stops.filter((stop) => stop.startsWith('object:') || stop.startsWith('value:')), 'the graph is one tab stop').toEqual([`object:${PRODUCT.id}`])
+  expect(await page.getByTestId('graph-nodes').locator('button[tabindex="0"]').count()).toBe(1)
 
   await canvas.focus()
   const selectedBefore = await page.locator('[data-testid="graph-nodes"] [data-selected="true"]').getAttribute('data-node-id')

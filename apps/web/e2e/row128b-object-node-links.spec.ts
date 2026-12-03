@@ -196,7 +196,7 @@ test('right-click works while hovering and after clicks, and the keyboard opens 
   }
   await page.mouse.move(marker.x, marker.y)
   await page.mouse.click(productMarker.x, productMarker.y, { button: 'right' })
-  expect(await menuEntries(page.getByTestId('context-menu'))).toEqual(PRODUCT_ENTRIES)
+  expect(await menuEntries(page.getByTestId('context-menu'))).toEqual([...PRODUCT_ENTRIES, 'Remove link'])
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('context-menu')).toHaveCount(0)
 })
