@@ -12,9 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://braian.io">braian.io</a>
+  <a href="https://braian.io?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=braian_repo&amp;utm_content=hero">braian.io</a>
   ·
-  <a href="https://demo.braian.io">demo.braian.io</a>
+  <a href="https://demo.braian.io?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=braian_repo&amp;utm_content=demo">demo.braian.io</a>
 </p>
 
 Braian is an open-source product data system for the work a PIM usually covers. You host it yourself. It has a keyboard-first interface, and the same operations are available over the API and MCP, so an agent acts as a person in the session.
