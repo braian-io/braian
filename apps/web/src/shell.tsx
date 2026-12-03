@@ -136,9 +136,8 @@ import { objectTablesToAutoLinkToTree } from './structure-tree-link'
 import { entityTypesForStructure, showEntityTypeMenuLabel } from './structure-tree-show'
 import {
   findStructureTreeView,
-  mergeStructureTreeViewState,
   resolveStructureOpenTarget,
-  structureTreeViewNeedsBackfill,
+  structureTreeBackfillState,
   structureTreeViewState,
   structureTreeViewTitle,
   treeSelectedGroup,
@@ -2836,8 +2835,11 @@ export function Shell() {
           toast.error(copy.layoutLocked)
           return
         }
-        if (tree && structureTreeViewNeedsBackfill(tree, structureKey, defs)) {
-          const state = freeObject(mergeStructureTreeViewState(tree, structureKey, defs))
+        const backfill = tree
+          ? structureTreeBackfillState(tree, structureKey, defs, Boolean(surfaceNow.locked))
+          : null
+        if (tree && backfill) {
+          const state = freeObject(backfill)
           await mergeViewRef.current(tree, surfaceNow.id, state)
           const updated: View = { ...tree, state }
           tree = updated

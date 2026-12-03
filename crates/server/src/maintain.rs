@@ -7,6 +7,54 @@ pub(crate) async fn startup(store: &Store) -> anyhow::Result<()> {
     store.upgrade_standard_attributes().await?;
     store.upgrade_object_refs().await?;
     store.fail_abandoned_agent_runs().await?;
+    normalize_stored_layouts(store).await?;
+    Ok(())
+}
+
+/// Rewrite legacy workspace layouts and template layout trees into the strict
+/// shape. A value that cannot be read as a layout stays as stored, and startup
+/// still succeeds. Reads keep returning that JSON.
+async fn normalize_stored_layouts(store: &Store) -> anyhow::Result<()> {
+    let workspaces = store.list_all_workspaces().await?;
+    let mut layouts = 0usize;
+    for workspace in workspaces {
+        let Some(id) = workspace
+            .get("id")
+            .and_then(|value| value.as_str())
+            .and_then(|id| uuid::Uuid::parse_str(id).ok())
+        else {
+            continue;
+        };
+        let Some(layout) = workspace.get("layout") else {
+            continue;
+        };
+        let Some(next) = braian_config::normalized_workspace_layout(layout) else {
+            continue;
+        };
+        if store.set_workspace_layout(id, &next).await? {
+            layouts += 1;
+        }
+    }
+    let templates = store.workspace_templates().await?;
+    let mut definitions = 0usize;
+    for template in templates {
+        let Some(next) = braian_config::normalized_template_definition(&template.definition) else {
+            continue;
+        };
+        if store
+            .set_workspace_template_definition(&template.key, &next)
+            .await?
+        {
+            definitions += 1;
+        }
+    }
+    if layouts > 0 || definitions > 0 {
+        tracing::info!(
+            layouts,
+            templates = definitions,
+            "normalized stored layouts"
+        );
+    }
     Ok(())
 }
 
@@ -361,6 +409,92 @@ mod tests {
             .unwrap()
             .get(0);
         assert_eq!(kept, "done");
+    }
+
+    #[tokio::test]
+    async fn startup_normalizes_a_legacy_layout_and_leaves_unreadable_json() {
+        let db = TestDb::create().await;
+        let hash = braian_api::hash_password("secret-layout-startup").unwrap();
+        let user = db
+            .store()
+            .create_user(
+                "layout-startup@braian.local",
+                &hash,
+                "admin",
+                "Layout startup",
+            )
+            .await
+            .unwrap();
+        let legacy_id = Uuid::now_v7();
+        let junk_id = Uuid::now_v7();
+        let legacy = json!({
+            "direction": "column",
+            "ratio": 0.4,
+            "first": { "tabs": ["top"] },
+            "second": { "tabs": ["bottom"] }
+        });
+        let junk = json!({ "note": true });
+        db.store()
+            .save_workspace(legacy_id, user.id, "Legacy", false, None, &legacy)
+            .await
+            .unwrap();
+        db.store()
+            .save_workspace(junk_id, user.id, "Junk", false, None, &junk)
+            .await
+            .unwrap();
+        let client = connect(&db.database_url()).await;
+        client
+            .execute(
+                "INSERT INTO workspace_templates (key, name, definition) VALUES ($1, $2, $3)",
+                &[
+                    &"supplier-review",
+                    &"Supplier review",
+                    &json!({
+                        "views": [{ "type": "object_table", "title": "Suppliers", "id": "main" }],
+                        "layout": { "tabs": ["main"], "active": "main" }
+                    }),
+                ],
+            )
+            .await
+            .unwrap();
+        client
+            .execute(
+                "INSERT INTO workspace_templates (key, name, definition) VALUES ($1, $2, $3)",
+                &[
+                    &"views-only",
+                    &"Views only",
+                    &json!({ "views": [{ "type": "object_table", "title": "Suppliers" }] }),
+                ],
+            )
+            .await
+            .unwrap();
+
+        startup(db.store()).await.unwrap();
+        startup(db.store()).await.unwrap();
+
+        let legacy_row = db.store().workspace(legacy_id).await.unwrap().unwrap();
+        braian_config::validate_workspace_layout(&legacy_row["layout"]).unwrap();
+        assert_eq!(legacy_row["layout"]["dir"], "vertical");
+        assert_eq!(legacy_row["layout"]["children"][0]["views"][0], "top");
+        assert_eq!(legacy_row["layout"]["children"][1]["views"][0], "bottom");
+        let junk_row = db.store().workspace(junk_id).await.unwrap().unwrap();
+        assert_eq!(junk_row["layout"], junk);
+
+        let templates = db.store().workspace_templates().await.unwrap();
+        let supplier = templates
+            .iter()
+            .find(|template| template.key == "supplier-review")
+            .expect("supplier template");
+        assert_eq!(supplier.definition["views"][0]["title"], "Suppliers");
+        braian_config::validate_template_definition(&supplier.definition).unwrap();
+        assert_eq!(supplier.definition["layout"]["type"], "tabs");
+        assert_eq!(supplier.definition["layout"]["views"], json!(["main"]));
+        let views_only = templates
+            .iter()
+            .find(|template| template.key == "views-only")
+            .expect("views-only template");
+        assert_eq!(views_only.definition["views"][0]["title"], "Suppliers");
+        assert!(views_only.definition.get("layout").is_none());
     }
 
     async fn connect(url: &str) -> tokio_postgres::Client {

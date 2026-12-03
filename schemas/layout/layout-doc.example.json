@@ -1,0 +1,23 @@
+{
+  "id": "018f2000-0000-7000-8000-000000000003",
+  "title": "Products",
+  "layout": {
+    "type": "split",
+    "dir": "horizontal",
+    "ratios": [0.5, 0.5],
+    "children": [
+      {
+        "type": "tabs",
+        "views": ["tree", "selections"],
+        "active": 0
+      },
+      {
+        "type": "tabs",
+        "views": ["table"],
+        "active": 0
+      }
+    ]
+  },
+  "focus": "table",
+  "createdBy": "018f2000-0000-7000-8000-000000000001"
+}

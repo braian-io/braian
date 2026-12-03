@@ -2,6 +2,25 @@ import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { focusMainTable, mainTable } from './ui'
 
+async function columnPixelWidth(page: Page, columnId: string) {
+  const width = await mainTable(page)
+    .getByTestId(`col-${columnId}`)
+    .first()
+    .evaluate((node) => Number.parseFloat((node as HTMLElement).style.width))
+  if (!Number.isFinite(width)) throw new Error(`missing width for ${columnId}`)
+  return width
+}
+
+async function resizeColumn(page: Page, columnId: string, deltaX: number) {
+  const handle = mainTable(page).getByTestId(`resize-${columnId}`).first()
+  const box = await handle.boundingBox()
+  if (!box) throw new Error(`missing resize handle for ${columnId}`)
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + deltaX, box.y + box.height / 2)
+  await page.mouse.up()
+}
+
 type ColumnPrefsDocument = {
   version?: number
   columns?: Array<{ path: string; visible?: boolean }>
@@ -144,6 +163,10 @@ test.describe('unit field single choice in Select fields', () => {
     await expect(headerG).toContainText('Protein')
     await expect(headerG).toContainText('g')
 
+    await resizeColumn(page, 'protein#unit:g', 72)
+    await expect.poll(() => columnPixelWidth(page, 'protein#unit:g')).toBeGreaterThan(200)
+    const widthG = await columnPixelWidth(page, 'protein#unit:g')
+
     await openFieldsPalette(page)
     await page.getByTestId('fields-mode-input').fill('Protein')
     await enterOn(page, 'fields-row-protein')
@@ -164,14 +187,18 @@ test.describe('unit field single choice in Select fields', () => {
     await expect(headerKg).toContainText('Protein')
     await expect(headerKg).toContainText('kg')
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:g"]')).toHaveCount(0)
+    const widthKg = await columnPixelWidth(page, 'protein#unit:kg')
+    expect(Math.abs(widthKg - widthG)).toBeLessThanOrEqual(1)
 
     await page.reload()
     await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
     await expect(mainTable(page).getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:kg"]')).toBeVisible()
     await expect(mainTable(page).locator('.head [data-testid="col-protein#unit:g"]')).toHaveCount(0)
+    const widthAfterReload = await columnPixelWidth(page, 'protein#unit:kg')
+    expect(Math.abs(widthAfterReload - widthG)).toBeLessThanOrEqual(1)
 
-    // K1: re-selecting the active unit is a no-op — radio stays checked, column stays.
+    // Re-selecting the active unit is a no-op — radio stays checked, column stays.
     await openFieldsPalette(page)
     await page.getByTestId('fields-mode-input').fill('Protein')
     await enterOn(page, 'fields-row-protein')

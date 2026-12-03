@@ -228,7 +228,17 @@ async fn save_workspace_cannot_overwrite_foreign() {
 async fn workspace_state_foreign_is_not_found() {
     let (db, app) = app().await;
     let p = pair(&app, &db, "state").await;
-    let doc = json!({ "environment": "default", "document": { "tabs": [] } }).to_string();
+    // The owner write below must be a strict layout. A legacy `{ tabs: [] }`
+    // document is rejected with 422 before it can prove membership.
+    let doc = json!({
+        "environment": "default",
+        "document": {
+            "id": p.b_ws,
+            "title": "B",
+            "layout": { "type": "tabs", "views": [], "active": 0 }
+        }
+    })
+    .to_string();
 
     let (status, body) = call(
         &app,

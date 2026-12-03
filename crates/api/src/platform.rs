@@ -3082,6 +3082,19 @@ async fn save_workspace(
             "the workspace can be used but its layout is locked",
         ));
     }
+    let layout = match body.layout.as_ref() {
+        Some(value) => {
+            braian_config::validate_workspace_layout(value).map_err(|error| {
+                Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalid_layout",
+                    error.to_string(),
+                )
+            })?;
+            value.clone()
+        }
+        None => json!({ "type": "tabs", "views": [], "active": 0 }),
+    };
     state
         .store
         .save_workspace(
@@ -3090,7 +3103,7 @@ async fn save_workspace(
             &body.name,
             body.locked.unwrap_or(false),
             body.share_token.as_deref(),
-            &body.layout.unwrap_or(json!({})),
+            &layout,
         )
         .await
         .map_err(store_status)?;
@@ -3258,6 +3271,13 @@ async fn put_workspace_state(
     }
     let environment = layout_environment(body.environment.as_deref());
     let expected = parse_expected_updated_at(body.expected_updated_at)?;
+    braian_config::validate_personal_layout(&body.document).map_err(|error| {
+        Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_layout",
+            error.to_string(),
+        )
+    })?;
     let written = state
         .store
         .put_workspace_state(owner, &environment, id, &body.document, expected)

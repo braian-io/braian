@@ -7240,6 +7240,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The layout tree is not a valid layout",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -7493,6 +7503,16 @@
           },
           "409": {
             "description": "The layout changed since expected_updated_at",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The layout document is not a valid layout",
             "content": {
               "application/problem+json": {
                 "schema": {

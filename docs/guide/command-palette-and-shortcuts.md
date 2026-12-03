@@ -158,7 +158,9 @@ Some keys belong to a view rather than to the app:
   attributes from allowed structures (nested groups and older class lists). Group
   and class fields show their group name, and typing that name finds them. A
   measured number field can be added as the combined column or as separate value
-  and unit columns.
+  and unit columns. On the combined column, display units are single-choice: pick
+  another unit in the field list to switch the column; only one unit column for that
+  field is shown at a time.
 - **Import.** `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo a mapping, `Delete` or
   `Backspace` removes a column mapping, and `Escape` closes the import or its
   confirmation.
