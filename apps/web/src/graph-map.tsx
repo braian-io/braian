@@ -94,6 +94,8 @@ type Marker = {
   /** The same label rectangle in canvas-local coordinates, for the DOM mirror. */
   localLabel: Rect
   shown: boolean
+  /** Caption actually painted, which may be shorter than the full name. */
+  paint: string
   /** Full caption when the painted label is truncated. */
   tip?: string
 }
@@ -1196,6 +1198,7 @@ export function GraphMap({
             bottom: label.bottom - rect.top,
           },
           shown: shown.has(node.id),
+          paint: painted.text,
           ...(painted.truncated ? { tip: node.caption } : {}),
         }
         next[node.id] = marker
@@ -2893,9 +2896,14 @@ export function GraphMap({
                     key={id}
                     className="graph-label"
                     data-graph-label={id}
-                    style={{ left: marker.localLabel.left + 4, top: marker.localLabel.top }}
+                    style={{
+                      left: marker.localLabel.left + 4,
+                      top: marker.localLabel.top,
+                      maxWidth: Math.max(0, marker.localLabel.right - marker.localLabel.left - 8),
+                      overflow: 'hidden',
+                    }}
                   >
-                    {scene.nodes.find((node) => node.id === id)?.caption ?? ''}
+                    {marker.paint}
                   </span>
                 ) : null,
               )}
