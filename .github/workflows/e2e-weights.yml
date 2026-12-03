@@ -1,0 +1,46 @@
+name: Calibrate e2e weights
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Successful main runs to aggregate
+        required: false
+        default: "10"
+  schedule:
+    # Monday 06:17 UTC, off the hour.
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: e2e-shard-weights
+  cancel-in-progress: false
+
+jobs:
+  calibrate:
+    if: github.repository == 'braian-io/braian'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Aggregate timings and update weights
+        id: calibrate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRAIAN_E2E_CALIBRATE_RUNS: ${{ github.event.inputs.runs || '10' }}
+        run: node scripts/e2e-calibrate.mjs --github --write --report "${{ runner.temp }}/e2e-weights-report.md"
+      - name: Open or update the pull request
+        if: steps.calibrate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ runner.temp }}/e2e-weights-report.md
+        run: bash scripts/e2e-weights-pr.sh

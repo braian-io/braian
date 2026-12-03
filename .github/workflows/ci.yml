@@ -24,6 +24,8 @@ jobs:
           bash scripts/ci-hurl.test.sh
           bash scripts/ci-dirty-rust.test.sh
           bash scripts/ci-guard-bins.test.sh
+          bash -n scripts/e2e-weights-pr.sh
+          node --test scripts/e2e-calibrate.test.mjs
       # Heavy steps stay in this job so a required check still completes green
       # when the diff is docs, markdown, the landing page, or web-only.
       # Web-only diffs do not compile Rust; stack still runs e2e on a cached binary.
@@ -515,7 +517,7 @@ jobs:
           BRAIAN_DEMO_PASSWORD: braian-demo
           BRAIAN_DEMO_TOKEN: braian-demo-token
           BRAIAN_AGENT_MOCK: "1"
-          # Weights recalibrated 2026-11-12 from per-file after-run times; still eight shards.
+          # Eight shards. Per-spec seconds are scripts/e2e-weights.json.
           BRAIAN_E2E_SHARDS: "8"
           BRAIAN_E2E_SHARD: ${{ matrix.shard }}
           BRAIAN_E2E_WORKERS: "1"
@@ -524,6 +526,13 @@ jobs:
         run: |
           test -x "${BRAIAN_BIN}"
           node scripts/e2e.mjs
+      - name: Upload spec timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-timings-${{ matrix.shard }}
+          path: apps/web/test-results/timings/
+          if-no-files-found: ignore
       - name: Upload focus screenshots
         if: always()
         uses: actions/upload-artifact@v4
