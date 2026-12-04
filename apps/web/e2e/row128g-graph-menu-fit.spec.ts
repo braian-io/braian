@@ -8,7 +8,7 @@ const SUPPLIER = { id: '018f1000-0000-7000-8000-000000000002' }
 
 const ARTICLE_MENU = ['Link Product…', 'Link Supplier…', 'Link Replaced by…', 'Link Replaces…']
 const PRODUCT_MENU = ['Link Articles…', 'Link Suppliers…']
-const SUPPLIER_MENU = ['Link Articles…', 'Link Product…']
+const SUPPLIER_MENU = ['Link Articles…', 'Link Product…', 'Remove link']
 
 const VIEW = {
   tree: '018f2000-0000-7000-8000-000000000301',
@@ -332,7 +332,7 @@ test('a value, article and supplier node each open their own menu beside themsel
   await page.mouse.click(product.x, product.y)
   await expect(graphNode(page, `object:${PRODUCT.id}`)).toBeFocused()
   await page.keyboard.press('Shift+F10')
-  expect(await menuEntries(page), 'Shift+F10 after a mouse click').toEqual(PRODUCT_MENU)
+  expect(await menuEntries(page), 'Shift+F10 after a mouse click').toEqual([...PRODUCT_MENU, 'Remove link'])
   const menuBox = (await page.getByTestId('context-menu').boundingBox())!
   expect(gapTo(menuBox, nodeBox(product)), 'the clicked node owns the menu').toBeLessThanOrEqual(16)
   await page.keyboard.press('Escape')
@@ -562,7 +562,7 @@ test('right-click on empty canvas never opens Chrome menu and Esc leaves a focus
 
   const menu = page.getByTestId('context-menu')
   if ((await menu.count()) > 0) {
-    expect(await menuEntries(page), 'the empty-canvas menu is Fit / Re-layout').toEqual(['Fit', 'Re-layout'])
+    expect(await menuEntries(page), 'the empty-canvas menu is Fit / Re-layout / Reset zoom').toEqual(['Fit', 'Re-layout', 'Reset zoom'])
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(graphCanvas(page)).toBeFocused()

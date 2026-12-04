@@ -602,6 +602,14 @@ export const registryCommands: RegistryCommand[] = [
     when: (target) => Boolean(target.linkId),
   },
   {
+    id: 'graph:reset-zoom',
+    title: copy.resetZoom,
+    contexts: ['graph-node'],
+    group: 'views',
+    palette: true,
+    keywords: ['zoom', 'reset', 'graph', 'fit'],
+  },
+  {
     id: 'layout:add-view',
     title: () => copy.addView,
     contexts: ['dock-view'],

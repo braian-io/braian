@@ -161,12 +161,12 @@ test('object node menus come from each node type and match the Detail sections',
   await page.keyboard.press('Escape')
 
   const product = await openNodeMenu(page, PRODUCT.id)
-  expect(await menuEntries(product.menu)).toEqual(PRODUCT_MENU)
+  expect(await menuEntries(product.menu)).toEqual([...PRODUCT_MENU, 'Remove link'])
   await shot(page, 'product-menu')
   await page.keyboard.press('Escape')
 
   const supplier = await openNodeMenu(page, SUPPLIER.id)
-  expect(await menuEntries(supplier.menu)).toEqual(SUPPLIER_MENU)
+  expect(await menuEntries(supplier.menu)).toEqual([...SUPPLIER_MENU, 'Remove link'])
   await shot(page, 'supplier-menu')
   await page.keyboard.press('Escape')
 
@@ -280,7 +280,7 @@ test('Detail and Graph open the same picker; filtering, exclusion and the write 
   const again = await openNodeMenu(page, PRODUCT.id)
   await again.menu.getByRole('menuitem', { name: 'Link Suppliers…', exact: true }).click()
   await page.getByTestId('link-search').fill('SUP-NORTH')
-  await expect(page.getByTestId('link-picker-empty')).toBeVisible()
+  await expect(page.getByTestId('link-picker-empty')).toHaveText('Already linked.')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('link-picker')).toHaveCount(0)
 

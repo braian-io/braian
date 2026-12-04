@@ -47,6 +47,16 @@ function coreRows(theme: 'dark' | 'light') {
   ]
 }
 
+function resetZoomRow() {
+  return {
+    id: 'graph:reset-zoom',
+    group: 'views' as const,
+    title: copy.resetZoom,
+    subtitle: copy.subtitleGraph,
+    keywords: ['zoom', 'reset', 'graph', 'fit'],
+  }
+}
+
 function lockViewRow() {
   return {
     id: 'view:source-lock',
@@ -139,7 +149,7 @@ function layoutDockPaletteRows() {
 }
 
 function baseRows(theme: 'dark' | 'light') {
-  return [...coreRows(theme), lockViewRow(), ...layoutDockPaletteRows()]
+  return [...coreRows(theme), resetZoomRow(), lockViewRow(), ...layoutDockPaletteRows()]
 }
 
 const reloadRow = {
@@ -169,6 +179,7 @@ describe('palette rows from registry commands', () => {
     expect(registryPaletteRows({ theme: 'dark' })).toEqual([
       ...coreRows('dark'),
       reloadRow,
+      resetZoomRow(),
       lockViewRow(),
       ...layoutDockPaletteRows(),
     ])

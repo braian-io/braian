@@ -165,6 +165,22 @@ export function visibleText(value: unknown) {
   return uuidPattern.test(text) ? '' : text
 }
 
+/**
+ * What an empty picker should say.
+ * `already-linked` when every match was a peer of this relation.
+ * `no-results` when the query matched nothing the relation can use.
+ */
+export function linkPickerEmptyKind(input: {
+  query: string
+  rowCount: number
+  excludedMatchCount: number
+}): 'already-linked' | 'no-results' | null {
+  if (input.rowCount > 0) return null
+  if (input.excludedMatchCount > 0) return 'already-linked'
+  if (input.query.trim()) return 'no-results'
+  return null
+}
+
 /** Only rows the relation can link to, minus the source and its existing peers. */
 export function filterLinkCandidates<T extends { id: string; typeKey?: string }>(
   items: T[],

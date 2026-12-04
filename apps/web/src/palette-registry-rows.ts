@@ -32,6 +32,8 @@ function subtitleFor(id: string): string {
       return copy.subtitleMoveDown
     case 'layout:zoom':
       return copy.subtitleZoom
+    case 'graph:reset-zoom':
+      return copy.subtitleGraph
     case 'layout:close_view':
       return copy.subtitleCloseView
     case 'layout:split-left':

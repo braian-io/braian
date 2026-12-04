@@ -89,6 +89,13 @@ describe('follow-up focus ring', () => {
     expect(css).not.toMatch(/\.pane-tab-open:focus-visible[^{]*\{[^}]*outline:\s*none/)
   })
 
+  it('draws a high-contrast ring on graph nodes', () => {
+    const ring = rule('.graph-focus-ring')
+    expect(ring).toContain('border: 2px solid var(--text)')
+    expect(ring).toContain('0 0 0 3px var(--bg)')
+    expect(ring).toContain('0 0 0 6px var(--accent)')
+  })
+
   it('keeps the strong accent ring on search focus, not on hover', () => {
     const hover = rule('.search-field:hover:not(:focus-within)')
     expect(hover).toContain('background: var(--hover)')

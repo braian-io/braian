@@ -40,6 +40,7 @@ const specs = [
   'e2e/row128f-graph-camera.spec.ts',
   'e2e/row128g-graph-menu-fit.spec.ts',
   'e2e/row226-graph-fixes.spec.ts',
+  'e2e/row223-graph-keyboard.spec.ts',
   'e2e/row243-graph-fit.spec.ts',
   'e2e/row251-220-graph-full-toolbar.spec.ts',
   'e2e/history.spec.ts',

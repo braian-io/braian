@@ -9,7 +9,7 @@ import { Portal } from './components/ui/portal'
 import { MetaChip } from './chips'
 import { readFrecency, touch } from './frecency'
 import { copy, uiLanguage } from './i18n'
-import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerRows, resolveTypeTokens, visibleText, type LinkDirection, type LinkHit } from './link-choices'
+import { filterLinkCandidates, linkEndLabel, linkHitFromDocument, linkPaletteItem, linkPickerEmptyKind, linkPickerRows, resolveTypeTokens, visibleText, type LinkDirection, type LinkHit } from './link-choices'
 import { pushLinkUi } from './link-ui'
 import { paletteKeyEffect, type PaletteKeyEffect } from './palette-core'
 import { groupTitle, readPaletteMemory, rememberPaletteItem, resultAnnouncement, type PaletteItem } from './palette-model'
@@ -71,14 +71,17 @@ export function LinkObjectPicker({
     enabled: debounced.trim().length > 0,
   })
   const excluded = useMemo(() => new Set(excludeIds && excludeIds.length > 0 ? excludeIds : [sourceId]), [excludeIds, sourceId])
-  const hits = useMemo(() => {
-    const rows = ((found.data?.hits as Json[]) ?? [])
+  const rawHits = useMemo(() => {
+    return ((found.data?.hits as Json[]) ?? [])
       .map((hit) => linkHitFromDocument((hit.document as Json) ?? hit, defs))
       .filter((hit): hit is LinkHit => hit != null)
-    return filterLinkCandidates(rows, targetTypes, excluded)
-  }, [found.data, defs, excluded, targetTypes])
+  }, [found.data, defs])
+  const hits = useMemo(
+    () => filterLinkCandidates(rawHits, targetTypes, excluded),
+    [rawHits, excluded, targetTypes],
+  )
   const frecency = useMemo(() => readFrecency(), [query])
-  const memory = useMemo(
+  const remembered = useMemo(
     () =>
       filterLinkCandidates(
         readPaletteMemory().map((item) => ({
@@ -88,13 +91,28 @@ export function LinkObjectPicker({
         })),
         targetTypes,
         new Set(),
-      ).filter((item) => !excluded.has(selectedId(item) ?? '')),
-    [query, excluded, targetTypes],
+      ),
+    [query, targetTypes],
+  )
+  const memory = useMemo(
+    () => remembered.filter((item) => !excluded.has(selectedId(item) ?? '')),
+    [remembered, excluded],
   )
   const rows = useMemo(
     () => linkPickerRows({ hits, query: debounced, frecency, memory, defs }),
     [hits, debounced, frecency, memory, defs],
   )
+  const excludedMatchCount = useMemo(() => {
+    const allowed = targetTypes.length > 0 ? new Set(targetTypes) : null
+    const typed = (hit: { id: string; typeKey?: string }) =>
+      excluded.has(hit.id) && (!allowed || (hit.typeKey != null && allowed.has(hit.typeKey)))
+    if (debounced.trim()) return rawHits.filter(typed).length
+    return remembered.filter((item) => {
+      const id = selectedId(item)
+      return Boolean(id && excluded.has(id))
+    }).length
+  }, [debounced, rawHits, remembered, excluded, targetTypes])
+  const emptyKind = !found.isFetching ? linkPickerEmptyKind({ query: debounced, rowCount: rows.length, excludedMatchCount }) : null
   useEffect(() => {
     setActive(rows.length > 0 ? 0 : -1)
   }, [rows])
@@ -154,7 +172,6 @@ export function LinkObjectPicker({
     if (effect.type === 'activate') choose(rows[effect.index])
   }
 
-  const showEmpty = debounced.trim().length > 0 && !found.isFetching && rows.length === 0
   return (
     <Portal>
       <div
@@ -210,7 +227,10 @@ export function LinkObjectPicker({
             {resultAnnouncement(rows.length, debounced)}
           </div>
           <CommandList id="link-picker-list" role="listbox">
-            {showEmpty ? (
+            {emptyKind === 'already-linked' ? (
+              <p className="palette-empty" data-testid="link-picker-empty">{copy.linkAlreadyLinked}</p>
+            ) : null}
+            {emptyKind === 'no-results' ? (
               <p className="palette-empty" data-testid="link-picker-empty">{copy.noResultsFor.replace('{query}', debounced.trim())}</p>
             ) : null}
             {rows.length > 0 ? <div className="palette-heading">{rows[0]?.group === 'recent' ? groupTitle.recent : groupTitle.search}</div> : null}
