@@ -107,6 +107,10 @@ function target(
   return copy.dataModel
 }
 
+function say(template: string, values: Record<string, string> = {}) {
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (token, key: string) => values[key] ?? token)
+}
+
 function allowedTreesSentence(defs: Json | undefined, typeKey: string, tokens: string[]): string {
   const names = tokens.map((token) => label(structureRecord(defs, token)?.labels)).filter(Boolean)
   return `${copy.allowedTreesFor} ${typeName(defs, typeKey)}: ${names.length > 0 ? names.join(', ') : copy.none}`
@@ -127,179 +131,175 @@ export function modelStepSentence(step: Json, defs: Json | undefined): string {
       const display = typeName(defs, typeKey)
       const singular = text(step.singular)
       const plural = text(step.plural)
-      if (singular) parts.push(`Set the singular name of ${display} to ${singular}`)
-      if (plural) parts.push(`Set the plural name of ${display} to ${plural}`)
+      if (singular) parts.push(say(copy.stepSetSingular, { name: display, value: singular }))
+      if (plural) parts.push(say(copy.stepSetPlural, { name: display, value: plural }))
       if (step.structures !== undefined) parts.push(allowedTreesSentence(defs, typeKey, list(step.structures)))
-      if (step.defaults !== undefined) parts.push(`Update defaults for ${display}`)
-      return parts.join('. ') || `Update type ${display}`
+      if (step.defaults !== undefined) parts.push(say(copy.stepUpdateDefaults, { name: display }))
+      return parts.join('. ') || say(copy.stepUpdateType, { name: display })
     }
     case 'create_type': {
       const display = text(step.label) || typeName(defs, String(step.key ?? ''))
-      return `Create type ${display}`
+      return say(copy.stepCreateType, { name: display })
     }
     case 'create_link_type': {
       const display = text(step.label) || linkTypeName(defs, String(step.key ?? ''))
-      return `Create link type ${display}`
+      return say(copy.stepCreateLinkType, { name: display })
     }
     case 'update_link_type': {
       const display = text(step.label) || linkTypeName(defs, String(step.key ?? ''))
-      return `Update link type ${display}`
+      return say(copy.stepUpdateLinkType, { name: display })
     }
     case 'delete_link_type':
-      return `Delete link type ${linkTypeName(defs, String(step.key ?? ''))}`
+      return say(copy.stepDeleteLinkType, { name: linkTypeName(defs, String(step.key ?? '')) })
     case 'delete_type':
-      return `Delete type ${typeName(defs, String(step.key ?? ''))}`
+      return say(copy.stepDeleteType, { name: typeName(defs, String(step.key ?? '')) })
     case 'create_attribute': {
       const display = text(step.label) || attributeName(defs, String(step.key ?? ''))
-      return `Create attribute ${display}`
+      return say(copy.stepCreateAttribute, { name: display })
     }
     case 'attach_attribute':
-      return `Add ${attributeName(defs, String(step.attribute ?? ''))} to ${target(
-        defs,
-        String(step.type_key ?? ''),
-        String(step.structure ?? ''),
-        String(step.group ?? ''),
-      )}`
+      return say(copy.stepAddTo, {
+        name: attributeName(defs, String(step.attribute ?? '')),
+        target: target(defs, String(step.type_key ?? ''), String(step.structure ?? ''), String(step.group ?? '')),
+      })
     case 'detach_attribute':
-      return `Remove ${attributeName(defs, String(step.attribute ?? ''))} from ${target(
-        defs,
-        String(step.type_key ?? ''),
-        String(step.structure ?? ''),
-        String(step.group ?? ''),
-      )}`
+      return say(copy.stepRemoveFrom, {
+        name: attributeName(defs, String(step.attribute ?? '')),
+        target: target(defs, String(step.type_key ?? ''), String(step.structure ?? ''), String(step.group ?? '')),
+      })
     case 'delete_attribute':
-      return `Delete attribute ${attributeName(defs, String(step.key ?? ''))}`
+      return say(copy.stepDeleteAttribute, { name: attributeName(defs, String(step.key ?? '')) })
     case 'add_attribute':
-      return `Add ${attributeName(defs, String(step.attribute ?? ''))} to ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.class_key ?? step.group ?? ''),
-      )}`
+      return say(copy.stepAddTo, {
+        name: attributeName(defs, String(step.attribute ?? '')),
+        target: groupName(defs, String(step.structure ?? ''), String(step.class_key ?? step.group ?? '')),
+      })
     case 'remove_attribute':
-      return `Remove ${attributeName(defs, String(step.attribute ?? ''))} from ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.class_key ?? step.group ?? ''),
-      )}`
+      return say(copy.stepRemoveFrom, {
+        name: attributeName(defs, String(step.attribute ?? '')),
+        target: groupName(defs, String(step.structure ?? ''), String(step.class_key ?? step.group ?? '')),
+      })
     case 'reorder_attributes':
-      return `Reorder attributes in ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.class_key ?? step.group ?? ''),
-      )}`
+      return say(copy.stepReorderIn, {
+        name: groupName(defs, String(step.structure ?? ''), String(step.class_key ?? step.group ?? '')),
+      })
     case 'reorder_type_attributes':
-      return `Reorder attributes on ${typeName(defs, typeKey)}`
+      return say(copy.stepReorderOn, { name: typeName(defs, typeKey) })
     case 'move_class':
-      return `Move ${groupName(defs, String(step.structure ?? ''), String(step.class_key ?? ''))} to ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.group ?? ''),
-      )}`
+      return say(copy.stepMoveTo, {
+        name: groupName(defs, String(step.structure ?? ''), String(step.class_key ?? '')),
+        target: groupName(defs, String(step.structure ?? ''), String(step.group ?? '')),
+      })
     case 'set_parent':
-      return `Set the parent of ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.class_key ?? step.group ?? ''),
-      )}`
+      return say(copy.stepSetParent, {
+        name: groupName(defs, String(step.structure ?? ''), String(step.class_key ?? step.group ?? '')),
+      })
     case 'create_group':
     case 'create_class': {
       const display = text(step.label) || groupName(defs, String(step.structure ?? ''), String(step.group ?? step.class_key ?? ''))
-      return `Add group ${display} to ${structureName(defs, String(step.structure ?? ''))}`
+      return say(copy.stepAddGroupTo, { name: display, target: structureName(defs, String(step.structure ?? '')) })
     }
     case 'rename_group': {
       const display = text(step.label) || groupName(defs, String(step.structure ?? ''), String(step.group ?? ''))
-      return `Rename group to ${display}`
+      return say(copy.stepRenameGroupTo, { name: display })
     }
     case 'move_group': {
       const display = groupName(defs, String(step.structure ?? ''), String(step.group ?? ''))
       const parent = text(step.parent)
         ? groupName(defs, String(step.structure ?? ''), String(step.parent))
         : copy.structureRoot
-      return `Move ${display} under ${parent}`
+      return say(copy.stepMoveUnder, { name: display, parent })
     }
     case 'delete_group':
-      return `Delete group ${groupName(defs, String(step.structure ?? ''), String(step.group ?? ''))}`
+      return say(copy.stepDeleteGroup, {
+        name: groupName(defs, String(step.structure ?? ''), String(step.group ?? '')),
+      })
     case 'duplicate_group': {
       const display = groupName(defs, String(step.structure ?? ''), String(step.group ?? ''))
-      return `Duplicate group ${display}`
+      return say(copy.stepDuplicateGroup, { name: display })
     }
     case 'create_structure': {
       const display = text(step.label) || structureName(defs, String(step.key ?? ''))
-      return `Create structure ${display}`
+      return say(copy.stepCreateStructure, { name: display })
     }
     case 'rename_structure':
     case 'update_structure':
-      return `Rename structure to ${text(step.label) || structureName(defs, String(step.structure ?? ''))}`
+      return say(copy.stepRenameStructureTo, {
+        name: text(step.label) || structureName(defs, String(step.structure ?? '')),
+      })
     case 'delete_structure':
-      return `Delete structure ${structureName(defs, String(step.structure ?? ''))}`
+      return say(copy.stepDeleteStructureNamed, { name: structureName(defs, String(step.structure ?? '')) })
     case 'create_value_list': {
       const display = text(step.label) || valueListName(defs, String(step.key ?? ''))
-      return `Create value list ${display}`
+      return say(copy.stepCreateValueList, { name: display })
     }
     case 'update_value_list':
-      return `Update value list ${valueListName(defs, String(step.key ?? ''))}`
+      return say(copy.stepUpdateValueList, { name: valueListName(defs, String(step.key ?? '')) })
     case 'delete_value_list':
-      return `Delete value list ${valueListName(defs, String(step.key ?? ''))}`
+      return say(copy.stepDeleteValueList, { name: valueListName(defs, String(step.key ?? '')) })
     case 'delete_value_option':
-      return `Delete option ${optionName(
-        defs,
-        String(step.list ?? ''),
-        String(step.option ?? ''),
-      )} from ${valueListName(defs, String(step.list ?? ''))}`
+      return say(copy.stepDeleteOptionFrom, {
+        name: optionName(defs, String(step.list ?? ''), String(step.option ?? '')),
+        list: valueListName(defs, String(step.list ?? '')),
+      })
     case 'create_unit_family': {
       const display = text(step.label) || unitFamilyName(defs, String(step.key ?? ''))
-      return `Create unit family ${display}`
+      return say(copy.stepCreateUnitFamily, { name: display })
     }
     case 'update_unit_family':
-      return `Update unit family ${unitFamilyName(defs, String(step.key ?? ''))}`
+      return say(copy.stepUpdateUnitFamily, { name: unitFamilyName(defs, String(step.key ?? '')) })
     case 'delete_unit_family':
-      return `Delete unit family ${unitFamilyName(defs, String(step.key ?? ''))}`
+      return say(copy.stepDeleteUnitFamily, { name: unitFamilyName(defs, String(step.key ?? '')) })
     case 'delete_unit':
-      return `Delete unit ${text(step.unit) || copy.unit} from ${unitFamilyName(defs, String(step.family ?? ''))}`
+      return say(copy.stepDeleteUnitFrom, {
+        name: text(step.unit) || copy.unit,
+        family: unitFamilyName(defs, String(step.family ?? '')),
+      })
     case 'rename_type_key':
-      return `Rename the key of ${typeName(defs, String(step.key ?? ''))} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, { name: typeName(defs, String(step.key ?? '')), key: text(step.new_key) })
     case 'rename_attribute_key':
-      return `Rename the key of ${attributeName(defs, String(step.key ?? ''))} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, { name: attributeName(defs, String(step.key ?? '')), key: text(step.new_key) })
     case 'rename_structure_key':
-      return `Rename the key of ${structureName(defs, String(step.structure ?? ''))} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, { name: structureName(defs, String(step.structure ?? '')), key: text(step.new_key) })
     case 'rename_group_key':
-      return `Rename the key of ${groupName(
-        defs,
-        String(step.structure ?? ''),
-        String(step.group ?? ''),
-      )} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, {
+        name: groupName(defs, String(step.structure ?? ''), String(step.group ?? '')),
+        key: text(step.new_key),
+      })
     case 'rename_value_list_key':
-      return `Rename the key of ${valueListName(defs, String(step.key ?? ''))} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, { name: valueListName(defs, String(step.key ?? '')), key: text(step.new_key) })
     case 'rename_unit_family_key':
-      return `Rename the key of ${unitFamilyName(defs, String(step.key ?? ''))} to ${text(step.new_key)}`
+      return say(copy.stepRenameKeyOf, { name: unitFamilyName(defs, String(step.key ?? '')), key: text(step.new_key) })
     case 'upsert_attribute': {
       const attribute = rec(step.attribute)
-      return `Save attribute ${label(attribute?.labels) || copy.attribute}`
+      return say(copy.stepSaveAttribute, { name: label(attribute?.labels) || copy.attribute })
     }
     case 'upsert_type': {
       const objectType = rec(step.object_type)
-      return `Save type ${label(objectType?.singular) || label(objectType?.labels) || copy.objectType}`
+      return say(copy.stepSaveType, { name: label(objectType?.singular) || label(objectType?.labels) || copy.objectType })
     }
     case 'upsert_structure': {
       const structure = rec(step.structure)
-      return `Save structure ${label(structure?.labels) || copy.structure}`
+      return say(copy.stepSaveStructure, { name: label(structure?.labels) || copy.structure })
     }
     case 'upsert_unit_family': {
       const family = rec(step.family)
-      return `Save unit family ${label(family?.labels) || text(family?.dimension) || copy.newUnitFamily}`
+      return say(copy.stepSaveUnitFamily, {
+        name: label(family?.labels) || text(family?.dimension) || copy.newUnitFamily,
+      })
     }
     case 'upsert_catalog':
-      return 'Save catalog'
+      return copy.stepSaveCatalog
     case 'delete_catalog':
-      return 'Delete catalog'
+      return copy.stepDeleteCatalog
     case 'upsert_workspace_template':
-      return 'Save workspace template'
+      return copy.stepSaveWorkspaceTemplate
     case 'delete_workspace_template':
-      return 'Delete workspace template'
+      return copy.stepDeleteWorkspaceTemplate
     case 'set_languages':
-      return 'Update languages'
+      return copy.stepUpdateLanguages
     default:
-      return 'Change the data model'
+      return copy.stepChangeDataModel
   }
 }
 

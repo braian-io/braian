@@ -12,6 +12,7 @@ import {
 } from './qualifiers'
 import { makeViewColumn, withReplacedQualifier, type ViewColumn } from './columns'
 import { fieldHaystack } from './field-search'
+import { copy } from '../i18n'
 
 export type PeerPickOption = {
   id: string
@@ -98,7 +99,7 @@ function rootFrame(fields: FieldDef[]): FieldsFrame {
   return {
     kind: 'fields',
     fields,
-    label: 'Fields',
+    label: copy.fieldsRoot,
     pathIds: [],
     pathNames: [],
     viaMany: false,
@@ -357,7 +358,7 @@ export function FieldsMode({ open, columns, fields: catalog, onClose, onToggleCo
   })
 
   const top = stack[stack.length - 1]!
-  const crumbParts = ['Fields', ...top.crumbs]
+  const crumbParts = [copy.fieldsRoot, ...top.crumbs]
 
   const rows: Row[] = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -648,7 +649,7 @@ export function FieldsMode({ open, columns, fields: catalog, onClose, onToggleCo
             viaMany: true,
             applied: frame.editing!.qualifiers,
             pendingLeaf: leaf,
-            crumbs: [...frame.crumbs, 'Specific'],
+            crumbs: [...frame.crumbs, cardinalityCrumbLabel('specific')],
             editing: editingColumn ?? frame.editing,
           },
         ])
@@ -674,16 +675,16 @@ export function FieldsMode({ open, columns, fields: catalog, onClose, onToggleCo
             viaMany: true,
             linkQualifiers: [
               ...frame.applied.filter((q) => q.kind !== 'cardinality'),
-              { kind: 'cardinality', optionId: 'specific', label: 'Specific' },
+              { kind: 'cardinality', optionId: 'specific', label: cardinalityCrumbLabel('specific') },
             ],
-            crumbs: [...frame.crumbs, 'Specific'],
+            crumbs: [...frame.crumbs, cardinalityCrumbLabel('specific')],
           },
         ])
         setQuery('')
         setActive(
           focusIndexForFields(frame.field.link!.peerFields, frame.pathIds, [
             ...frame.applied.filter((q) => q.kind !== 'cardinality'),
-            { kind: 'cardinality', optionId: 'specific', label: 'Specific' },
+            { kind: 'cardinality', optionId: 'specific', label: cardinalityCrumbLabel('specific') },
           ]),
         )
         return

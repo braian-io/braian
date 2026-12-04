@@ -1,6 +1,7 @@
 /** Pure import helpers. The screen and the tests share these. */
 
 import { textValue } from '../api'
+import { copy } from '../i18n'
 
 /** Draft/preview cells use plain strings; `before` for measures is often `{ value, unit? }`. */
 export function importCellText(value: unknown): string {
@@ -32,9 +33,9 @@ export function isFileDrag(types: Iterable<string>): boolean {
 
 export function firstDroppedFile(names: string[]): { name: string; notice: string } | { error: string } {
   const [name, ...rest] = names
-  if (!name) return { error: 'Only .xlsx, .xls and .csv can be imported' }
-  if (!acceptsFile(name)) return { error: 'Only .xlsx, .xls and .csv can be imported' }
-  const notice = rest.length > 0 ? `One file at a time — importing ${name}` : ''
+  if (!name) return { error: copy.importOnlySpreadsheet }
+  if (!acceptsFile(name)) return { error: copy.importOnlySpreadsheet }
+  const notice = rest.length > 0 ? copy.importOneFile.replace('{name}', name) : ''
   return { name, notice }
 }
 
@@ -67,13 +68,14 @@ export function matchBanner(columns: ColumnLine[]): { matched: number; total: nu
 
 export function matchSummary(columns: ColumnLine[]): string {
   const { matched, total, marked } = matchBanner(columns)
-  if (total === 0) return 'No columns in this file.'
+  if (total === 0) return copy.importNoColumns
   if (marked === 0 && matched === total) {
-    return total === 1 ? 'The column is mapped.' : `All ${total} columns are mapped.`
+    return total === 1 ? copy.importColumnMapped : copy.importAllColumnsMapped.replace('{total}', String(total))
   }
-  if (marked === 0) return `${matched} of ${total} columns are mapped.`
-  const look = marked === 1 ? '1 needs a look' : `${marked} need a look`
-  return `${matched} of ${total} columns are mapped. ${look}.`
+  const mapped = copy.importColumnsMapped.replace('{matched}', String(matched)).replace('{total}', String(total))
+  if (marked === 0) return mapped
+  const look = marked === 1 ? copy.importNeedsLook : copy.importNeedLook.replace('{count}', String(marked))
+  return `${mapped} ${look}.`
 }
 
 export function mappingRank(column: ColumnLine | undefined): number {

@@ -3,7 +3,7 @@ import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { Kbd } from './components/ui/kbd'
 import { copy } from './i18n'
-import { shortcuts } from './shortcuts'
+import { shortcutText, shortcuts } from './shortcuts'
 
 export function HelpDialog({ onClose, placeholder }: { onClose: () => void; placeholder: string }) {
   const opener = useRef<HTMLElement | null>(
@@ -28,7 +28,7 @@ export function HelpDialog({ onClose, placeholder }: { onClose: () => void; plac
         <p><Kbd>Ctrl</Kbd>+<Kbd>K</Kbd> {placeholder}</p>
         {rows.map((item) => (
           <p key={item.id} data-shortcut-id={item.id}>
-            <Kbd>{item.chord}</Kbd> {item.description}
+            <Kbd>{item.chord}</Kbd> {shortcutText(item)}
           </p>
         ))}
         <Button type="button" variant="default" onClick={onClose}>{copy.close}</Button>

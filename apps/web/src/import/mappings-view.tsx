@@ -26,7 +26,7 @@ function sourceSummary(row: Saved) {
   const count = Array.isArray(row.columns) ? row.columns.length : 0
   const shown = headers.slice(0, 4).join(', ')
   const extra = headers.length > 4 ? ` +${headers.length - 4}` : ''
-  const mapped = count === 1 ? '1 column' : `${count} columns`
+  const mapped = count === 1 ? copy.importOneColumn : copy.importColumnCount.replace('{count}', String(count))
   return shown ? `${shown}${extra} · ${mapped}` : mapped
 }
 
@@ -57,7 +57,7 @@ export function ImportMappingsView({ view, workspace }: { view: { state?: unknow
       setError('')
       void refresh()
     },
-    onError: (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Rename failed'),
+    onError: (reason: unknown) => setError(reason instanceof Error ? reason.message : copy.importRenameFailed),
     onSettled: (_data, _error, item) =>
       setDrafts((current) => {
         const { [item.id]: _removed, ...rest } = current
@@ -71,7 +71,7 @@ export function ImportMappingsView({ view, workspace }: { view: { state?: unknow
       setPending(null)
       void refresh()
     },
-    onError: (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Delete failed'),
+    onError: (reason: unknown) => setError(reason instanceof Error ? reason.message : copy.importDeleteFailed),
   })
   const all = (list.data?.mappings ?? []) as Saved[]
   const columns: Array<StandardColumn<Saved>> = [
@@ -82,7 +82,7 @@ export function ImportMappingsView({ view, workspace }: { view: { state?: unknow
       truncate: true,
       read: (row) => row.name,
       write: (row, value) => ({ ...row, name: value }),
-      validate: (value) => (value.trim() ? undefined : 'Give the mapping a name.'),
+      validate: (value) => (value.trim() ? undefined : copy.importMappingName),
     },
     {
       id: 'source',

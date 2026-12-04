@@ -681,8 +681,8 @@ function Pane({ frame, leaf }: { frame: Frame; leaf: Leaf }) {
                     type="button"
                     variant="icon"
                     className="tab-x"
-                    aria-label="Close tab"
-                    title={`Close ${title}`}
+                    aria-label={copy.closeTab}
+                    title={copy.closeNamed.replace('{name}', title)}
                     data-testid={`close-tab-${id}`}
                     onClick={(event) => {
                       event.stopPropagation()

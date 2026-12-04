@@ -77,7 +77,7 @@ export function newFromTemplateRootItem(): PaletteItem {
     id: 'workspace:new',
     group: 'views',
     title: `${copy.newWorkspace} ›`,
-    subtitle: 'Create or open a workspace from a template',
+    subtitle: copy.newFromTemplateSubtitle,
     keywords: ['new', 'template', 'workspace', 'tab', 'create'],
   }
 }
@@ -107,7 +107,7 @@ export function templatePaletteItem(
     id: `template:${template.id}`,
     group: 'views',
     title: template.name,
-    subtitle: open ? `Open existing · ${summary}` : `Create · ${summary}`,
+    subtitle: (open ? copy.openExistingSummary : copy.createSummary).replace('{summary}', summary),
     keywords: ['template', template.id, template.name, open ? 'open' : 'create'],
   }
 }
@@ -117,7 +117,7 @@ export function savedTemplatePaletteItem(template: SavedWorkspaceTemplate): Pale
     id: `saved-template:${template.key}`,
     group: 'views',
     title: template.name,
-    subtitle: 'Create · Saved workspace template',
+    subtitle: copy.createSavedTemplate,
     keywords: ['template', 'saved', 'workspace', template.key, template.name, 'create'],
   }
 }

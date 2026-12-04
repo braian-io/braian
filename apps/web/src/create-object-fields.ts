@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import { copy } from './i18n'
 import { attributeRows } from './model-view'
 
 export type CreateObjectField = {
@@ -105,7 +106,7 @@ export function createObjectFieldValues(fields: CreateObjectField[], draft: Reco
 function fallbackField(key: 'number' | 'name'): CreateObjectField {
   return {
     key,
-    label: key === 'number' ? 'Number' : 'Name',
+    label: key === 'number' ? copy.number : copy.name,
     kind: key === 'number' ? 'number' : 'text',
     form: '',
     languageDependent: key === 'name',

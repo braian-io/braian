@@ -1,7 +1,9 @@
+import { copy } from './i18n'
+
 export function humanizeLive(raw: string, typeName?: string): string {
   const text = raw.trim()
   if (!text.startsWith('{') && !text.startsWith('[')) {
-    return text.includes('live') ? text : `live · ${text}`
+    return text.includes('live') ? text : copy.liveLine.replace('{text}', text)
   }
   try {
     const event = JSON.parse(text) as Record<string, unknown>
@@ -9,27 +11,34 @@ export function humanizeLive(raw: string, typeName?: string): string {
     const key = typeof event.key === 'string' ? event.key : ''
     const kind = typeof event.type === 'string' ? event.type : ''
     const name = typeName?.trim()
-    if (op === 'create') return `live · Created ${name || kind || 'object'}${key ? ` ${key}` : ''}`
-    if (op === 'update') return `live · Updated ${name ? `${name}${key ? ` ${key}` : ''}` : key || kind || 'an object'}`
-    if (op === 'delete') return `live · Removed ${name ? `${name}${key ? ` ${key}` : ''}` : key || 'an object'}`
+    const withKey = (base: string) => `${base}${key ? ` ${key}` : ''}`
+    if (op === 'create') return copy.liveCreated.replace('{subject}', withKey(name || kind || copy.liveObject))
+    if (op === 'update') {
+      const subject = name ? withKey(name) : key || kind || copy.liveAnObject
+      return copy.liveUpdated.replace('{subject}', subject)
+    }
+    if (op === 'delete') {
+      const subject = name ? withKey(name) : key || copy.liveAnObject
+      return copy.liveRemoved.replace('{subject}', subject)
+    }
     if (op === 'bulk_summary') {
       const count = typeof event.count === 'number' ? event.count : 0
-      return `live · Bulk update (${count})`
+      return copy.liveBulk.replace('{count}', String(count))
     }
     if (op === 'lagged') {
       const skipped = typeof event.skipped === 'number' ? event.skipped : 0
-      return `live · Skipped ${skipped} events`
+      return copy.liveSkipped.replace('{count}', String(skipped))
     }
     if (op === 'job') {
       const status = typeof event.status === 'string' ? event.status : 'running'
       const done = typeof event.done === 'number' ? event.done : 0
       const total = typeof event.total === 'number' ? event.total : 0
-      return `live · Job ${status} ${done}/${total}`
+      return copy.liveJob.replace('{status}', status).replace('{done}', String(done)).replace('{total}', String(total))
     }
     if (op === 'import') return ''
-    return `live · ${op}${key ? ` ${key}` : ''}`
+    return copy.liveLine.replace('{text}', `${op}${key ? ` ${key}` : ''}`)
   } catch {
-    return `live · ${text}`
+    return copy.liveLine.replace('{text}', text)
   }
 }
 

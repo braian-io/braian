@@ -6,6 +6,8 @@ export type PaletteFrame = {
   rows: PaletteItem[]
   /** Param type from the operation schema: `view`, `workspace`, `object`, or a type key. */
   paramType?: string
+  /** Sub-list that is not an operation argument, such as the structure tree picker. */
+  list?: 'structures'
 }
 
 export type PaletteMode = 'list' | 'ai' | 'fields'

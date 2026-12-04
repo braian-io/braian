@@ -1,3 +1,4 @@
+import { copy } from './i18n'
 import { readUiContext } from './ui-context'
 import type { ClientLogEntry } from './feedback-log'
 import { formatLogPreview, sanitizeRoute, sanitizeText } from './feedback-log'
@@ -104,18 +105,19 @@ export function screenshotDataUrl(base64: string | null): string | null {
 }
 
 export function formatFeedbackPreview(context: FeedbackContext, log?: ClientLogEntry[] | null): string {
+  const fill = (template: string, value: string) => template.replace('{value}', value)
   const lines = [
-    `Route: ${context.route}`,
-    `Link: ${context.link}`,
-    `Build: ${context.build}`,
-    context.workspace ? `Workspace: ${context.workspace.name} (${context.workspace.id})` : 'Workspace: —',
-    context.view ? `View: ${context.view.title} (${context.view.type})` : 'View: —',
+    fill(copy.feedbackRoute, context.route),
+    fill(copy.feedbackLink, context.link),
+    fill(copy.feedbackBuild, context.build),
+    context.workspace ? fill(copy.feedbackWorkspace, `${context.workspace.name} (${context.workspace.id})`) : copy.feedbackWorkspaceEmpty,
+    context.view ? fill(copy.feedbackView, `${context.view.title} (${context.view.type})`) : copy.feedbackViewEmpty,
     context.object
-      ? `Object: ${context.object.title || context.object.key || context.object.id} · ${context.object.type} (${context.object.id})`
-      : 'Object: —',
-    `Filter: ${context.search.filter || '—'}`,
-    `Sort: ${context.search.sort || '—'}`,
-    `User: ${context.user.handle} (${context.user.role})`,
+      ? fill(copy.feedbackObject, `${context.object.title || context.object.key || context.object.id} · ${context.object.type} (${context.object.id})`)
+      : copy.feedbackObjectEmpty,
+    fill(copy.feedbackFilter, context.search.filter || '—'),
+    fill(copy.feedbackSort, context.search.sort || '—'),
+    fill(copy.feedbackUser, `${context.user.handle} (${context.user.role})`),
   ]
   if (log) lines.push('', formatLogPreview(log))
   return lines.join('\n')

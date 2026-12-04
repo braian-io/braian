@@ -110,13 +110,13 @@ export function writeErrorMessage(error: unknown, quiet?: QuietWrite): string | 
     if (fromBody) return fromBody
     const statusText = error.message.trim()
     if (statusText) return statusText
-    return error.status ? `HTTP ${error.status}` : 'The write failed'
+    return error.status ? `HTTP ${error.status}` : copy.writeFailed
   }
   if (error instanceof Error) {
     const message = error.message.trim()
-    return message || 'The write failed'
+    return message || copy.writeFailed
   }
-  return 'The write failed'
+  return copy.writeFailed
 }
 
 /** Record a failed write for the status bar. Returns the text, or null when suppressed. */

@@ -31,7 +31,6 @@ import { isLanguageRoot, languageSubmenuRows, parseLanguageChoice } from './pale
 import {
   isOpenStructureSubmenuFrame,
   isOpenStructureRoot,
-  OPEN_STRUCTURE_EMPTY_MESSAGE,
   openStructureRootItem,
   openStructureSubmenuRows,
   parseOpenStructureChoice,
@@ -467,7 +466,7 @@ export function CommandPalette({
         id: 'selections',
         group: 'views' as const,
         title: `${copy.assortments} ›`,
-        subtitle: 'Saved selections for this type',
+        subtitle: copy.savedSelectionsForType,
         keywords: ['assortment', 'selection'],
       },
       {
@@ -504,8 +503,8 @@ export function CommandPalette({
             group: 'object' as const,
             title: copy.deleteMenu,
             subtitle: deleteIds.length > 1
-              ? `Move ${deleteIds.length} objects to Trash`
-              : 'Move the selected object to Trash',
+              ? copy.moveObjectsToTrash.replace('{count}', String(deleteIds.length))
+              : copy.moveObjectToTrash,
             keywords: ['delete', 'remove', 'trash'],
           }]
         : []),
@@ -515,7 +514,7 @@ export function CommandPalette({
             id: 'model:delete-group',
             group: 'model' as const,
             title: copy.deleteMenu,
-            subtitle: 'Delete the selected structure group',
+            subtitle: copy.deleteSelectedGroup,
             keywords: ['delete', 'remove', 'group'],
           }]
         : []),
@@ -850,6 +849,7 @@ export function CommandPalette({
       onPrepareOpenStructure?.()
       setStack((current) => [...current, {
         label: item.title,
+        list: 'structures',
         rows: openStructureSubmenuRows(defs.data),
       }])
       setQuery('')
@@ -1390,9 +1390,9 @@ export function CommandPalette({
     if (item.entity || item.group === 'search' || id.startsWith('hit:')) {
       const objectId = id.startsWith('hit:') ? id.slice(4) : id
       return [
-        { id: `open:${objectId}`, sourceId: objectId, group: 'object', title: 'Open', subtitle: 'Select this object', kbd: 'Enter' },
-        { id: `right:${objectId}`, sourceId: objectId, group: 'object', title: 'Open to the right', subtitle: 'Split the pane', kbd: 'Ctrl+Enter' },
-        { id: `copy:${objectId}`, sourceId: objectId, group: 'object', title: 'Copy id', subtitle: objectId },
+        { id: `open:${objectId}`, sourceId: objectId, group: 'object', title: copy.open, subtitle: copy.selectThisObject, kbd: 'Enter' },
+        { id: `right:${objectId}`, sourceId: objectId, group: 'object', title: copy.placeRight, subtitle: copy.splitThePane, kbd: 'Ctrl+Enter' },
+        { id: `copy:${objectId}`, sourceId: objectId, group: 'object', title: copy.copyId, subtitle: objectId },
       ]
     }
     if (id.startsWith('view:') || id.startsWith('workspace:')) {
@@ -1401,15 +1401,21 @@ export function CommandPalette({
           id: `place:${id}:${zone}`,
           sourceId: id,
           group: 'views' as const,
-          title: `Place ${zone}`,
-          subtitle: 'Dock the view in that zone',
+          title: zone === 'left'
+            ? copy.placeZoneLeft
+            : zone === 'right'
+              ? copy.placeZoneRight
+              : zone === 'top'
+                ? copy.placeZoneTop
+                : copy.placeZoneBottom,
+          subtitle: copy.dockViewInZone,
         })),
         {
           id: `place:${id}:center`,
           sourceId: id,
           group: 'views' as const,
-          title: 'New tab',
-          subtitle: 'Add the view as a tab',
+          title: copy.newTab,
+          subtitle: copy.addViewAsTab,
         },
       ]
     }
@@ -1596,8 +1602,8 @@ export function CommandPalette({
     if (!host) {
       return (
         <div className="palette" role="dialog" data-testid="command-palette">
-          <p className="muted">Open an object table to select fields.</p>
-          <Button type="button" variant="default" onClick={onClose}>Close</Button>
+          <p className="muted">{copy.openObjectTableForFields}</p>
+          <Button type="button" variant="default" onClick={onClose}>{copy.close}</Button>
         </div>
       )
     }
@@ -1691,10 +1697,10 @@ export function CommandPalette({
         ) : (
             <CommandList ref={paletteListRef} id="palette-list" data-testid="palette-list" role="listbox">
               {showEmpty ? (
-                <p className="palette-empty" data-testid="palette-empty">No results for &quot;{query.trim()}&quot;</p>
+                <p className="palette-empty" data-testid="palette-empty">{copy.noResultsFor.replace('{query}', query.trim())}</p>
               ) : null}
               {showOpenStructureEmpty ? (
-                <p className="palette-empty" data-testid="palette-open-structure-empty">{OPEN_STRUCTURE_EMPTY_MESSAGE}</p>
+                <p className="palette-empty" data-testid="palette-open-structure-empty">{copy.openStructureEmpty}</p>
               ) : null}
               {groups.map((group) => (
                 <div key={group.name} className="palette-group">
@@ -1804,7 +1810,7 @@ function buildCatalog(
           id: 'suggestions:review',
           group: 'views' as const,
           title: suggestedTitle(suggestions),
-          subtitle: 'Review agent and import drafts',
+          subtitle: copy.reviewDraftsSubtitle,
           keywords: ['suggested', 'proposal', 'agent', 'import'],
         }]
       : []),
@@ -1876,7 +1882,7 @@ function buildCatalog(
       id: 'feedback:send',
       group: 'views',
       title: copy.sendFeedback,
-      subtitle: 'Report a bug or share an idea',
+      subtitle: copy.reportBugSubtitle,
       kbd: chordForCommand('feedback:send'),
       shortcut: chordForCommand('feedback:send'),
     })

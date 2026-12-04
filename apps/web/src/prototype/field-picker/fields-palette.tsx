@@ -82,7 +82,7 @@ function rootFrame(): FieldsFrame {
   return {
     kind: 'fields',
     fields: PRODUCT_FIELDS,
-    label: 'Fields',
+    label: uiCopy.fieldsRoot,
     pathIds: [],
     pathNames: [],
     viaMany: false,
@@ -315,7 +315,7 @@ export function FieldsPalette({
   })
 
   const top = stack[stack.length - 1]!
-  const crumbParts = ['Fields', ...top.crumbs]
+  const crumbParts = [uiCopy.fieldsRoot, ...top.crumbs]
 
   const rows: Row[] = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -562,7 +562,7 @@ export function FieldsPalette({
             viaMany: true,
             applied: frame.editing!.qualifiers,
             pendingLeaf: leaf,
-            crumbs: [...frame.crumbs, 'Specific'],
+            crumbs: [...frame.crumbs, cardinalityCrumbLabel('specific')],
             editing: frame.editing,
           },
         ])
@@ -588,16 +588,16 @@ export function FieldsPalette({
             viaMany: true,
             linkQualifiers: [
               ...frame.applied.filter((q) => q.kind !== 'cardinality'),
-              { kind: 'cardinality', optionId: 'specific', label: 'Specific' },
+              { kind: 'cardinality', optionId: 'specific', label: cardinalityCrumbLabel('specific') },
             ],
-            crumbs: [...frame.crumbs, 'Specific'],
+            crumbs: [...frame.crumbs, cardinalityCrumbLabel('specific')],
           },
         ])
         setQuery('')
         setActive(
           focusIndexForFields(frame.field.link!.peerFields, frame.pathIds, [
             ...frame.applied.filter((q) => q.kind !== 'cardinality'),
-            { kind: 'cardinality', optionId: 'specific', label: 'Specific' },
+            { kind: 'cardinality', optionId: 'specific', label: cardinalityCrumbLabel('specific') },
           ]),
         )
         return
@@ -634,7 +634,7 @@ export function FieldsPalette({
           // Update crumb trailing All/First when swapping cardinality
           if (frame.step.kind === 'cardinality') {
             const base = frame.crumbs.filter(
-              (c) => c !== 'All' && c !== 'First' && c !== 'Specific',
+              (c) => c !== cardinalityCrumbLabel('all') && c !== cardinalityCrumbLabel('first') && c !== cardinalityCrumbLabel('specific'),
             )
             copy[copy.length - 1] = {
               ...(copy[copy.length - 1] as QualifyFrame),
@@ -844,7 +844,7 @@ export function FieldsPalette({
             data-testid="fields-palette-input"
             autoFocus
             value={query}
-            placeholder="Filter fields…"
+            placeholder={uiCopy.filterFields}
             onValueChange={(value) => {
               setQuery(value)
               setActive(0)

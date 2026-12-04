@@ -84,7 +84,7 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
       await queryClient.invalidateQueries({ queryKey: ['draft-rows', proposalId] })
       await queryClient.invalidateQueries({ queryKey: ['proposal', proposalId] })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The change failed.')
+      setError(reason instanceof Error ? reason.message : copy.draftChangeFailed)
     } finally {
       setBusy(false)
     }
@@ -124,7 +124,7 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
       await queryClient.invalidateQueries({ queryKey: ['draft-rows', proposalId] })
       await queryClient.invalidateQueries({ queryKey: ['proposal', proposalId] })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The edit failed.')
+      setError(reason instanceof Error ? reason.message : copy.draftEditFailed)
     }
   }
   const onEditKey = (event: KeyboardEvent<HTMLInputElement>) => {

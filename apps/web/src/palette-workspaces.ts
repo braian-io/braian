@@ -1,4 +1,5 @@
 import { workspaceDisplayName } from './demo-labels'
+import { copy } from './i18n'
 import type { PaletteItem } from './palette-model'
 
 export type PaletteWorkspace = { id: string; name: string; share_token?: string | null }
@@ -9,7 +10,7 @@ export function workspacePaletteRows(workspaces: PaletteWorkspace[]): PaletteIte
     id: `workspace:${workspace.id}`,
     group: 'views' as const,
     title: workspaceDisplayName(workspace.name, workspace.share_token),
-    subtitle: 'Open workspace',
+    subtitle: copy.subtitleOpenWorkspace,
     entity: true,
     keywords: [workspace.name, workspace.share_token ?? ''].filter(Boolean),
     kbd: index < 9 ? `Ctrl+${index + 1}` : undefined,

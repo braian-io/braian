@@ -171,7 +171,7 @@ export function valuesFromKept(current: Json, proposed: Json, lines: DiffLine[],
 export function sourceLabel(row: { source?: unknown; actor_name?: unknown; behalf_name?: unknown } | undefined): string {
   const source = textValue(row?.source)
   const name = textValue(row?.behalf_name) || textValue(row?.actor_name)
-  if (source === 'agent') return name ? `Agent ${name}` : copy.agent
+  if (source === 'agent') return name ? copy.agentWithName.replace('{name}', name) : copy.agent
   if (source === 'import') return copy.importJob
   if (source === 'mass_edit') return copy.massEdit
   return name || source

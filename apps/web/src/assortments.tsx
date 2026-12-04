@@ -201,7 +201,7 @@ function SelectionDraftDetail({
       <h3>{editing ? copy.editSelection : copy.newSelection}</h3>
       <p className="hint" data-testid="selection-hint">
         {editing
-          ? 'Change the name and filter. The kind and object type stay locked.'
+          ? copy.selectionEditHint
           : draft.kind === 'dynamic'
             ? copy.dynamicSelectionHint
             : copy.manualSelectionHint}
@@ -303,7 +303,7 @@ function SelectionDraftDetail({
               aria-label={copy.filterQuery}
               aria-invalid={queryError ? true : undefined}
               aria-describedby={queryError ? 'selection-query-error' : undefined}
-              placeholder="type_key:=product && groups:=food:cheese"
+              placeholder={copy.filterQueryExample}
               onChange={(event) => {
                 setQueryError('')
                 updateSelectionDraft({ query: event.target.value })
@@ -321,7 +321,7 @@ function SelectionDraftDetail({
               data-testid="selection-search"
               value={draft.q}
               aria-label={copy.selectionSearch}
-              placeholder="oat"
+              placeholder={copy.selectionSearchExample}
               onChange={(event) => updateSelectionDraft({ q: event.target.value })}
             />
             <small>{copy.selectionSearchHint}</small>

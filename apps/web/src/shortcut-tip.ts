@@ -1,18 +1,21 @@
+import { copy, type MessageKey } from './i18n'
+
 const storageKey = 'braian.shortcut.tips'
 
 type TipState = { shown: number; used: boolean }
 
-const moveSentence: Record<string, string> = {
-  'Ctrl+Alt+←': 'moves the view left',
-  'Ctrl+Alt+→': 'moves the view right',
-  'Ctrl+Alt+↑': 'moves the view up',
-  'Ctrl+Alt+↓': 'moves the view down',
+const moveKey: Record<string, MessageKey> = {
+  'Ctrl+Alt+←': 'shortcutMovesLeft',
+  'Ctrl+Alt+→': 'shortcutMovesRight',
+  'Ctrl+Alt+↑': 'shortcutMovesUp',
+  'Ctrl+Alt+↓': 'shortcutMovesDown',
 }
 
 export function shortcutTipCopy(chord: string, description: string): string {
-  const known = moveSentence[chord]
-  const sentence = known ?? description.trim().charAt(0).toLowerCase() + description.trim().slice(1)
-  return `Tip: ${chord} ${sentence}`
+  const key = moveKey[chord]
+  const known = key ? copy[key] : undefined
+  const sentence = typeof known === 'string' ? known : description.trim().charAt(0).toLowerCase() + description.trim().slice(1)
+  return copy.shortcutTip.replace('{chord}', chord).replace('{sentence}', sentence)
 }
 
 function readTips(storage: Storage | null): Record<string, TipState> {

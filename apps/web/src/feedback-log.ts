@@ -1,4 +1,5 @@
 import { formatTimestamp } from './format'
+import { copy } from './i18n'
 
 export type ClientLogEntry = {
   at: number
@@ -90,7 +91,7 @@ export function snapshotClientLog(): ClientLogEntry[] {
 }
 
 export function formatLogPreview(entries: ClientLogEntry[]): string {
-  if (entries.length === 0) return 'Recent log: (empty)'
+  if (entries.length === 0) return copy.feedbackLogEmpty
   return entries
     .slice(-40)
     .map((entry) => {
