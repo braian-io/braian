@@ -60,6 +60,17 @@ export type StandardColumn<T> = {
 
 export type EditRequest = { rowId: string; columnId: string }
 
+/** Attach when a cell save should show its message on another column. */
+export class SaveCellFieldError extends Error {
+  readonly fieldColumnId: string
+
+  constructor(message: string, fieldColumnId: string) {
+    super(message)
+    this.name = 'SaveCellFieldError'
+    this.fieldColumnId = fieldColumnId
+  }
+}
+
 export type StandardEditableTableProps<T extends { id: string }> = {
   columns: Array<StandardColumn<T>>
   rows: T[]
@@ -306,7 +317,11 @@ export function StandardEditableTable<T extends { id: string }>({
     void saveCell(row, columnId).then(() => {
       noteSave(row.id, columnId, 'saved')
     }).catch((reason: unknown) => {
-      noteSave(row.id, columnId, 'error', writeErrorMessage(reason) ?? copy.validation)
+      const errorColumn = reason instanceof SaveCellFieldError ? reason.fieldColumnId : columnId
+      noteSave(row.id, errorColumn, 'error', writeErrorMessage(reason) ?? copy.validation)
+      if (reason instanceof SaveCellFieldError) {
+        queueMicrotask(() => focusColumnSurface(row, reason.fieldColumnId))
+      }
       const sent = lastSent.current.get(row.id)
       if (sent && sameRow(sent, row)) lastSent.current.delete(row.id)
     }).finally(() => {
@@ -556,6 +571,15 @@ export function StandardEditableTable<T extends { id: string }>({
 
   const focusRow = (rowId: string) => {
     gridRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(rowId)}"]`)?.focus()
+  }
+
+  const focusColumnSurface = (row: T, columnId: string) => {
+    activateRow(row)
+    const cell = gridRef.current?.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(row.id)}"] [data-column="${CSS.escape(columnId)}"]`,
+    )
+    cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    focusRow(row.id)
   }
 
   /** Checkbox columns stay out of the text editor. Tab focuses an enabled control or skips a disabled one. */

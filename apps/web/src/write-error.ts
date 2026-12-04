@@ -71,6 +71,7 @@ export function messageFromErrorBody(body: unknown): string {
   const record = body as Record<string, unknown>
   const code = textOf(record.code)
   const detail = textOf(record.detail)
+  if (code === 'type_required') return copy.catalogTypeRequired
   if (code === 'link_cardinality') return copy.linkCardinalityFailed
   if (code === 'link_rejected' && /allows one link|only one link/i.test(detail)) {
     return copy.linkCardinalityFailed
