@@ -217,7 +217,7 @@ export function CommandPalette({
   /**
    * Catalog key for definition reads. Omitted in unit tests, which still call
    * `/v1/definitions` directly. An empty string waits until the shell knows the
-   * catalog, so an unscoped read does not 422 and stick.
+   * catalog, so an unscoped read does not 422 and then stay failed.
    */
   catalogKey?: string
 }) {
