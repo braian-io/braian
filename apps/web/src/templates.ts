@@ -1,4 +1,5 @@
 import { api, type Json } from './api'
+import { copy } from './i18n'
 import { splitPair, tabGroup, type Node } from './layout'
 import { typeNames, type TypeName } from './type-labels'
 import { MODEL_WORKSPACE_VIEW_SPECS, modelWorkspaceLayout } from './model-workspace-migrate'
@@ -60,7 +61,7 @@ export function typeWorkspaceTemplate(type: TypeName, defs?: Json): WorkspaceTem
           state: structureKey ? structureTreeViewState(structureKey, defs) : {},
         }]
       : []),
-    { type: 'assortment_list', title: 'Selections', state: {} },
+    { type: 'assortment_list', title: 'Selections', state: {} }, // i18n-allow seeded view title
     {
       type: 'object_table',
       title: type.plural,
@@ -86,21 +87,21 @@ export function typeWorkspaceTemplate(type: TypeName, defs?: Json): WorkspaceTem
           }),
         }]
       : []),
-    { type: 'object_detail', title: 'Detail', state: { language: 'en' } },
-    { type: 'graph', title: 'Graph', state: {} },
-    { type: 'history', title: 'History', state: {} },
-    ...(tree ? [{ type: 'class_attributes', title: 'Group attributes', state: {} }] : []),
+    { type: 'object_detail', title: 'Detail', state: { language: 'en' } }, // i18n-allow seeded view title
+    { type: 'graph', title: 'Graph', state: {} }, // i18n-allow seeded view title
+    { type: 'history', title: 'History', state: {} }, // i18n-allow seeded view title
+    ...(tree ? [{ type: 'class_attributes', title: 'Group attributes', state: {} }] : []), // i18n-allow seeded view title
   ]
   return {
     id: `type:${type.key}`,
     name: type.plural,
     summary: linked
       ? tree
-        ? 'Selections, structure, list, linked list, detail, graph, history and group attributes'
-        : 'Selections, list, linked list, detail, graph and history'
+        ? copy.templateSummaryTreeLinked
+        : copy.templateSummaryLinked
       : tree
-        ? 'Selections, structure, list, detail, graph, history and group attributes'
-        : 'Selections, list, detail, graph and history',
+        ? copy.templateSummaryTree
+        : copy.templateSummaryPlain,
     views,
     layout: (ids) => {
       const left = tabGroup(ids.slice(0, tree ? 2 : 1).filter(Boolean))
@@ -128,7 +129,7 @@ export function workspaceTemplates(types: TypeName[] = [], defs?: Json): Workspa
   {
     id: 'model',
     name: 'Data model',
-    summary: 'Object types, links, value lists, units and attribute definitions',
+    summary: copy.templateSummaryModel,
     views: MODEL_WORKSPACE_VIEW_SPECS.map((view) => ({
       type: view.type,
       title: view.title,
@@ -139,13 +140,13 @@ export function workspaceTemplates(types: TypeName[] = [], defs?: Json): Workspa
   {
     id: 'review',
     name: 'Review',
-    summary: 'Changes waiting for review, batches and jobs',
+    summary: copy.templateSummaryReview,
     views: [
-      { type: 'proposal_list', title: 'Proposals', state: {} },
-      { type: 'proposal', title: 'Proposal', state: {} },
-      { type: 'batch_log', title: 'Batch log', state: {} },
-      { type: 'job_history', title: 'Jobs', state: {} },
-      { type: 'import_mappings', title: 'Import mappings', state: {} },
+      { type: 'proposal_list', title: 'Proposals', state: {} }, // i18n-allow seeded view title
+      { type: 'proposal', title: 'Proposal', state: {} }, // i18n-allow seeded view title
+      { type: 'batch_log', title: 'Batch log', state: {} }, // i18n-allow seeded view title
+      { type: 'job_history', title: 'Jobs', state: {} }, // i18n-allow seeded view title
+      { type: 'import_mappings', title: 'Import mappings', state: {} }, // i18n-allow seeded view title
     ],
     layout: (ids) =>
       splitPair('horizontal', 0.3, tabGroup([ids[0]]), splitPair('horizontal', 0.74, tabGroup([ids[1]]), tabGroup(ids.slice(2)))),

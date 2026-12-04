@@ -238,7 +238,8 @@ export function cellClass(state: string): string {
 }
 
 export function saveLabel(_failed: number, changes: number): string {
-  return `Save ${changes} ${changes === 1 ? 'row' : 'rows'}`
+  const template = changes === 1 ? copy.importSaveRow : copy.importSaveRows
+  return template.replace('{count}', String(changes))
 }
 
 export function phaseOf(status: string): ImportPhase {
@@ -273,7 +274,10 @@ export function curve(from: { x: number; y: number }, to: { x: number; y: number
 }
 
 export function ariaMap(header: string, label: string, confidence: number): string {
-  return `Column ${header} maps to ${label}, ${Math.round(confidence * 100)} percent`
+  return copy.importAriaMap
+    .replace('{header}', header)
+    .replace('{label}', label)
+    .replace('{percent}', String(Math.round(confidence * 100)))
 }
 
 export function importRefreshesObjects(raw: string): boolean {

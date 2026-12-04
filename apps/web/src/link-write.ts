@@ -228,7 +228,7 @@ async function catalogForFromObject(id: string): Promise<string> {
 async function fileProposal(bodies: LinkWrite[]) {
   const created = await api.post('/v1/proposals', {
     body: {
-      title: 'Link proposal',
+      title: copy.linkProposalTitle,
       rows: bodies.map((body) => ({ type_key: body.type, patch: { link: body } })),
     },
   })

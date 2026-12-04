@@ -12,11 +12,13 @@ export type OperationRecord = {
 }
 
 /** Commands the palette can drill into when `/v1/operations` has not loaded. */
-export const fallbackArgumentOperations: OperationRecord[] = [
-  { name: 'ui.open_view', title: 'Open view', params: [{ name: 'id', type: 'view' }] },
-  { name: 'ui.open_workspace', title: 'Open workspace', params: [{ name: 'id', type: 'workspace' }] },
-  { name: 'get_object', title: 'Open object', params: [{ name: 'id', type: 'object' }] },
-]
+export function fallbackArgumentOperations(): OperationRecord[] {
+  return [
+    { name: 'ui.open_view', title: copy.subtitleOpenView, params: [{ name: 'id', type: 'view' }] },
+    { name: 'ui.open_workspace', title: copy.subtitleOpenWorkspace, params: [{ name: 'id', type: 'workspace' }] },
+    { name: 'get_object', title: copy.openObject, params: [{ name: 'id', type: 'object' }] },
+  ]
+}
 
 const paletteOperationNames = new Set(['ui.open_view', 'ui.open_workspace', 'get_object'])
 
@@ -33,7 +35,7 @@ export function argumentCommands(operations: OperationRecord[] | undefined, type
   const typeKeys = new Set(types.map((type) => type.key))
   const listed = operations?.some((operation) => (operation.params?.length ?? 0) > 0)
     ? operations
-    : fallbackArgumentOperations
+    : fallbackArgumentOperations()
   const fromRegistry = (listed ?? [])
     .filter((operation) => paletteOperationNames.has(operation.name))
     .flatMap((operation) => {
