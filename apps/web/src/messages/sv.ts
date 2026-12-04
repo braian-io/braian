@@ -23,6 +23,8 @@ const text: Record<string, string> = {
   "renameCatalog": "Byt namn på katalog",
   "deleteCatalog": "Ta bort katalog",
   "catalogKeyLocked": "Katalognyckeln kan inte ändras efter att den skapats.",
+  "catalogKeyRequired": "Ange en katalognyckel innan du sparar.",
+  "catalogTypeRequired": "Välj en objekttyp för katalogen.",
   "loginTitle": "Logga in",
   "email": "E-post",
   "password": "Lösenord",

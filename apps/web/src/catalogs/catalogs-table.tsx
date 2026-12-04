@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCatalogsQuery, type CatalogListRow } from '../catalog-list'
 import { ApiError } from '../api'
+import { errorCodeFromBody } from '../write-error'
 import { selectedCatalogRow, setCatalogSelection } from '../catalog-selection'
 import { copy } from '../i18n'
 import { registerCommandRunner } from '../command-registry'
@@ -11,6 +12,7 @@ import { publishProposal } from '../proposal-bus'
 import { reportWriteError } from '../write-error'
 import { StateNote } from '../states'
 import {
+  SaveCellFieldError,
   StandardEditableTable,
   type EditRequest,
   type StandardColumn,
@@ -36,6 +38,26 @@ function rowFromApi(row: CatalogListRow): CatalogTableRow | null {
     typeKey: row.type_key ?? '',
     editable: row.editable !== false,
   }
+}
+
+function focusCell(setEditRequest: (value: EditRequest | null) => void, rowId: string, columnId: string) {
+  queueMicrotask(() => setEditRequest({ rowId, columnId }))
+}
+
+function validateNewCatalogRow(
+  row: CatalogTableRow,
+  setEditRequest: (value: EditRequest | null) => void,
+): string {
+  const key = row.key.trim() || attributeKey(row.name)
+  if (!key) {
+    focusCell(setEditRequest, row.id, 'key')
+    throw new SaveCellFieldError(copy.catalogKeyRequired, 'key')
+  }
+  if (!row.typeKey.trim()) {
+    focusCell(setEditRequest, row.id, 'type')
+    throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
+  }
+  return key
 }
 
 function upsertStep(row: CatalogTableRow, renamedFrom?: string) {
@@ -268,15 +290,22 @@ export function CatalogsTable() {
         onEditRequestHandled={() => setEditRequest(null)}
         saveCell={async (row) => {
           setMessage(null)
-          if (isNew(row)) {
-            const key = row.key.trim() || attributeKey(row.name)
-            if (!key || !row.typeKey.trim()) return
-            await commitModelSteps(queryClient, [upsertStep({ ...row, key, name: row.name.trim() || key })])
-          } else {
-            const stored = rows.find((item) => item.id === row.id)
-            if (!stored) return
-            if (row.key !== stored.key) throw new Error(copy.catalogKeyLocked)
-            await commitModelSteps(queryClient, [upsertStep(row)])
+          try {
+            if (isNew(row)) {
+              const key = validateNewCatalogRow(row, setEditRequest)
+              await commitModelSteps(queryClient, [upsertStep({ ...row, key, name: row.name.trim() || key })])
+            } else {
+              const stored = rows.find((item) => item.id === row.id)
+              if (!stored) return
+              if (row.key !== stored.key) throw new Error(copy.catalogKeyLocked)
+              await commitModelSteps(queryClient, [upsertStep(row)])
+            }
+          } catch (reason: unknown) {
+            if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'type_required') {
+              focusCell(setEditRequest, row.id, 'type')
+              throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
+            }
+            throw reason
           }
           setDraftRows((current) => {
             const next = { ...current }

@@ -60,6 +60,17 @@ export type StandardColumn<T> = {
 
 export type EditRequest = { rowId: string; columnId: string }
 
+/** Attach when a cell save should show its message on another column. */
+export class SaveCellFieldError extends Error {
+  readonly fieldColumnId: string
+
+  constructor(message: string, fieldColumnId: string) {
+    super(message)
+    this.name = 'SaveCellFieldError'
+    this.fieldColumnId = fieldColumnId
+  }
+}
+
 export type StandardEditableTableProps<T extends { id: string }> = {
   columns: Array<StandardColumn<T>>
   rows: T[]
@@ -306,7 +317,8 @@ export function StandardEditableTable<T extends { id: string }>({
     void saveCell(row, columnId).then(() => {
       noteSave(row.id, columnId, 'saved')
     }).catch((reason: unknown) => {
-      noteSave(row.id, columnId, 'error', writeErrorMessage(reason) ?? copy.validation)
+      const errorColumn = reason instanceof SaveCellFieldError ? reason.fieldColumnId : columnId
+      noteSave(row.id, errorColumn, 'error', writeErrorMessage(reason) ?? copy.validation)
       const sent = lastSent.current.get(row.id)
       if (sent && sameRow(sent, row)) lastSent.current.delete(row.id)
     }).finally(() => {

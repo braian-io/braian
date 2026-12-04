@@ -111,3 +111,25 @@ test('catalogs table creates, renames and deletes a source catalog', async ({ pa
     await deleteCatalog(page, key).catch(() => undefined)
   }
 })
+
+test('catalogs table blocks a new catalog without a type', async ({ page }) => {
+  const suffix = Date.now().toString(36)
+  const key = `e2enotype${suffix}`
+  const name = `E2E no type ${suffix}`
+
+  await login(page)
+  const table = await openCatalogsTable(page)
+
+  await table.getByTestId('table-add-row').click()
+  const draftRow = table.locator('[data-row-id^="catalog-new-"]').last()
+  await expect(draftRow).toBeVisible()
+  await fillCell(page, table, draftRow, 'key', key)
+  await fillCell(page, table, draftRow, 'name', name)
+
+  const typeCell = draftRow.locator('[data-column="type"]')
+  await expect(typeCell.getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
+  await expect(typeCell.getByTestId('cell-save-state')).toContainText('Choose an object type for this catalog.')
+
+  const catalogs = (await (await page.request.get('/v1/catalogs')).json()) as Array<{ key?: string }>
+  expect(catalogs.some((entry) => entry.key === key)).toBe(false)
+})

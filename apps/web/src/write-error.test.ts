@@ -46,6 +46,8 @@ describe('messageFromErrorBody', () => {
   })
 
   it('keeps the attribute so a caller can place the error at its field', () => {
+    expect(messageFromErrorBody({ code: 'type_required', detail: 'a catalog requires an object type' })).toBe(copy.catalogTypeRequired)
+
     expect(fieldErrorsFromErrorBody({
       errors: [{ attribute: 'sort-attr', code: 'not_integer', message: 'Enter a number.' }],
     })).toEqual([{ attribute: 'sort-attr', code: 'not_integer', message: 'Enter a number.' }])

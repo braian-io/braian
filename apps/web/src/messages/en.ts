@@ -21,6 +21,8 @@ export const en = {
   renameCatalog: 'Rename catalog',
   deleteCatalog: 'Delete catalog',
   catalogKeyLocked: 'Catalog key cannot be changed after creation.',
+  catalogKeyRequired: 'Enter a catalog key before saving.',
+  catalogTypeRequired: 'Choose an object type for this catalog.',
   loginTitle: 'Sign in',
   email: 'Email',
   password: 'Password',
