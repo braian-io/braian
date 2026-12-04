@@ -319,6 +319,9 @@ export function StandardEditableTable<T extends { id: string }>({
     }).catch((reason: unknown) => {
       const errorColumn = reason instanceof SaveCellFieldError ? reason.fieldColumnId : columnId
       noteSave(row.id, errorColumn, 'error', writeErrorMessage(reason) ?? copy.validation)
+      if (reason instanceof SaveCellFieldError) {
+        queueMicrotask(() => focusColumnSurface(row, reason.fieldColumnId))
+      }
       const sent = lastSent.current.get(row.id)
       if (sent && sameRow(sent, row)) lastSent.current.delete(row.id)
     }).finally(() => {
@@ -568,6 +571,15 @@ export function StandardEditableTable<T extends { id: string }>({
 
   const focusRow = (rowId: string) => {
     gridRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(rowId)}"]`)?.focus()
+  }
+
+  const focusColumnSurface = (row: T, columnId: string) => {
+    activateRow(row)
+    const cell = gridRef.current?.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(row.id)}"] [data-column="${CSS.escape(columnId)}"]`,
+    )
+    cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    focusRow(row.id)
   }
 
   /** Checkbox columns stay out of the text editor. Tab focuses an enabled control or skips a disabled one. */

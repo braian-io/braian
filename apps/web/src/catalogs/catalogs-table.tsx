@@ -40,21 +40,12 @@ function rowFromApi(row: CatalogListRow): CatalogTableRow | null {
   }
 }
 
-function focusCell(setEditRequest: (value: EditRequest | null) => void, rowId: string, columnId: string) {
-  queueMicrotask(() => setEditRequest({ rowId, columnId }))
-}
-
-function validateNewCatalogRow(
-  row: CatalogTableRow,
-  setEditRequest: (value: EditRequest | null) => void,
-): string {
+function validateNewCatalogRow(row: CatalogTableRow): string {
   const key = row.key.trim() || attributeKey(row.name)
   if (!key) {
-    focusCell(setEditRequest, row.id, 'key')
     throw new SaveCellFieldError(copy.catalogKeyRequired, 'key')
   }
   if (!row.typeKey.trim()) {
-    focusCell(setEditRequest, row.id, 'type')
     throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
   }
   return key
@@ -292,7 +283,7 @@ export function CatalogsTable() {
           setMessage(null)
           try {
             if (isNew(row)) {
-              const key = validateNewCatalogRow(row, setEditRequest)
+              const key = validateNewCatalogRow(row)
               await commitModelSteps(queryClient, [upsertStep({ ...row, key, name: row.name.trim() || key })])
             } else {
               const stored = rows.find((item) => item.id === row.id)
@@ -302,7 +293,6 @@ export function CatalogsTable() {
             }
           } catch (reason: unknown) {
             if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'type_required') {
-              focusCell(setEditRequest, row.id, 'type')
               throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
             }
             throw reason
