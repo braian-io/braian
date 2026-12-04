@@ -185,6 +185,7 @@ export function CommandPalette({
   fieldsEditColumnId,
   onFieldsConsumed,
   workspaceReady = true,
+  catalogKey,
 }: {
   session: SessionLike
   workspaces: Array<{ id: string; name: string; share_token?: string | null }>
@@ -213,6 +214,12 @@ export function CommandPalette({
   onFieldsConsumed?: () => void
   /** False while the workspace document is not painted. Layout commands stay open and say so. */
   workspaceReady?: boolean
+  /**
+   * Catalog key for definition reads. Omitted in unit tests, which still call
+   * `/v1/definitions` directly. An empty string waits until the shell knows the
+   * catalog, so an unscoped read does not 422 and stick.
+   */
+  catalogKey?: string
 }) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'list' | 'ai' | 'fields'>(fieldsMode || ai ? (fieldsMode ? 'fields' : 'ai') : 'list')
@@ -309,7 +316,14 @@ export function CommandPalette({
   const frecency = useMemo(() => readFrecency(), [query, turns.length, frecencyTick])
   const paletteMemory = useMemo(() => readPaletteMemory(), [query, turns.length, frecencyTick])
 
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions'), staleTime: 60_000 })
+  const defs = useQuery({
+    queryKey: catalogKey ? ['definitions', catalogKey] : ['definitions'],
+    queryFn: () => catalogKey
+      ? inCatalog(catalogKey, () => api.get('/v1/definitions'))
+      : api.get('/v1/definitions'),
+    enabled: catalogKey === undefined || catalogKey.length > 0,
+    staleTime: 60_000,
+  })
   const workspaceType = session.workspaceType || session.listType || ''
   const selections = useQuery({
     queryKey: ['assortments', workspaceType],

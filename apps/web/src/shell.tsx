@@ -3351,6 +3351,7 @@ export function Shell() {
           workspaces={orderedWorkspaces}
           views={workspace.data?.views ?? []}
           workspaceReady={Boolean(workspace.data && doc)}
+          catalogKey={shellCatalogKey}
           feedbackEnabled={feedbackEnabled}
           onSendFeedback={openFeedback}
           theme={theme}
