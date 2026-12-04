@@ -51,6 +51,7 @@ describe('graph pane breakpoint', () => {
     expect(css).toContain('width < 720px')
     expect(css).toContain('max-height: 35%')
     expect(css).toContain('flex-wrap: nowrap')
+    expect(css).toMatch(/@container graph \(width < 720px\) \{[^]*?\.graph-legend \{[^}]*flex-wrap: wrap[^}]*overflow: visible/)
     expect(css).toMatch(/\.graph-inspector \{[^}]*height: auto/)
     expect(css).not.toMatch(/\.graph-inspector \{[^}]*bottom: 8px/)
     expect(GRAPH_SHEET_MAX_RATIO).toBe(0.35)

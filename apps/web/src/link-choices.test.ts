@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkBulkConfirmMessage, linkCardinalityMessage, linkDragDenial, linkEndKeys, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
+import { allowedLinks, choiceLabel, existingLinkPeerIds, filterLinkCandidates, linkBulkConfirmMessage, linkCardinalityMessage, linkDragDenial, linkEndKeys, linkEndsSummary, linkFieldErrors, linkFieldValues, linkHitFromDocument, linkPaletteItem, linkPairExplanation, linkPickerEmptyKind, linkPickerRows, linksForEnds, preferredChoice, visibleText, type LinkHit } from './link-choices'
 import type { Json } from './api'
 
 const defs: Json = {
@@ -232,5 +232,13 @@ describe('link field values', () => {
       'article',
       'product',
     )).toBe('This article already has a product link. The link type allows only one. Replace it with this link?')
+  })
+
+  it('says already linked when every matching candidate is excluded', () => {
+    expect(linkPickerEmptyKind({ query: 'SUP-NORTH', rowCount: 0, excludedMatchCount: 1 })).toBe('already-linked')
+    expect(linkPickerEmptyKind({ query: '', rowCount: 0, excludedMatchCount: 1 })).toBe('already-linked')
+    expect(linkPickerEmptyKind({ query: 'PROD', rowCount: 0, excludedMatchCount: 0 })).toBe('no-results')
+    expect(linkPickerEmptyKind({ query: '', rowCount: 0, excludedMatchCount: 0 })).toBeNull()
+    expect(linkPickerEmptyKind({ query: 'SUP', rowCount: 2, excludedMatchCount: 1 })).toBeNull()
   })
 })
