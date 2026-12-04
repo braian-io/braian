@@ -15,6 +15,7 @@ import { CreateDialog, requireText, type CreateDialogField } from './create-dial
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
 import { newObjectBody } from './new-object'
 import { attributeByKey, headerSortState, indexSort, readIndexed, sortKeyForColumnId } from './index-fields'
+import { idsForIndexRange, indexRange, pagesCovering } from './table-range'
 import { coerceTableGroupBy, coerceTableSort } from './table-prefs-coerce'
 import {
   cellEditShouldPatch,
@@ -330,10 +331,62 @@ export function ObjectTable({
   const [order, setOrder] = useState<string[]>([])
   const [sizes, setSizes] = useState<Record<string, number>>(initial.sizes)
   const [selected, setSelected] = useState<string[]>([])
+  const selectedRef = useRef<string[]>([])
+  selectedRef.current = selected
+  /** Shift span whose ids are still loading. The count is the index length, never the loaded subset. */
+  const [rangeBounds, setRangeBounds] = useState<{ start: number; end: number } | null>(null)
+  const rangeBoundsRef = useRef<{ start: number; end: number } | null>(null)
+  rangeBoundsRef.current = rangeBounds
+  const rangeWait = useRef<Promise<void> | null>(null)
+  const heldRows = useRef(new Map<string, ObjRow>())
+  const committedRange = useRef<{ start: number; rows: ObjRow[] } | null>(null)
+  const defsRef = useRef<Json | undefined>(undefined)
+  const pendingFollowKeepsRange = useRef(false)
+  const listQueryRef = useRef({ q: '', filter: '', sort: '', group: '', catalog: '' })
   const [selectAllOffer, setSelectAllOffer] = useState(false)
   /** Index the next Shift+click / Shift+Arrow range starts from. */
   const anchorIndex = useRef(-1)
   const selectAllGen = useRef(0)
+  const withSelection = (run: (ids: string[]) => void) => {
+    const pending = rangeWait.current
+    if (!pending) {
+      run(selectedRef.current)
+      return
+    }
+    void pending.then(() => {
+      run(selectedRef.current)
+    })
+  }
+  const cancelPendingRange = () => {
+    selectAllGen.current += 1
+    rangeWait.current = null
+    rangeBoundsRef.current = null
+    setRangeBounds(null)
+  }
+  const rememberRows = (rows: ObjRow[]) => {
+    const next = new Map<string, ObjRow>()
+    for (const row of rows) if (row.id) next.set(row.id, row)
+    heldRows.current = next
+  }
+  const commitRows = (rows: ObjRow[], start: number) => {
+    rememberRows(rows)
+    committedRange.current = { start, rows }
+    const ids = rows.map((row) => row.id)
+    selectedRef.current = ids
+    rangeBoundsRef.current = null
+    rangeWait.current = null
+    setRangeBounds(null)
+    setSelected(ids)
+  }
+  const commitOne = (row: ObjRow) => {
+    rememberRows([row])
+    committedRange.current = null
+    selectedRef.current = [row.id]
+    rangeBoundsRef.current = null
+    rangeWait.current = null
+    setRangeBounds(null)
+    setSelected([row.id])
+  }
   /** Create sets the search to the new number and must keep that row selected. */
   const keepSelectionRef = useRef<string | null>(null)
   const userFilterScopeRef = useRef<string | null>(null)
@@ -398,7 +451,16 @@ export function ObjectTable({
       const detail = (event as CustomEvent<ObjectsDeletedDetail>).detail
       const gone = new Set((detail?.ids ?? []).filter(Boolean))
       if (gone.size === 0) return
-      setSelected((current) => current.filter((id) => !gone.has(id)))
+      setSelected((current) => {
+        const next = current.filter((id) => !gone.has(id))
+        selectedRef.current = next
+        for (const id of gone) heldRows.current.delete(id)
+        const span = committedRange.current
+        if (span) {
+          committedRange.current = { start: span.start, rows: span.rows.filter((row) => !gone.has(row.id)) }
+        }
+        return next
+      })
     }
     window.addEventListener(OBJECTS_DELETED, onDeleted)
     return () => window.removeEventListener(OBJECTS_DELETED, onDeleted)
@@ -993,6 +1055,8 @@ export function ObjectTable({
   }, [])
   const sortBy = indexSort(sort, defs.data)
   const groupField = groupBy ? indexSort(groupBy, defs.data) : groupBy
+  listQueryRef.current = { q: queryText, filter: filterBy, sort: sortBy, group: groupField, catalog: catalogKey }
+  defsRef.current = defs.data
   const probe = useQuery({
     queryKey: ['objects', catalogKey, queryText, filterBy, sortBy, groupField, 1],
     queryFn: () => inCatalog(catalogKey, () => loadPage(queryText, filterBy, sortBy, groupField, 1)),
@@ -1057,6 +1121,31 @@ export function ObjectTable({
   const listCount = groupBy ? groupedRows.length : found
   const matchCount = groupBy ? groups.reduce((sum, group) => sum + group.found, 0) : found
   const rowAt = (index: number) => (groupBy ? groupedRows[index] : byIndex.get(index))
+  const rowFromId = (id: string): ObjRow | undefined => {
+    const held = heldRows.current.get(id)
+    if (held) return held
+    if (groupBy) return groupedRows.find((row) => row.id === id)
+    for (const row of rowsRef.current.values()) if (row.id === id) return row
+    return undefined
+  }
+  const rowsForIds = (ids: string[]) => {
+    const rows: ObjRow[] = []
+    for (const id of ids) {
+      const row = rowFromId(id)
+      if (row) rows.push(row)
+    }
+    return rows
+  }
+  const selectionCount = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : selected.length
+  const paintedSelection = (() => {
+    if (!rangeBounds) return selected
+    const ids: string[] = []
+    for (let index = rangeBounds.start; index <= rangeBounds.end; index += 1) {
+      const row = rowAt(index)
+      if (row?.id) ids.push(row.id)
+    }
+    return ids
+  })()
   const activeRow = active >= 0 ? rowAt(active) : undefined
   virtualizerRef.current = virtualizer
   locateRef.current = (id: string) => {
@@ -1156,7 +1245,11 @@ export function ObjectTable({
       restoredMark.current = null
       anchorIndex.current = -1
       selectAllGen.current += 1
+      rangeWait.current = null
+      rangeBoundsRef.current = null
+      setRangeBounds(null)
       setSelectAllOffer(false)
+      selectedRef.current = []
       setSelected([])
       setActive(-1)
     } else if (keepRestored) {
@@ -1182,8 +1275,12 @@ export function ObjectTable({
     if (dropForFilter) {
       anchorIndex.current = -1
       selectAllGen.current += 1
+      rangeWait.current = null
+      rangeBoundsRef.current = null
+      setRangeBounds(null)
       setSelectAllOffer(false)
       publishSelectionScope(view.id, null)
+      selectedRef.current = []
       setSelected([])
       setActive(-1)
     } else if (filterChanged && keepId) {
@@ -1194,7 +1291,7 @@ export function ObjectTable({
     }
     const known = [...rowsRef.current.values()]
     const described = (id: string) => {
-      const row = known.find((item) => item.id === id)
+      const row = heldRows.current.get(id) ?? known.find((item) => item.id === id)
       return row
         ? { id: row.id, key: row.key, name: row.name, type: row.type, version: row.version }
         : { id, key: '', name: '', type: '', version: '' }
@@ -1214,9 +1311,10 @@ export function ObjectTable({
     publishSelection(view.id, marked)
     const dropped = (scopeChanged && !keepRestored) || dropForFilter
     const activeId = !dropped && active >= 0 ? (rowAt(active)?.id ?? '') : ''
-    const hintCount = activeId && activeId === (session.objectId ?? '') ? publishedIds.length : 0
+    const hintTotal = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : publishedIds.length
+    const hintCount = activeId && activeId === (session.objectId ?? '') ? hintTotal : 0
     publishSelectionHint(view.id, activeId, hintCount)
-  }, [active, chipContext.activeGroup, filter, labelFilter, pathFilters, peerFilter, peerScope, peerSource, queryText, selected, selectionFilter, session, sort, view.id, knownStamp, filterBy])
+  }, [active, chipContext.activeGroup, filter, labelFilter, pathFilters, peerFilter, peerScope, peerSource, queryText, rangeBounds, selected, selectionFilter, session, sort, view.id, knownStamp, filterBy])
 
   const pathList = attributePaths.data?.paths ?? []
   const columnFor = (id: string) => {
@@ -1269,6 +1367,7 @@ export function ObjectTable({
     publishActiveColumn(view.id, column)
   }
   const exportVisible = () => {
+    const startExport = (ids: string[]) => {
     const body = exportPayload({
       columns: columnDefs,
       hidden,
@@ -1276,7 +1375,7 @@ export function ObjectTable({
       q: queryText,
       filter: filterBy,
       sort,
-      ids: selected,
+      ids,
       lang: session.language,
     })
     const known = new Set(body.columns.map((column) => column.id))
@@ -1292,6 +1391,8 @@ export function ObjectTable({
       .catch((error: unknown) => {
         reportWriteError(error)
       })
+    }
+    withSelection(startExport)
   }
   const openSetField = (ids: string[]) => {
     if (ids.length === 0) return
@@ -1307,22 +1408,18 @@ export function ObjectTable({
   }
 
   const addToGroupTypeKeys = () => {
-    const rows = groupBy ? groupedRows : [...byIndex.values()]
-    const byId = new Map(rows.map((row) => [row.id, row]))
-    return addToGroupIds.map((id) => byId.get(id)?.type ?? typeKey ?? '')
+    return addToGroupIds.map((id) => rowFromId(id)?.type ?? typeKey ?? '')
   }
 
   const openLinkSelected = () => {
-    const rows = groupBy ? groupedRows : [...byIndex.values()]
-    const byId = new Map(rows.map((row) => [row.id, row]))
-    const objects = selected
-      .map((id) => {
-        const row = byId.get(id)
+    withSelection((ids) => {
+      const objects = ids.map((id) => {
+        const row = rowFromId(id)
         return row ? endpointOf(row) : { id, typeKey: typeKey || '', name: '', key: '' }
-      })
-      .filter((item) => item.id)
-    if (objects.length < 2) return
-    window.dispatchEvent(new CustomEvent('braian-link-pick', { detail: { objects } }))
+      }).filter((item) => item.id)
+      if (objects.length < 2) return
+      window.dispatchEvent(new CustomEvent('braian-link-pick', { detail: { objects } }))
+    })
   }
 
   /**
@@ -1378,12 +1475,21 @@ export function ObjectTable({
       if (target && target !== view.id) return
       const id = String(args.id)
       session.setObjectId(id)
+      cancelPendingRange()
+      selectedRef.current = [id]
+      committedRange.current = null
       setSelected([id])
       const index = locateRef.current(id)
       anchorIndex.current = index
       if (index >= 0) setActive(index)
     }
-    if (event.name === 'ui.select_rows' && Array.isArray(args.ids)) setSelected(args.ids.map(String))
+    if (event.name === 'ui.select_rows' && Array.isArray(args.ids)) {
+      cancelPendingRange()
+      const ids = args.ids.map(String)
+      selectedRef.current = ids
+      committedRange.current = null
+      setSelected(ids)
+    }
     if (event.name === 'ui.show_column') {
       const column = String(args.column ?? args.id ?? '')
       // A re-shown column must land last (same rule as Fields toggleField).
@@ -1450,22 +1556,110 @@ export function ObjectTable({
 
   const followRowImpl = useRef<(row: ObjRow, index: number, fetch: 'immediate' | 'debounced') => void>(() => undefined)
 
-  const applySelection = (row: ObjRow, index: number, anchor: number, extend: boolean) => {
+  const loadRangeRows = async (start: number, end: number, gen: number): Promise<ObjRow[] | null> => {
+    const query = listQueryRef.current
+    const loaded = new Map(rowsRef.current)
+    const missing = pagesCovering(start, end, pageSize).filter((page) => {
+      const base = (page - 1) * pageSize
+      for (let offset = 0; offset < pageSize; offset += 1) {
+        const index = base + offset
+        if (index < start || index > end) continue
+        if (!loaded.has(index)) return true
+      }
+      return false
+    })
+    if (missing.length > 0) {
+      const bodies = await Promise.all(missing.map((page) => queryClient.fetchQuery({
+        queryKey: ['objects', query.catalog, query.q, query.filter, query.sort, query.group, page],
+        queryFn: () => inCatalog(query.catalog, () => loadPage(query.q, query.filter, query.sort, query.group, page)),
+      })))
+      if (selectAllGen.current !== gen) return null
+      for (const body of bodies) {
+        const page = Number(body.page ?? 0)
+        const hits = (body.hits as Json[] | undefined) ?? []
+        hits.forEach((hit, offset) => {
+          const record = hit as Json
+          const doc = (record.document as Json) ?? record
+          loaded.set((page - 1) * pageSize + offset, toRow(doc, defsRef.current))
+        })
+      }
+    }
+    if (selectAllGen.current !== gen) return null
+    if (!idsForIndexRange(loaded, start, end)) return null
+    const rows: ObjRow[] = []
+    for (let index = start; index <= end; index += 1) {
+      const row = loaded.get(index)
+      if (!row) return null
+      rows.push(row)
+    }
+    return rows
+  }
+
+  const applySelection = (row: ObjRow | undefined, index: number, anchor: number, extend: boolean) => {
+    setSelectAllOffer(false)
     if (!extend) {
+      cancelPendingRange()
       anchorIndex.current = index
-      setSelected([row.id])
-      followRowImpl.current(row, index, 'immediate')
+      if (row) {
+        commitOne(row)
+        followRowImpl.current(row, index, 'immediate')
+      }
       return
     }
-    const [start, end] = anchor < index ? [anchor, index] : [index, Math.max(anchor, 0)]
-    const ids: string[] = []
-    for (let cursor = start; cursor <= end; cursor += 1) {
-      const item = rowAt(cursor)
-      if (item) ids.push(item.id)
+    const { start, end } = indexRange(anchor, index)
+    if (groupBy) {
+      cancelPendingRange()
+      const loaded = new Map<number, ObjRow>()
+      groupedRows.forEach((item, at) => loaded.set(at, item))
+      if (!idsForIndexRange(loaded, start, end)) {
+        if (row) commitOne(row)
+        return
+      }
+      const rows: ObjRow[] = []
+      for (let cursor = start; cursor <= end; cursor += 1) {
+        const item = loaded.get(cursor)
+        if (item) rows.push(item)
+      }
+      commitRows(rows, start)
+      if (row) followRowImpl.current(row, index, 'debounced')
+      return
     }
-    setSelected(ids.length > 0 ? ids : [row.id])
-    // Shift+Arrow extends the range and lands on the same debounced fetch as a plain arrow.
-    followRowImpl.current(row, index, 'debounced')
+    const loaded = new Map(rowsRef.current)
+    if (idsForIndexRange(loaded, start, end)) {
+      cancelPendingRange()
+      const rows: ObjRow[] = []
+      for (let cursor = start; cursor <= end; cursor += 1) {
+        const item = loaded.get(cursor)
+        if (item) rows.push(item)
+      }
+      commitRows(rows, start)
+      if (row) followRowImpl.current(row, index, 'debounced')
+      return
+    }
+    const gen = selectAllGen.current + 1
+    selectAllGen.current = gen
+    const bounds = { start, end }
+    rangeBoundsRef.current = bounds
+    setRangeBounds(bounds)
+    const pending = loadRangeRows(start, end, gen).then((rows) => {
+      if (selectAllGen.current !== gen) return
+      if (!rows) {
+        rangeWait.current = null
+        rangeBoundsRef.current = null
+        setRangeBounds(null)
+        return
+      }
+      commitRows(rows, start)
+      const target = rows[index - start]
+      if (target) followRowImpl.current(target, index, 'debounced')
+    }).catch(() => {
+      if (selectAllGen.current !== gen) return
+      rangeWait.current = null
+      rangeBoundsRef.current = null
+      setRangeBounds(null)
+    })
+    rangeWait.current = pending.then(() => undefined)
+    if (row) followRowImpl.current(row, index, 'debounced')
   }
 
   // Keep the focused row in view. A virtualized row may mount a frame later;
@@ -1504,7 +1698,14 @@ export function ObjectTable({
     setActive(clamped)
     const row = rowAt(clamped)
     if (!row) {
-      if (!extend) pendingFollowIndex.current = clamped
+      pendingFollowIndex.current = clamped
+      pendingFollowKeepsRange.current = extend
+      if (extend) {
+        if (anchorIndex.current < 0) anchorIndex.current = active >= 0 ? active : clamped
+        applySelection(undefined, clamped, anchorIndex.current, true)
+      } else {
+        cancelPendingRange()
+      }
       return
     }
     pendingFollowIndex.current = null
@@ -1513,7 +1714,8 @@ export function ObjectTable({
       applySelection(row, clamped, anchorIndex.current, true)
     } else {
       anchorIndex.current = clamped
-      setSelected([row.id])
+      cancelPendingRange()
+      commitOne(row)
       if (row.id !== session.objectId) followRowImpl.current(row, clamped, 'debounced')
     }
   }
@@ -1526,8 +1728,13 @@ export function ObjectTable({
 
   const endpointOf = (row: ObjRow) => ({ id: row.id, typeKey: row.type, name: row.name, key: row.key })
   const onLinkDragStart = (row: ObjRow, event: ReactDragEvent<HTMLDivElement>) => {
-    const known = (groupBy ? groupedRows : [...byIndex.values()]).map(endpointOf)
-    const objects = linkDragObjects(endpointOf(row), selected, known)
+    if (rangeWait.current) {
+      event.preventDefault()
+      return
+    }
+    const ids = selectedRef.current
+    const known = rowsForIds(ids.includes(row.id) ? ids : [row.id]).map(endpointOf)
+    const objects = linkDragObjects(endpointOf(row), ids, known)
     beginLinkDrag(event.nativeEvent, objects, linkDragLabel(objects, defs.data))
   }
   const onLinkDragOver = (row: ObjRow, event: ReactDragEvent<HTMLDivElement>) => {
@@ -1587,12 +1794,19 @@ export function ObjectTable({
       return
     }
     if (event.metaKey || event.ctrlKey) {
-      setSelected((current) => (current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]))
+      cancelPendingRange()
+      setSelected((current) => {
+        const next = current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]
+        selectedRef.current = next
+        return next
+      })
+      committedRange.current = null
       followRowImpl.current(row, index, 'immediate')
       return
     }
     anchorIndex.current = index
-    setSelected([row.id])
+    cancelPendingRange()
+    commitOne(row)
     followRowImpl.current(row, index, 'immediate')
   }
 
@@ -1608,49 +1822,71 @@ export function ObjectTable({
       applySelection(row, index, anchorIndex.current, true)
       return
     }
-    setSelected((current) => (current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]))
+    cancelPendingRange()
+    committedRange.current = null
+    setSelected((current) => {
+      const next = current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]
+      selectedRef.current = next
+      return next
+    })
   }
 
   const onRowMenu = (index: number, x: number, y: number, column: string) => {
     setActive(index)
     if (column) activateColumn(column)
-    const row = rowAt(index)
-    if (!row) return
-    setSelected((current) => (current.includes(row.id) ? current : [row.id]))
-    followRowImpl.current(row, index, 'immediate')
-    const context = column ? 'cell' : 'row'
-    const hiddenColumns = all
-      .filter((id) => hidden.includes(id))
-      .map((id) => ({ id, header: columnHeader(id) }))
-    const chosen = selected.includes(row.id) ? selected : [row.id]
-    const known = new Map((groupBy ? groupedRows : [...byIndex.values()]).map((item) => [item.id, endpointOf(item)]))
-    const menu = buildRowContextMenu({
-      context,
-      defs: defs.data,
-      rowType: row.type || session.listType || '',
-      language: uiLanguage,
-      target: {
-        objectId: row.id,
-        column: column || undefined,
-        columnHeader: column ? columnHeader(column) : undefined,
-        hiddenColumns,
-        typeKey: typeKey || row.type || session.listType || undefined,
-        columnEditable: column ? isEditableColumn(column, defs.data) : false,
-        manualSelectionId: activeManualSelectionId || undefined,
-        viewId: view.id,
-        columnPrefsOverride: hasColumnOverride,
-        objects: chosen.map((id) => known.get(id) ?? { id, typeKey: row.type || '', name: '', key: '' }),
-      },
-      selectedCount: chosen.length,
-    })
-    openSharedContextMenu({
-      context,
-      x,
-      y,
-      target: menu.target,
-      extra: menu.items,
-      extraOnly: true,
-    })
+    const open = async () => {
+      const bounds = rangeBoundsRef.current
+      const pending = rangeWait.current
+      if (bounds && index >= bounds.start && index <= bounds.end && pending) await pending
+      const span = committedRange.current
+      const row = rowAt(index) ?? (span ? span.rows[index - span.start] : undefined)
+      if (!row) return
+      const inside = Boolean(bounds && index >= bounds.start && index <= bounds.end)
+      let chosen = selectedRef.current
+      if (!chosen.includes(row.id) && !inside) {
+        cancelPendingRange()
+        commitOne(row)
+        chosen = [row.id]
+      } else if (inside && !chosen.includes(row.id)) {
+        chosen = selectedRef.current
+      }
+      followRowImpl.current(row, index, 'immediate')
+      const context = column ? 'cell' : 'row'
+      const hiddenColumns = all
+        .filter((id) => hidden.includes(id))
+        .map((id) => ({ id, header: columnHeader(id) }))
+      const menu = buildRowContextMenu({
+        context,
+        defs: defs.data,
+        rowType: row.type || session.listType || '',
+        language: uiLanguage,
+        target: {
+          objectId: row.id,
+          column: column || undefined,
+          columnHeader: column ? columnHeader(column) : undefined,
+          hiddenColumns,
+          typeKey: typeKey || row.type || session.listType || undefined,
+          columnEditable: column ? isEditableColumn(column, defs.data) : false,
+          manualSelectionId: activeManualSelectionId || undefined,
+          viewId: view.id,
+          columnPrefsOverride: hasColumnOverride,
+          objects: chosen.map((id) => {
+            const item = rowFromId(id)
+            return item ? endpointOf(item) : { id, typeKey: row.type || '', name: '', key: '' }
+          }),
+        },
+        selectedCount: chosen.length,
+      })
+      openSharedContextMenu({
+        context,
+        x,
+        y,
+        target: menu.target,
+        extra: menu.items,
+        extraOnly: true,
+      })
+    }
+    void open()
   }
 
   const onHeaderMenu = (column: string, event: ReactMouseEvent<HTMLElement>) => {
@@ -1704,16 +1940,15 @@ export function ObjectTable({
       return
     }
     const index = active < 0 ? 0 : active
-    const row = rowAt(index)
-    if (!row) return
-    const cellNode = document.getElementById(objectRowId(row.id))?.querySelector(`[data-column="${cellColumn}"]`)
+    const span = committedRange.current
+    const row = rowAt(index) ?? (span ? span.rows[index - span.start] : undefined)
+    if (!row && !rangeWait.current) return
+    const cellNode = row ? document.getElementById(objectRowId(row.id))?.querySelector(`[data-column="${cellColumn}"]`) : null
     const box = cellNode?.getBoundingClientRect()
     onRowMenu(index, box ? box.left : 0, box ? box.bottom : 0, cellColumn)
   }
 
 
-  const listQueryRef = useRef({ q: queryText, filter: filterBy, sort: sortBy })
-  listQueryRef.current = { q: queryText, filter: filterBy, sort: sortBy }
   const loadedSelectionIds = () => {
     if (groupBy) return groupedRows.map((row) => row.id)
     return [...byIndex.entries()].sort((left, right) => left[0] - right[0]).map(([, row]) => row.id)
@@ -1721,6 +1956,9 @@ export function ObjectTable({
   const selectAllMatching = async () => {
     const gen = selectAllGen.current + 1
     selectAllGen.current = gen
+    rangeWait.current = null
+    rangeBoundsRef.current = null
+    setRangeBounds(null)
     const query = listQueryRef.current
     const ids: string[] = []
     const seen = new Set<string>()
@@ -1752,14 +1990,13 @@ export function ObjectTable({
   }
 
   const selectionRowsForAgent = useCallback((ids: string[]) => {
-    const known = [...rowsRef.current.values()]
     return ids.map((id) => {
-      const row = known.find((item) => item.id === id)
+      const row = rowFromId(id)
       return row
         ? { id: row.id, key: row.key, name: row.name, type: row.type, version: row.version }
         : { id, key: '', name: '', type: '', version: '' }
     })
-  }, [])
+  }, [groupBy])
 
   const openAskAgent = useCallback((ids: string[]) => {
     const unique = [...new Set(ids.filter(Boolean))]
@@ -1780,14 +2017,16 @@ export function ObjectTable({
     const onSetField = (event: Event) => {
       const detail = (event as CustomEvent<SetFieldRequest>).detail
       if (!detail || detail.viewId !== view.id) return
-      openSetField(detail.ids.length > 0 ? detail.ids : selected)
+      if (detail.ids.length > 0) openSetField(detail.ids)
+      else withSelection(openSetField)
     }
     window.addEventListener(REQUEST_SET_FIELD, onSetField)
     ensureAddToGroupCommandRunner()
     const onAddToGroup = (event: Event) => {
       const detail = (event as CustomEvent<AddToGroupRequest>).detail
       if (!detail || detail.viewId !== view.id) return
-      openAddToGroup(detail.ids.length > 0 ? detail.ids : selected)
+      if (detail.ids.length > 0) openAddToGroup(detail.ids)
+      else withSelection(openAddToGroup)
     }
     window.addEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
     const stops = [
@@ -1858,15 +2097,20 @@ export function ObjectTable({
   const onTableKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // While a cell editor is open, leave every key to the input (caret / selection / typing).
     if (isEditingCell(event, editingCell)) return
-    if (event.key === 'Delete' && !event.ctrlKey && !event.altKey && !event.metaKey && selected.length > 0) {
+    if (event.key === 'Delete' && !event.ctrlKey && !event.altKey && !event.metaKey && (selectedRef.current.length > 0 || rangeWait.current)) {
       event.preventDefault()
-      requestDeleteObjects(selected)
+      withSelection((ids) => {
+        if (ids.length > 0) requestDeleteObjects(ids)
+      })
       return
     }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
       const ids = loadedSelectionIds()
       if (ids.length === 0) return
       event.preventDefault()
+      cancelPendingRange()
+      selectedRef.current = ids
+      committedRange.current = null
       setSelected(ids)
       setSelectAllOffer(true)
       return
@@ -1909,7 +2153,7 @@ export function ObjectTable({
     if (event.key === 'Enter' || event.key === ' ') {
       const row = rowAt(active)
       if (!row) return
-      if (selected.length > 1) {
+      if (selectionCount > 1 || rangeWait.current) {
         applySelection(row, active, active, false)
         return
       }
@@ -2056,8 +2300,13 @@ export function ObjectTable({
     const row = rowAt(index)
     if (!row) return
     pendingFollowIndex.current = null
+    if (pendingFollowKeepsRange.current) {
+      followRowImpl.current(row, index, 'debounced')
+      return
+    }
     anchorIndex.current = index
-    setSelected([row.id])
+    cancelPendingRange()
+    commitOne(row)
     followRowImpl.current(row, index, 'debounced')
   }, [knownStamp, groupedRows.length, found])
   const cellDisplayText = (row: ObjRow, id: string) => {
@@ -2069,21 +2318,45 @@ export function ObjectTable({
     return readPathFromDoc(row.doc, defs.data, apiPath)
   }
   copyTableTextImpl.current = (ids) => {
-    const chosen = ids ?? selected
-    if (chosen.length === 0) return
-    const rowsInOrder = groupBy
-      ? groupedRows
-      : [...byIndex.entries()].sort((left, right) => left[0] - right[0]).map(([, row]) => row)
-    const text = buildTableCopyTsv({
-      columns: shown,
-      headers: shown.map((id) => columnHeader(id)),
-      rowsInOrder,
-      selectedIds: chosen,
-      defs: defs.data,
-      pathValues: pathValues.data as PathValuesResponse | undefined,
-      language: uiLanguage,
+    const write = async (chosen: string[]) => {
+      if (chosen.length === 0) return
+      let pathData = pathValues.data as PathValuesResponse | undefined
+      if (pathValueColumns.length > 0 && typeKey) {
+        const missing = chosen.filter((id) => !pathData?.values?.[id])
+        if (missing.length > 0) {
+          try {
+            const extra = await inCatalog(catalogKey, () => fetchPathValues({
+              ids: missing,
+              paths: pathValueColumns,
+              typeKey,
+            })) as PathValuesResponse
+            pathData = {
+              values: { ...pathData?.values, ...extra.values },
+              entries: { ...pathData?.entries, ...extra.entries },
+            }
+          } catch {
+            // Cells that live on the search document still copy.
+          }
+        }
+      }
+      const text = buildTableCopyTsv({
+        columns: shown,
+        headers: shown.map((id) => columnHeader(id)),
+        rowsInOrder: rowsForIds(chosen),
+        selectedIds: chosen,
+        defs: defs.data,
+        pathValues: pathData,
+        language: uiLanguage,
+      })
+      void navigator.clipboard?.writeText(text)
+    }
+    if (ids && ids.length > 0) {
+      void write(ids)
+      return
+    }
+    withSelection((chosen) => {
+      void write(chosen)
     })
-    void navigator.clipboard?.writeText(text)
   }
 
   const saveStagedCell = (row: ObjRow, columnId: string, language?: string, attribute?: string) => {
@@ -3057,7 +3330,7 @@ export function ObjectTable({
         ref={parent}
         tabIndex={0}
         role="grid"
-        data-has-selection={selected.length > 0 ? 'true' : 'false'}
+        data-has-selection={selectionCount > 0 ? 'true' : 'false'}
         aria-activedescendant={activeRow ? objectRowId(activeRow.id) : undefined}
         onKeyDown={onTableKey}
         onContextMenu={(event) => {
@@ -3151,7 +3424,7 @@ export function ObjectTable({
                         index={rowIndex}
                         shown={shown}
                         sizes={resolvedWidths}
-                        selected={selected}
+                        selected={paintedSelection}
                         cell={cell}
                         flash={flashId === row.id}
                         active={active === rowIndex}
@@ -3226,7 +3499,7 @@ export function ObjectTable({
                   index={item.index}
                   shown={shown}
                   sizes={resolvedWidths}
-                  selected={selected}
+                  selected={paintedSelection}
                   cell={cell}
                   flash={flashId === row.id}
                   active={active === item.index}
@@ -3315,10 +3588,10 @@ export function ObjectTable({
           />
         ) : null}
       </div>
-      {selected.length > 1 ? (
+      {selectionCount > 1 ? (
         <div className="table-selection-bar" data-testid="table-selection-bar" role="status">
           <span className="table-selection-count" data-testid="table-selection-count">
-            {copy.nSelected.replace('{count}', formatCount(selected.length))}
+            {copy.nSelected.replace('{count}', formatCount(selectionCount))}
           </span>
           <Button
             type="button"
@@ -3326,7 +3599,7 @@ export function ObjectTable({
             size="icon"
             data-testid="table-selection-ask-agent"
             aria-label={copy.askAgent}
-            onClick={() => openAskAgent(selected)}
+            onClick={() => withSelection(openAskAgent)}
           >
             <Bot aria-hidden="true" size={14} />
           </Button>
@@ -3336,7 +3609,7 @@ export function ObjectTable({
             size="icon"
             data-testid="table-selection-set-field"
             aria-label={copy.setField}
-            onClick={() => openSetField(selected)}
+            onClick={() => withSelection(openSetField)}
           >
             <Pencil aria-hidden="true" size={14} />
           </Button>
@@ -3346,7 +3619,7 @@ export function ObjectTable({
             size="icon"
             data-testid="table-selection-add-to-group"
             aria-label={copy.addToGroup}
-            onClick={() => openAddToGroup(selected)}
+            onClick={() => withSelection(openAddToGroup)}
           >
             <FolderPlus aria-hidden="true" size={14} />
           </Button>
@@ -3377,7 +3650,7 @@ export function ObjectTable({
             className="icon-danger"
             data-testid="table-selection-delete"
             aria-label={copy.delete}
-            onClick={() => requestDeleteObjects(selected)}
+            onClick={() => withSelection(requestDeleteObjects)}
           >
             <Trash2 aria-hidden="true" size={14} />
           </Button>
@@ -3388,10 +3661,12 @@ export function ObjectTable({
             data-testid="table-selection-clear"
             aria-label={copy.clearSelection}
             onClick={() => {
-              selectAllGen.current += 1
+              cancelPendingRange()
               anchorIndex.current = -1
+              committedRange.current = null
               setSelectAllOffer(false)
               publishSelectionScope(view.id, null)
+              selectedRef.current = []
               setSelected([])
             }}
           >
