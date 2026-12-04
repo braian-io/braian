@@ -318,7 +318,7 @@ export function setImportEmptyClears(emptyClears: boolean) {
 export function assignImportTarget(col: number, target: string) {
   const result = setTarget(state.columns, col, target)
   const notice = result.displaced
-    ? `Column ${result.displaced.col + 1} was unmapped so this field stays unique.`
+    ? copy.importColumnUnmappedUnique.replace('{column}', String(result.displaced.col + 1))
     : state.notice
   patch({
     history: [...state.history, state.columns],
@@ -769,20 +769,20 @@ export function showImportFixture(kind: 'map' | 'diff') {
     rows_parsed: 24,
     parse_done: true,
     types: [
-      { key: 'article', label: 'Article' },
-      { key: 'product', label: 'Product' },
+      { key: 'article', label: 'Article' }, // i18n-allow catalog label
+      { key: 'product', label: 'Product' }, // i18n-allow catalog label
     ],
     targets: [
-      { id: 'type:sku', label: 'Article number', kind: 'text', key: true, source: 'Article' },
-      { id: 'type:name', label: 'Name', kind: 'text', source: 'Article' },
-      { id: 'type:title', label: 'Title', kind: 'text', source: 'Article' },
-      { id: 'type:description', label: 'Description', kind: 'text', source: 'Article' },
-      { id: 'type:description@en', label: 'Description (en)', kind: 'text', source: 'Article' },
-      { id: 'type:status', label: 'Status', kind: 'text', source: 'Article' },
-      { id: 'type:color', label: 'Colour', kind: 'text', source: 'Article' },
-      { id: 'type:active', label: 'Active', kind: 'boolean', source: 'Article' },
-      { id: 'type:launched', label: 'Launched', kind: 'date', source: 'Article' },
-      { id: 'type:weight', label: 'Weight', kind: 'number', source: 'Article' },
+      { id: 'type:sku', label: 'Article number', kind: 'text', key: true, source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:name', label: 'Name', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:title', label: 'Title', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:description', label: 'Description', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:description@en', label: 'Description (en)', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:status', label: 'Status', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:color', label: 'Colour', kind: 'text', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:active', label: 'Active', kind: 'boolean', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:launched', label: 'Launched', kind: 'date', source: 'Article' }, // i18n-allow catalog label
+      { id: 'type:weight', label: 'Weight', kind: 'number', source: 'Article' }, // i18n-allow catalog label
     ],
     proposal: {
       ai: 'skipped',

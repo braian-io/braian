@@ -46,7 +46,7 @@ export const Route = createFileRoute('/api/chat')({
         const payload = (await response.json().catch(() => ({}))) as { reply?: string; detail?: string }
         const text = response.ok
           ? payload.reply || copy.agentEmpty
-          : payload.detail || 'The model did not reply.'
+          : payload.detail || copy.agentNoReply
         return eventStream(text)
       },
     },

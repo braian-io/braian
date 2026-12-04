@@ -106,7 +106,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'OAT-001',
     name: 'Organic oat drink',
     description: { en: 'Creamy oat drink for coffee', sv: 'Krämig havredryck till kaffe' },
-    allergens: { code: 'GLUTEN', label: 'Gluten' },
+    allergens: { code: 'GLUTEN', label: 'Gluten' }, // i18n-allow catalog value
     storage_temperature: { min: 2, max: 8 },
     articles: [
       { key: '1L', gtin: '7300001000011', net_volume: { value: 1, unit: 'l' } },
@@ -119,7 +119,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'MLK-002',
     name: 'Whole milk',
     description: { en: 'Fresh whole milk 3.5%', sv: 'Färsk helmjölk 3,5%' },
-    allergens: { code: 'MILK', label: 'Milk' },
+    allergens: { code: 'MILK', label: 'Milk' }, // i18n-allow catalog value
     storage_temperature: { min: 2, max: 6 },
     articles: [
       { key: '1L', gtin: '7300002000021', net_volume: { value: 1, unit: 'l' } },
@@ -133,7 +133,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'YGT-003',
     name: 'Greek yogurt',
     description: { en: 'Thick strained yogurt', sv: 'Tjock grekisk yoghurt' },
-    allergens: { code: 'MILK', label: 'Milk' },
+    allergens: { code: 'MILK', label: 'Milk' }, // i18n-allow catalog value
     storage_temperature: { min: 2, max: 5 },
     articles: [{ key: '450g', gtin: '7300003000031', net_weight: { value: 450, unit: 'g' } }],
     supplier: { key: 'hellenic', name: 'Hellenic Foods', country: 'Greece' },
@@ -143,7 +143,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'JCE-004',
     name: 'Orange juice',
     description: { en: 'Not from concentrate', sv: 'Inte från koncentrat' },
-    allergens: { code: 'NONE', label: 'None' },
+    allergens: { code: 'NONE', label: 'None' }, // i18n-allow catalog value
     storage_temperature: { min: 2, max: 8 },
     articles: [
       { key: '1L', gtin: '7300004000041', net_volume: { value: 1, unit: 'l' } },
@@ -156,7 +156,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'BRD-005',
     name: 'Sourdough bread',
     description: { en: 'Stone-baked sourdough loaf', sv: 'Stenbakat surdegsbröd' },
-    allergens: { code: 'GLUTEN', label: 'Gluten' },
+    allergens: { code: 'GLUTEN', label: 'Gluten' }, // i18n-allow catalog value
     storage_temperature: { min: 15, max: 22 },
     articles: [{ key: '800g', gtin: '7300005000051', net_weight: { value: 800, unit: 'g' } }],
     supplier: { key: 'bakery-nord', name: 'Bakery Nord', country: 'Sweden' },
@@ -166,7 +166,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'PSTA-006',
     name: 'Penne pasta',
     description: { en: 'Durum wheat penne', sv: 'Durumvetepenne' },
-    allergens: { code: 'GLUTEN', label: 'Gluten' },
+    allergens: { code: 'GLUTEN', label: 'Gluten' }, // i18n-allow catalog value
     storage_temperature: { min: 10, max: 25 },
     articles: [
       { key: '500g', gtin: '7300006000061', net_weight: { value: 500, unit: 'g' } },
@@ -179,7 +179,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'OLV-007',
     name: 'Extra virgin olive oil',
     description: { en: 'Cold-pressed olive oil', sv: 'Kallpressad olivolja' },
-    allergens: { code: 'NONE', label: 'None' },
+    allergens: { code: 'NONE', label: 'None' }, // i18n-allow catalog value
     storage_temperature: { min: 12, max: 20 },
     articles: [
       { key: '500ml', gtin: '7300007000071', net_volume: { value: 500, unit: 'ml' } },
@@ -193,7 +193,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'CHSE-008',
     name: 'Cheddar cheese',
     description: { en: 'Aged cheddar block', sv: 'Lagrad cheddar' },
-    allergens: { code: 'MILK', label: 'Milk' },
+    allergens: { code: 'MILK', label: 'Milk' }, // i18n-allow catalog value
     storage_temperature: { min: 2, max: 6 },
     articles: [
       { key: '200g', gtin: '7300008000081', net_weight: { value: 200, unit: 'g' } },
@@ -206,7 +206,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'NUT-009',
     name: 'Roasted almonds',
     description: { en: 'Lightly salted roasted almonds', sv: 'Lättsaltade rostade mandlar' },
-    allergens: { code: 'NUTS', label: 'Nuts' },
+    allergens: { code: 'NUTS', label: 'Nuts' }, // i18n-allow catalog value
     storage_temperature: { min: 10, max: 22 },
     articles: [{ key: '150g', gtin: '7300009000091', net_weight: { value: 150, unit: 'g' } }],
     supplier: { key: 'nut-house', name: 'Nut House', country: 'USA' },
@@ -216,7 +216,7 @@ export const MOCK_PRODUCTS: ProductRow[] = [
     sku: 'SOY-010',
     name: 'Soy sauce',
     description: { en: 'Naturally brewed soy sauce', sv: 'Naturligt bryggd sojasås' },
-    allergens: { code: 'SOY', label: 'Soy' },
+    allergens: { code: 'SOY', label: 'Soy' }, // i18n-allow catalog value
     storage_temperature: { min: 10, max: 25 },
     articles: [
       { key: '150ml', gtin: '7300010000101', net_volume: { value: 150, unit: 'ml' } },

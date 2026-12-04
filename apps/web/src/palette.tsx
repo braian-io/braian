@@ -1311,7 +1311,7 @@ export function CommandPalette({
       if (!template) return
       void createWorkspaceFromTemplate(template, { forceNew: isTypeWorkspaceTemplate(template) }).then((workspaceId) => {
         dispatchUi('ui.open_template', { template: template.id, id: workspaceId })
-        session.push(`Workspace ${template.name}`)
+        session.push(copy.openedWorkspace.replace('{name}', template.name))
         onClose()
       }).catch((error: unknown) => {
         reportWriteError(error)
@@ -1324,7 +1324,7 @@ export function CommandPalette({
       if (!template) return
       void createWorkspaceFromSavedTemplate(template).then((workspaceId) => {
         dispatchUi('ui.open_template', { template: `saved:${template.key}`, id: workspaceId })
-        session.push(`Workspace ${template.name}`)
+        session.push(copy.openedWorkspace.replace('{name}', template.name))
         onClose()
       }).catch((error: unknown) => {
         reportWriteError(error)
@@ -1436,7 +1436,7 @@ export function CommandPalette({
       onAgentRun?.(run)
       onClose()
     } catch (error) {
-      const message = error instanceof ApiError || error instanceof Error ? error.message : 'The model did not reply.'
+      const message = error instanceof ApiError || error instanceof Error ? error.message : copy.agentNoReply
       setMode('ai')
       setTurns([{ role: 'user', text: prompt }])
       setAnswer(agentText(message))

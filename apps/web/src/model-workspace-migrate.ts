@@ -4,15 +4,15 @@ import type { SavedView, WorkspaceMigration } from './type-labels'
 
 /** View specs for the Data model workspace, matching `templates.ts` id `model`. */
 export const MODEL_WORKSPACE_VIEW_SPECS = [
-  { type: 'data_model', title: 'Structures', state: { mode: 'tree' } },
-  { type: 'object_types', title: 'Object types', state: {} },
-  { type: 'link_types', title: 'Link types', state: {} },
-  { type: 'value_lists', title: 'Value lists', state: {} },
-  { type: 'value_list_values', title: 'List values', state: {} },
-  { type: 'units', title: 'Units', state: {} },
-  { type: 'data_model', title: 'Type attributes', state: { mode: 'classes' } },
-  { type: 'attribute_definitions', title: 'Attribute definitions', state: {} },
-  { type: 'graph', title: 'Model graph', state: { source: 'data_model' } },
+  { type: 'data_model', title: 'Structures', state: { mode: 'tree' } }, // i18n-allow seeded view title
+  { type: 'object_types', title: 'Object types', state: {} }, // i18n-allow seeded view title
+  { type: 'link_types', title: 'Link types', state: {} }, // i18n-allow seeded view title
+  { type: 'value_lists', title: 'Value lists', state: {} }, // i18n-allow seeded view title
+  { type: 'value_list_values', title: 'List values', state: {} }, // i18n-allow seeded view title
+  { type: 'units', title: 'Units', state: {} }, // i18n-allow seeded view title
+  { type: 'data_model', title: 'Type attributes', state: { mode: 'classes' } }, // i18n-allow seeded view title
+  { type: 'attribute_definitions', title: 'Attribute definitions', state: {} }, // i18n-allow seeded view title
+  { type: 'graph', title: 'Model graph', state: { source: 'data_model' } }, // i18n-allow seeded view title
 ] as const
 
 /** Built-in view types the shell can render. Anything else is an unknown placeholder. */
@@ -150,7 +150,7 @@ function onlyModelGraphMissing(views: SavedView[]) {
   const probe: SavedView = {
     id: '__data_model_graph_probe__',
     type: 'graph',
-    title: 'Model graph',
+    title: 'Model graph', // i18n-allow seeded view title
     state: { source: 'data_model' },
   }
   return hasFullModelTemplate([...views, probe])
@@ -336,7 +336,7 @@ export function healDataModelWorkspace(
       create: [{
         id,
         type: 'graph',
-        title: 'Model graph',
+        title: 'Model graph', // i18n-allow seeded view title
         state: { source: 'data_model' },
         pane: 'main',
         position: views.length,

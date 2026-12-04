@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import { copy } from './i18n'
 
 export const OPEN_DELETE_OBJECTS = 'braian:open-delete-objects'
 export const OBJECTS_DELETED = 'braian:objects-deleted'
@@ -105,7 +106,11 @@ export function mergeDeleteCounts(
   return {
     objects,
     links: linkCount,
-    sentence: `Removes ${objects} ${objects === 1 ? 'object' : 'objects'} and ${linkCount} ${linkCount === 1 ? 'link' : 'links'}`,
+    sentence: copy.deleteRemovesSentence
+      .replace('{objects}', String(objects))
+      .replace('{objectNoun}', objects === 1 ? copy.nounObject : copy.nounObjects)
+      .replace('{links}', String(linkCount))
+      .replace('{linkNoun}', linkCount === 1 ? copy.nounLink : copy.nounLinks),
     detail: [],
   }
 }

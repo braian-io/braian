@@ -143,7 +143,7 @@ function isLayoutNode(value: unknown): boolean {
 
 function definitionRecord(definition: unknown, name: string): Json {
   if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
-    throw new SavedTemplateError(`Cannot create workspace from "${name}": its definition is not an object.`)
+    throw new SavedTemplateError(copy.savedTemplateNotObject.replace('{name}', name))
   }
   return definition as Json
 }
@@ -151,16 +151,16 @@ function definitionRecord(definition: unknown, name: string): Json {
 function readDefinitionViews(definition: Json, name: string): SavedTemplateView[] {
   const raw = definition.views
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw new SavedTemplateError(`Cannot create workspace from "${name}": its definition has no views.`)
+    throw new SavedTemplateError(copy.savedTemplateNoViews.replace('{name}', name))
   }
   return raw.map((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      throw new SavedTemplateError(`Cannot create workspace from "${name}": view ${index + 1} is not an object.`)
+      throw new SavedTemplateError(copy.savedTemplateViewNotObject.replace('{name}', name).replace('{index}', String(index + 1)))
     }
     const record = item as Json
     const type = typeof record.type === 'string' ? record.type : ''
     if (!type) {
-      throw new SavedTemplateError(`Cannot create workspace from "${name}": view ${index + 1} has no type.`)
+      throw new SavedTemplateError(copy.savedTemplateViewNoType.replace('{name}', name).replace('{index}', String(index + 1)))
     }
     return {
       id: typeof record.id === 'string' && record.id.length > 0 ? record.id : undefined,
@@ -178,7 +178,7 @@ export function workspaceTemplateFromSavedTemplate(template: SavedWorkspaceTempl
   const specs = readDefinitionViews(definition, template.name)
   const oldIds = specs.map((view, index) => view.id ?? `saved-template-view-${index}`)
   if (new Set(oldIds).size !== oldIds.length) {
-    throw new SavedTemplateError(`Cannot create workspace from "${template.name}": its views have duplicate ids.`)
+    throw new SavedTemplateError(copy.savedTemplateDuplicateIds.replace('{name}', template.name))
   }
 
   const rawLayout = 'layout' in definition
@@ -188,25 +188,23 @@ export function workspaceTemplateFromSavedTemplate(template: SavedWorkspaceTempl
   try {
     layout = migrateLayout(rawLayout === undefined ? tabGroup(oldIds) : rawLayout)
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'its layout is invalid'
-    throw new SavedTemplateError(`Cannot create workspace from "${template.name}": ${detail}.`)
+    const detail = error instanceof Error ? error.message : copy.savedTemplateLayoutInvalid
+    throw new SavedTemplateError(copy.savedTemplateFailed.replace('{name}', template.name).replace('{detail}', detail))
   }
   const open = layoutViews(layout)
   if (open.length === 0) {
-    throw new SavedTemplateError(`Cannot create workspace from "${template.name}": its layout is empty.`)
+    throw new SavedTemplateError(copy.savedTemplateLayoutEmpty.replace('{name}', template.name))
   }
   const known = new Set(oldIds)
   const missing = open.filter((id) => !known.has(id))
   if (missing.length > 0) {
-    throw new SavedTemplateError(
-      `Cannot create workspace from "${template.name}": its layout references views that are not defined.`,
-    )
+    throw new SavedTemplateError(copy.savedTemplateMissingViews.replace('{name}', template.name))
   }
 
   return {
     id: `saved:${template.key}`,
     name: template.name,
-    summary: 'Saved workspace template',
+    summary: copy.savedTemplateSummary,
     views: specs.map((view) => ({
       type: view.type,
       title: view.title,
