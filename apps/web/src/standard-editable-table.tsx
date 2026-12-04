@@ -179,8 +179,8 @@ function SortableGridRow({
           type="button"
           variant="icon"
           className="standard-grid-reorder-btn"
-          aria-label="Move row up"
-          title="Move row up"
+          aria-label={copy.moveRowUp}
+          title={copy.moveRowUp}
           disabled={disabled || !canMoveUp}
           onClick={(event) => {
             event.stopPropagation()
@@ -193,8 +193,8 @@ function SortableGridRow({
           type="button"
           variant="icon"
           className="standard-grid-reorder-btn"
-          aria-label="Move row down"
-          title="Move row down"
+          aria-label={copy.moveRowDown}
+          title={copy.moveRowDown}
           disabled={disabled || !canMoveDown}
           onClick={(event) => {
             event.stopPropagation()
@@ -207,8 +207,8 @@ function SortableGridRow({
           type="button"
           variant="icon"
           className="standard-grid-reorder-btn standard-grid-drag-handle"
-          aria-label="Drag to reorder"
-          title="Drag to reorder"
+          aria-label={copy.dragToReorder}
+          title={copy.dragToReorder}
           disabled={disabled}
           {...(disabled ? {} : attributes)}
           {...(disabled ? {} : listeners)}

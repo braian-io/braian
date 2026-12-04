@@ -1,18 +1,21 @@
 import type { Json } from './api'
 import { structureCaption } from './graph-scene'
+import { copy } from './i18n'
 import type { PaletteItem } from './palette-model'
 
 export const OPEN_STRUCTURE_ROOT_ID = 'layout:open-structure'
 
-export const OPEN_STRUCTURE_SUBMENU_LABEL = 'Open structure ›'
+export function openStructureMenuLabel() {
+  return copy.openStructureMenu
+}
 
 /** Palette root row that opens the structure-tree submenu. */
 export function openStructureRootItem(): PaletteItem {
   return {
     id: OPEN_STRUCTURE_ROOT_ID,
     group: 'views',
-    title: OPEN_STRUCTURE_SUBMENU_LABEL,
-    subtitle: 'Open a structure tree in the workspace',
+    title: openStructureMenuLabel(),
+    subtitle: copy.openStructureSubtitle,
     keywords: ['open', 'structure', 'tree', 'struktur', 'träd', 'öppna'], // english-check: allow-line — Swedish palette keywords
   }
 }
@@ -47,8 +50,6 @@ export function parseOpenStructureChoice(id: string): string | null {
   return key.length > 0 ? key : null
 }
 
-export const OPEN_STRUCTURE_EMPTY_MESSAGE = 'No structures in this catalog'
-
 export function isOpenStructureSubmenuFrame(label: string) {
-  return label === OPEN_STRUCTURE_SUBMENU_LABEL
+  return label === openStructureMenuLabel()
 }

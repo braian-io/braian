@@ -1,5 +1,21 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import { useUiLocale } from '../i18n'
 import appCss from '../styles.css?url'
+
+function Document() {
+  const locale = useUiLocale()
+  return (
+    <html lang={locale}>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <Outlet />
+        <Scripts />
+      </body>
+    </html>
+  )
+}
 
 export const Route = createRootRoute({
   head: () => ({
@@ -13,15 +29,5 @@ export const Route = createRootRoute({
         { rel: 'icon', href: '/brand/braian-icon-32.png', type: 'image/png' },
       ],
   }),
-  component: () => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <Outlet />
-        <Scripts />
-      </body>
-    </html>
-  ),
+  component: Document,
 })

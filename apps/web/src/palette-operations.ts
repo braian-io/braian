@@ -1,3 +1,4 @@
+import { copy } from './i18n'
 import { argumentBreadcrumb } from './palette-core'
 import type { PaletteArgument, PaletteItem } from './palette-model'
 import type { TypeName } from './type-labels'
@@ -42,7 +43,7 @@ export function argumentCommands(operations: OperationRecord[] | undefined, type
         id: `op:${operation.name}`,
         group: 'views',
         title: argumentBreadcrumb(operation.title),
-        subtitle: 'Search and open',
+        subtitle: copy.searchAndOpen,
         keywords: [operation.name, argument.type, 'open'],
         argument,
       }
@@ -53,7 +54,7 @@ export function argumentCommands(operations: OperationRecord[] | undefined, type
     .map((type) => ({
       id: `op:open:${type.key}`,
       group: 'views' as const,
-      title: argumentBreadcrumb(`Open ${type.singular.toLowerCase()}`),
+      title: argumentBreadcrumb(copy.openTyped.replace('{name}', type.singular.toLowerCase())),
       subtitle: type.plural,
       keywords: [type.key, type.singular, type.plural, 'open'],
       argument: { name: 'id', type: type.key },

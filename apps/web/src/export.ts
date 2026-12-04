@@ -1,4 +1,5 @@
 import { ApiError, api, client, type Schemas } from './api'
+import { copy } from './i18n'
 
 export type ExportColumnInput = { id: string; header: string }
 
@@ -65,10 +66,10 @@ export async function runExport(body: ExportRequest): Promise<Blob> {
   }
   const type = result.response.headers.get('content-type') ?? ''
   const file = result.data
-  if (!file) throw new Error('Export did not start')
+  if (!file) throw new Error(copy.exportDidNotStart)
   if (!type.includes('json')) return file
   const job = JSON.parse(await file.text()) as ExportJob
-  if (!job.id) throw new Error('Export did not start')
+  if (!job.id) throw new Error(copy.exportDidNotStart)
   await waitForJob(job.id)
   return api.get('/v1/exports/{id}', { params: { path: { id: job.id } }, parseAs: 'blob' })
 }
@@ -89,11 +90,11 @@ async function waitForJob(id: string): Promise<void> {
   source.addEventListener('message', onMessage)
   try {
     for (;;) {
-      if (Date.now() - started > TIMEOUT_MS) throw new Error('Export timed out')
-      if (sse === 'failed') throw new Error('Export failed')
+      if (Date.now() - started > TIMEOUT_MS) throw new Error(copy.exportTimedOut)
+      if (sse === 'failed') throw new Error(copy.exportFailed)
       const job = await api.get('/v1/jobs/{id}', { params: { path: { id } } })
       if (job.status === 'succeeded' || sse === 'succeeded') return
-      if (job.status === 'failed') throw new Error(job.log || 'Export failed')
+      if (job.status === 'failed') throw new Error(job.log || copy.exportFailed)
       await sleep(POLL_MS)
     }
   } finally {

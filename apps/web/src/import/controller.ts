@@ -1,4 +1,5 @@
 import { ApiError, api, jsonRecord, type Schemas } from '../api'
+import { copy } from '../i18n'
 import { activeCatalog, inCatalog, scopePath } from '../catalog-scope'
 import { acceptProposal } from '../object-draft-save'
 import { reportWriteError, writeErrorMessage } from '../write-error'
@@ -250,7 +251,7 @@ export function setImportType(typeKey: string) {
       })),
     },
   })).then((session) => adopt(sessionFromApi(session))).catch((error: unknown) => {
-    patch({ error: error instanceof Error ? error.message : 'The mapping could not be updated.' })
+    patch({ error: error instanceof Error ? error.message : copy.importMappingUpdateFailed })
   })
 }
 
@@ -305,7 +306,7 @@ export async function applySavedImportMapping(mappingId: string | null) {
     if (mine !== savedTicket) return
     patch({
       savedMappingId: previous,
-      error: writeErrorMessage(error) || 'The mapping could not be applied.',
+      error: writeErrorMessage(error) || copy.importMappingApplyFailed,
     })
   }
 }
@@ -410,7 +411,7 @@ export async function saveImport(excluded: number[] = []) {
   const session = state.session
   if (!session) return
   const draftId = session.draft_id
-  if (!draftId) throw new Error('The draft is not ready yet.')
+  if (!draftId) throw new Error(copy.importDraftNotReady)
   const failed = Number(session.counters.failed ?? 0)
   const body = await scoped(() => acceptProposal(draftId, { skip_failed: failed > 0, exclude_rows: excluded })) as { job_id?: string }
   patch({ phase: 'saving', session: { ...session, job_id: body.job_id ?? null, status: 'saving' } })
@@ -425,7 +426,7 @@ export async function attachImport(id: string) {
   try {
     await refresh(id)
   } catch (error) {
-    patch({ phase: 'error', error: error instanceof Error ? error.message : 'That import does not exist.' })
+    patch({ phase: 'error', error: error instanceof Error ? error.message : copy.importMissing })
   }
 }
 
@@ -444,7 +445,7 @@ export async function resumeImport(id: string) {
   } catch (error) {
     patch({
       phase: 'error',
-      error: error instanceof Error ? error.message : 'That import does not exist.',
+      error: error instanceof Error ? error.message : copy.importMissing,
     })
   }
 }
@@ -605,7 +606,7 @@ function adopt(session: ImportSession) {
     savedMappingId,
     phase: phaseOf(session.status),
     fileName: session.file_name,
-    error: session.error ?? (session.status === 'failed' ? 'We could not read this file.' : state.error),
+    error: session.error ?? (session.status === 'failed' ? copy.importUnreadable : state.error),
   })
   remember(session.id)
   if (session.status === 'mapping' || session.status === 'diffing' || session.status === 'saving' || session.status === 'uploading') {
@@ -654,7 +655,7 @@ function beginUpload(file: File) {
       embedded: false,
       phase: 'error',
       fileName: file.name,
-      error: 'Choose a catalog before importing.',
+      error: copy.importChooseCatalog,
       catalogKey: '',
     })
     return
@@ -686,7 +687,7 @@ function beginUpload(file: File) {
       await refresh(created.id)
     })
     .catch((error: unknown) => {
-      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Upload failed.'
+      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : copy.importUploadFailed
       patch({ phase: 'error', error: message })
     })
 }
@@ -715,7 +716,7 @@ function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ 
       }
       reject(new ApiError(xhr.status, detail, null))
     }
-    xhr.onerror = () => reject(new Error('Upload failed.'))
+    xhr.onerror = () => reject(new Error(copy.importUploadFailed))
     xhr.send(file)
   })
 }

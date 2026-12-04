@@ -5,6 +5,7 @@ import { scopePath, takeRequestCatalog } from '../catalog-scope'
 
 const CATALOG_HEADER = 'x-braian-catalog'
 
+import { copy } from '../i18n'
 import { isWrite, writeSettled, writeStarted } from '../write-status'
 
 const started = new WeakMap<Request, number>()
@@ -52,7 +53,7 @@ client.use({
     return request
   },
   onError({ request, error }) {
-    if (tracked.delete(request)) writeSettled(error instanceof Error ? error.message : 'Network error')
+    if (tracked.delete(request)) writeSettled(error instanceof Error ? error.message : copy.networkError)
   },
   onResponse({ request, response }) {
     if (tracked.delete(request)) writeSettled(response.ok ? undefined : `${response.status} ${response.statusText}`.trim())

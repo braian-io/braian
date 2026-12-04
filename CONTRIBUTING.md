@@ -24,7 +24,8 @@ For a change in the web app, also run `pnpm --dir apps/web typecheck` and `pnpm 
 
 ## Project rules
 
-- UI text is English, including errors and names shown in the command palette. Catalog values and attribute labels stay in the language of the data.
+- UI text lives in `apps/web/src/messages/en.ts` and `apps/web/src/messages/sv.ts`. Add every new key to both catalogs. English is the source. Swedish is natural Swedish, with the same placeholders. Object names, attribute values, and type names defined by users stay as stored. Command and tool ids stay stable; only their labels translate. Seeded workspace and view titles stay English: they are stored names and some are lookup keys.
+- `apps/web/src/i18n-hardcoded.test.ts` runs with the web unit tests. It fails when a catalog key is missing from the other language (see `i18n.test.ts`) and when a JSX text node or an `aria-label`, `title`, `placeholder`, `label`, or `alt` prop is a hardcoded string. Exceptions are an exact entry in `apps/web/src/i18n-allowlist.ts` (brand names, keyboard keys, units) or the comment `i18n-allow` on that line.
 - Do not commit secrets, `.env`, or customer data. Demo and test catalogs are synthetic.
 - A performance claim needs a note in [docs/measurements/](docs/measurements/) with the git commit, hardware, data size, the command, and the numbers. Do not invent figures in the README or the product.
 - `crates/model` and `crates/rules` stay free of I/O. `crates/rules` must compile to `wasm32-unknown-unknown`.

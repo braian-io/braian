@@ -5,6 +5,7 @@
  * helpers are meant for filters, import mapping, and similar surfaces later.
  */
 import { formatConvertedMeasure, formatUnitCode } from '../format'
+import { copy } from '../i18n'
 
 export type QualifierKind = 'cardinality' | 'language' | 'unit' | 'value_list' | 'range'
 
@@ -61,14 +62,16 @@ export type FieldDef = {
   source?: string
 }
 
-const CARDINALITY_STEP: QualifierStep = {
-  kind: 'cardinality',
-  title: 'How many linked rows',
-  options: [
-    { id: 'all', label: 'All, as list', subtitle: 'Every linked row, comma-separated' },
-    { id: 'first', label: 'First', subtitle: 'Only the first linked row' },
-    { id: 'specific', label: 'Specific…', subtitle: 'Pick field, then one linked row' },
-  ],
+function cardinalityStep(): QualifierStep {
+  return {
+    kind: 'cardinality',
+    title: copy.qualifierHowMany,
+    options: [
+      { id: 'all', label: copy.qualifierAllList, subtitle: copy.qualifierAllListHint },
+      { id: 'first', label: copy.qualifierFirst, subtitle: copy.qualifierFirstHint },
+      { id: 'specific', label: copy.qualifierSpecific, subtitle: copy.qualifierSpecificHint },
+    ],
+  }
 }
 
 /** Qualifier steps still needed for this field given qualifiers already applied. */
@@ -78,7 +81,7 @@ export function nextQualifierSteps(field: FieldDef, applied: AppliedQualifier[])
   if (field.shape === 'language' && !have.has('language')) {
     steps.push({
       kind: 'language',
-      title: 'Language',
+      title: copy.language,
       options: (field.languages ?? ['en']).map((code) => ({
         id: code,
         label: code.toUpperCase(),
@@ -88,7 +91,7 @@ export function nextQualifierSteps(field: FieldDef, applied: AppliedQualifier[])
   if (field.shape === 'unit' && !have.has('unit')) {
     steps.push({
       kind: 'unit',
-      title: 'Unit',
+      title: copy.unit,
       options: (field.units ?? []).map((unit) => ({ id: unit, label: unit })),
     })
   }
@@ -96,10 +99,10 @@ export function nextQualifierSteps(field: FieldDef, applied: AppliedQualifier[])
     const modes = field.valueListModes ?? ['label', 'code']
     steps.push({
       kind: 'value_list',
-      title: 'Value list display',
+      title: copy.qualifierValueList,
       options: modes.map((mode) => ({
         id: mode,
-        label: mode === 'label' ? 'Label' : 'Code',
+        label: mode === 'label' ? copy.qualifierLabel : copy.qualifierCode,
       })),
     })
   }
@@ -107,10 +110,10 @@ export function nextQualifierSteps(field: FieldDef, applied: AppliedQualifier[])
     const parts = field.rangeParts ?? ['min', 'max']
     steps.push({
       kind: 'range',
-      title: 'Range part',
+      title: copy.qualifierRange,
       options: parts.map((part) => ({
         id: part,
-        label: part === 'min' ? 'Min' : 'Max',
+        label: part === 'min' ? copy.min : copy.max,
       })),
     })
   }
@@ -120,16 +123,16 @@ export function nextQualifierSteps(field: FieldDef, applied: AppliedQualifier[])
 /** After drilling into a many-link, require cardinality before peer fields. */
 export function cardinalityStepForLink(link: NonNullable<FieldDef['link']>): QualifierStep | null {
   if (!link.many) return null
-  return CARDINALITY_STEP
+  return cardinalityStep()
 }
 
 /** Short labels used inside column title parentheses. */
 export function qualifierShortLabel(q: AppliedQualifier): string {
   if (q.kind === 'cardinality') {
-    if (q.optionId === 'all') return 'all'
-    if (q.optionId === 'first') return 'first'
+    if (q.optionId === 'all') return copy.qualifierAllShort
+    if (q.optionId === 'first') return copy.qualifierFirstShort
     // Prefer display label (size, or size · GTIN when ambiguous); value is the GTIN identity.
-    if (q.optionId === 'specific') return q.label || q.value || 'specific'
+    if (q.optionId === 'specific') return q.label || q.value || copy.qualifierSpecificShort
   }
   if (q.kind === 'unit') return q.label || q.optionId
   return q.label.toLowerCase()
@@ -311,8 +314,8 @@ export function isColumnComplete(field: FieldDef, applied: AppliedQualifier[], v
 
 /** Breadcrumb label for a cardinality option id. */
 export function cardinalityCrumbLabel(optionId: string): string {
-  if (optionId === 'all') return 'All'
-  if (optionId === 'first') return 'First'
-  if (optionId === 'specific') return 'Specific'
+  if (optionId === 'all') return copy.qualifierCrumbAll
+  if (optionId === 'first') return copy.qualifierCrumbFirst
+  if (optionId === 'specific') return copy.qualifierCrumbSpecific
   return optionId
 }

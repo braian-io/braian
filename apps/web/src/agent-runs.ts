@@ -62,7 +62,7 @@ async function parse(response: Response): Promise<Json> {
   const body = (await response.json().catch(() => ({}))) as Json
   if (!response.ok) {
     const detail = typeof body.detail === 'string' ? body.detail : response.statusText
-    throw new AgentRunError(response.status, detail || 'The agent run could not be saved.')
+    throw new AgentRunError(response.status, detail || copy.agentRunSaveFailed)
   }
   return body
 }

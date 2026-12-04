@@ -2,6 +2,7 @@
  * Typed shortcut register — single source for chords, scopes, and command links.
  * Bind with react-hotkeys-hook; conflict-check overlapping scopes that share a chord.
  */
+import { copy, type MessageKey } from './i18n'
 
 export type ShortcutScope = 'app' | 'layout' | 'table'
 
@@ -11,6 +12,10 @@ export type Shortcut = {
   chord: string
   scopes: ShortcutScope[]
   description: string
+  /** Catalog key shown in the help dialog. `description` stays the English docs source. */
+  copyKey?: MessageKey
+  /** Replaces `{n}` when the catalog string has that placeholder. */
+  copyValue?: string
   commandId?: string
   /**
    * Keys for react-hotkeys-hook (comma-joined). Prefer explicit ctrl/meta — not `mod` —
@@ -29,6 +34,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+K',
     scopes: ['app'],
     description: 'Open the command palette',
+    copyKey: 'shortcutOpenPalette',
     commandId: 'palette:search',
     hotkeys: ['ctrl+k', 'meta+k'],
   },
@@ -37,6 +43,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+J',
     scopes: ['app'],
     description: 'Close the agent pane, or open a new empty compose thread (ask from the palette when it is open)',
+    copyKey: 'shortcutAgentPane',
     commandId: 'agent:open',
     hotkeys: ['ctrl+j', 'meta+j'],
   },
@@ -45,6 +52,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+S',
     scopes: ['app'],
     description: 'Save review drafts. In Detail, commit the focused field',
+    copyKey: 'shortcutSaveReview',
     hotkeys: ['ctrl+s', 'meta+s'],
   },
   {
@@ -52,6 +60,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Shift+B',
     scopes: ['app'],
     description: 'Send feedback',
+    copyKey: 'sendFeedback',
     commandId: 'feedback:send',
     hotkeys: ['ctrl+shift+b', 'meta+shift+b'],
   },
@@ -60,6 +69,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'F1',
     scopes: ['app'],
     description: 'Show keyboard shortcuts',
+    copyKey: 'shortcutShowHelp',
     hotkeys: ['f1'],
   },
   {
@@ -67,6 +77,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Escape',
     scopes: ['app'],
     description: 'Close help and menus',
+    copyKey: 'shortcutCloseHelp',
     hotkeys: ['escape'],
   },
   ...workspaceNumberShortcuts(),
@@ -75,6 +86,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Alt+←',
     scopes: ['layout'],
     description: 'Focus the neighbour on the left',
+    copyKey: 'subtitleFocusLeft',
     commandId: 'layout:focus:left',
     hotkeys: ['alt+left'],
     rejectShift: true,
@@ -85,6 +97,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Alt+→',
     scopes: ['layout'],
     description: 'Focus the neighbour on the right',
+    copyKey: 'subtitleFocusRight',
     commandId: 'layout:focus:right',
     hotkeys: ['alt+right'],
     rejectShift: true,
@@ -95,6 +108,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Alt+↑',
     scopes: ['layout'],
     description: 'Focus the neighbour above',
+    copyKey: 'subtitleFocusUp',
     commandId: 'layout:focus:up',
     hotkeys: ['alt+up'],
     rejectShift: true,
@@ -105,6 +119,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Alt+↓',
     scopes: ['layout'],
     description: 'Focus the neighbour below',
+    copyKey: 'subtitleFocusDown',
     commandId: 'layout:focus:down',
     hotkeys: ['alt+down'],
     rejectShift: true,
@@ -115,6 +130,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+←',
     scopes: ['layout'],
     description: 'Move the focused view left',
+    copyKey: 'subtitleMoveLeft',
     commandId: 'layout:move_view_left',
     hotkeys: ['ctrl+alt+left', 'meta+alt+left'],
     layoutOnly: true,
@@ -124,6 +140,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+→',
     scopes: ['layout'],
     description: 'Move the focused view right',
+    copyKey: 'subtitleMoveRight',
     commandId: 'layout:move_view_right',
     hotkeys: ['ctrl+alt+right', 'meta+alt+right'],
     layoutOnly: true,
@@ -133,6 +150,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+↑',
     scopes: ['layout'],
     description: 'Move the focused view up',
+    copyKey: 'subtitleMoveUp',
     commandId: 'layout:move_view_up',
     hotkeys: ['ctrl+alt+up', 'meta+alt+up'],
     layoutOnly: true,
@@ -142,6 +160,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+↓',
     scopes: ['layout'],
     description: 'Move the focused view down',
+    copyKey: 'subtitleMoveDown',
     commandId: 'layout:move_view_down',
     hotkeys: ['ctrl+alt+down', 'meta+alt+down'],
     layoutOnly: true,
@@ -151,6 +170,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+Shift+←',
     scopes: ['layout'],
     description: 'Resize the focused split left',
+    copyKey: 'shortcutResizeLeft',
     hotkeys: ['ctrl+alt+shift+left', 'meta+alt+shift+left'],
     layoutOnly: true,
   },
@@ -159,6 +179,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+Shift+→',
     scopes: ['layout'],
     description: 'Resize the focused split right',
+    copyKey: 'shortcutResizeRight',
     hotkeys: ['ctrl+alt+shift+right', 'meta+alt+shift+right'],
     layoutOnly: true,
   },
@@ -167,6 +188,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+Shift+↑',
     scopes: ['layout'],
     description: 'Resize the focused split up',
+    copyKey: 'shortcutResizeUp',
     hotkeys: ['ctrl+alt+shift+up', 'meta+alt+shift+up'],
     layoutOnly: true,
   },
@@ -175,6 +197,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+Shift+↓',
     scopes: ['layout'],
     description: 'Resize the focused split down',
+    copyKey: 'shortcutResizeDown',
     hotkeys: ['ctrl+alt+shift+down', 'meta+alt+shift+down'],
     layoutOnly: true,
   },
@@ -183,6 +206,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+Z',
     scopes: ['layout'],
     description: 'Maximize the focused pane',
+    copyKey: 'shortcutMaximize',
     commandId: 'layout:zoom',
     hotkeys: ['ctrl+alt+z', 'meta+alt+z'],
     layoutOnly: true,
@@ -192,6 +216,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Alt+W',
     scopes: ['layout'],
     description: 'Close the focused view',
+    copyKey: 'subtitleCloseView',
     commandId: 'layout:close_view',
     hotkeys: ['ctrl+alt+w', 'meta+alt+w'],
     layoutOnly: true,
@@ -201,6 +226,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Shift+←',
     scopes: ['table'],
     description: 'Move the active column left',
+    copyKey: 'shortcutMoveColumnLeft',
     commandId: 'column:move-left',
     // Explicit Control only — not meta — so Mac word-selection chords stay free.
     hotkeys: ['ctrl+shift+left'],
@@ -211,6 +237,7 @@ export const shortcuts: Shortcut[] = [
     chord: 'Ctrl+Shift+→',
     scopes: ['table'],
     description: 'Move the active column right',
+    copyKey: 'shortcutMoveColumnRight',
     commandId: 'column:move-right',
     hotkeys: ['ctrl+shift+right'],
     layoutOnly: true,
@@ -225,9 +252,19 @@ function workspaceNumberShortcuts(): Shortcut[] {
       chord: `Ctrl+${n}`,
       scopes: ['app'] as ShortcutScope[],
       description: `Open workspace ${n}`,
+      copyKey: 'shortcutOpenWorkspace',
+      copyValue: String(n),
       hotkeys: [`ctrl+${n}`, `meta+${n}`],
     }
   })
+}
+
+/** Help dialog text. Docs keep the English `description`. */
+export function shortcutText(item: Shortcut): string {
+  if (!item.copyKey) return item.description
+  const raw = copy[item.copyKey]
+  if (typeof raw !== 'string') return item.description
+  return item.copyValue ? raw.replaceAll('{n}', item.copyValue) : raw
 }
 
 export function shortcutById(id: string, list: Shortcut[] = shortcuts): Shortcut | undefined {

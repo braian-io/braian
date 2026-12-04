@@ -505,16 +505,17 @@ export function markedTitle(item: PaletteItem): string {
   return title
 }
 
-export function sublistPlaceholder(frame: { label: string; paramType?: string }, plurals: string[] = []): string {
-  if (frame.paramType === 'agent' || /\bagents?\b/i.test(frame.label)) return 'Search agents…'
-  if (frame.paramType === 'view' || /\bview\b/i.test(frame.label)) return 'Search views…'
-  if (/\bstructure\b/i.test(frame.label) && /\btree\b/i.test(frame.label)) return 'Search structures…'
-  if (/\bstructure\b/i.test(frame.label)) return 'Search structures…'
-  if (frame.paramType === 'workspace' || /\bworkspace\b/i.test(frame.label)) return 'Search workspaces…'
+export function sublistPlaceholder(frame: { label: string; paramType?: string; list?: string }, plurals: string[] = []): string {
+  if (frame.list === 'structures') return copy.searchStructures
+  if (frame.paramType === 'agent' || /\bagents?\b/i.test(frame.label)) return copy.searchAgents
+  if (frame.paramType === 'view' || /\bview\b/i.test(frame.label)) return copy.searchViews
+  if (/\bstructure\b/i.test(frame.label) && /\btree\b/i.test(frame.label)) return copy.searchStructures
+  if (/\bstructure\b/i.test(frame.label)) return copy.searchStructures
+  if (frame.paramType === 'workspace' || /\bworkspace\b/i.test(frame.label)) return copy.searchWorkspaces
   const plural = plurals.find((name) => name && frame.paramType && name.toLowerCase().startsWith(frame.paramType.toLowerCase()))
-  if (plural) return `Search ${plural.toLowerCase()}…`
-  if (frame.paramType === 'object' || /\b(product|object)\b/i.test(frame.label)) return 'Search objects…'
-  return 'Search…'
+  if (plural) return copy.searchNamed.replace('{name}', plural.toLowerCase())
+  if (frame.paramType === 'object' || /\b(product|object)\b/i.test(frame.label)) return copy.searchObjects
+  return copy.searchEllipsis
 }
 
 export function askIndex(rows: PaletteItem[]) {

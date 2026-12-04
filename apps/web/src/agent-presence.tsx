@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from './components/ui/button'
+import { copy } from './i18n'
 import {
   agentNoticeEvent,
   agentNoticeText,
@@ -102,7 +103,7 @@ export function AgentPresence({ enabled, onReview }: AgentPresenceProps) {
       onClick={() => requestOpenAgentsTable()}
     >
       <strong data-testid="agent-background-count">{count}</strong>
-      <span>working</span>
+      <span>{copy.agentWorkingWord}</span>
     </Button>
   )
 }

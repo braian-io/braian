@@ -1,6 +1,6 @@
 import type { Json } from './api'
 import { viewDisplayTitle } from './demo-labels'
-import { copy } from './i18n'
+import { copy, getUiLocale } from './i18n'
 import type { PaletteItem } from './palette-model'
 
 export type TypeName = {
@@ -250,8 +250,8 @@ export function typeViewPaletteItems(types: TypeName[]): PaletteItem[] {
     .map((type) => ({
       id: `type-view:${type.id}`,
       group: 'views' as const,
-      title: `${type.plural} view`,
-      subtitle: 'Open view',
+      title: copy.typeViewTitle.replace('{name}', type.plural),
+      subtitle: copy.subtitleOpenView,
       keywords: [type.key, type.singular, type.plural],
     }))
 }
@@ -266,8 +266,14 @@ export function searchGroupTitle(typeKeys: string[], types: TypeName[]) {
   return copy.objects
 }
 
+function typeNoun(singular: string) {
+  const word = `${singular.charAt(0).toLowerCase()}${singular.slice(1)}`
+  if (getUiLocale() === 'sv') return word
+  return withIndefinite(singular)
+}
+
 export function commandPlaceholder(types: TypeName[]) {
-  if (types.length === 1 && types[0]) return `Search ${types[0].plural.toLowerCase()}, open views, or ask AI`
+  if (types.length === 1 && types[0]) return copy.searchOneType.replace('{name}', types[0].plural.toLowerCase())
   return copy.commandPlaceholder
 }
 
@@ -282,43 +288,43 @@ function namedType(types: TypeName[], listTypeKey?: string | null) {
 
 export function emptyDetail(types: TypeName[], listTypeKey?: string | null) {
   const type = namedType(types, listTypeKey)
-  if (type) return `Select ${withIndefinite(type.singular)} to see its details.`
+  if (type) return copy.selectTypeDetails.replace('{name}', typeNoun(type.singular))
   return copy.detailEmpty
 }
 
 export function emptyGraph(types: TypeName[], listTypeKey?: string | null) {
   const type = namedType(types, listTypeKey)
-  if (type) return `Select ${withIndefinite(type.singular)} to see its graph.`
+  if (type) return copy.selectTypeGraph.replace('{name}', typeNoun(type.singular))
   return copy.graphEmpty
 }
 
 export function newObjectLabel(singular?: string) {
-  return singular ? `New ${singular}` : copy.newObject
+  return singular ? copy.newNamed.replace('{name}', singular) : copy.newObject
 }
 
 /** Dialog title in sentence case: "New product", not "New Product". */
 export function newObjectTitle(singular?: string) {
   if (!singular) return copy.newObject
-  return `New ${singular.charAt(0).toLowerCase()}${singular.slice(1)}`
+  return copy.newNamed.replace('{name}', `${singular.charAt(0).toLowerCase()}${singular.slice(1)}`)
 }
 
 export function openObjectLabel(singular?: string) {
-  return singular ? `Open ${singular}` : copy.openObject
+  return singular ? copy.openNamed.replace('{name}', singular) : copy.openObject
 }
 
 export function affectedLabel(typeKeys: string[], types: TypeName[]) {
   const unique = [...new Set(typeKeys.filter(Boolean))]
   if (unique.length === 1) {
     const type = types.find((item) => item.key === unique[0])
-    if (type) return `Affected ${type.plural}`
+    if (type) return copy.affectedNamed.replace('{name}', type.plural)
   }
   return copy.affected
 }
 
 export function historyVerb(op: string, singular?: string) {
-  const name = singular?.trim() || 'object'
-  if (op === 'create') return `Created ${name}`
-  if (op === 'update') return `Updated ${name}`
-  if (op === 'delete' || op === 'remove') return `Removed ${name}`
+  const name = singular?.trim() || copy.liveObject
+  if (op === 'create') return copy.historyCreated.replace('{name}', name)
+  if (op === 'update') return copy.historyUpdated.replace('{name}', name)
+  if (op === 'delete' || op === 'remove') return copy.historyRemoved.replace('{name}', name)
   return op
 }

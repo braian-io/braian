@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useCallback, useRef, type ComponentProps } from 'react'
+import { copy } from '../../i18n'
 import { cn } from '@/lib/utils'
 
 export const Dialog = DialogPrimitive.Root
@@ -47,7 +48,7 @@ export function DialogContent({ className, children, onOpenAutoFocus, onCloseAut
         }}
       >
         {children}
-        <DialogPrimitive.Close className="icon-btn dialog-close" aria-label="Close">
+        <DialogPrimitive.Close className="icon-btn dialog-close" aria-label={copy.close}>
           <X />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>

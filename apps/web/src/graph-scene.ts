@@ -3,7 +3,7 @@ import { isTypeId } from './catalog-scope'
 import { groupMemberships } from './detail-fields'
 import { formatTimestamp } from './format'
 import { optionLabel, typeLabel } from './chips'
-import { copy, uiLanguage } from './i18n'
+import { copy, intlLocale, uiLanguage } from './i18n'
 
 /** Node kinds. Colours come from DESIGN.md tokens in the canvas, not from here. */
 export const NODE_KINDS = ['object', 'type', 'class', 'group', 'value', 'structure'] as const
@@ -40,7 +40,7 @@ export function nodeMark(caption: string) {
   }
   const a = [...first][0] ?? ''
   const b = [...(words[1] ?? '')][0] ?? ''
-  return `${a}${b}`.toLocaleUpperCase('en')
+  return `${a}${b}`.toLocaleUpperCase(intlLocale())
 }
 
 export function labelPriority(kind: NodeKind, active: boolean) {

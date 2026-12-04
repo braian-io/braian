@@ -255,6 +255,16 @@ const columns = [
   { id: 'version', header: 'Version', size: 72, sort: 'version' },
 ]
 
+/** Builtin column titles follow the UI language. Read during render, not at module load. */
+function builtinHeader(id: string): string {
+  if (id === 'key' || id === 'number') return copy.number
+  if (id === 'name') return copy.name
+  if (id === 'type') return copy.type
+  if (id === 'status') return copy.status
+  if (id === 'version') return copy.columnVersion
+  return ''
+}
+
 const pageSize = 100
 
 /** Prefs not applied yet: mutate against builtin chrome, not []. */
@@ -1212,10 +1222,10 @@ export function ObjectTable({
   const columnFor = (id: string) => {
     const sort = sortKeyForColumnId(id, defs.data)
     const builtin = columns.find((column) => column.id === id)
-    if (builtin) return { ...builtin, sort: sort || builtin.sort }
+    if (builtin) return { ...builtin, header: builtinHeader(builtin.id), sort: sort || builtin.sort }
     // Prefs use `number`; the legacy builtin id is `key`.
     if (id === 'number' || parseColumnId(id).path === 'number') {
-      return { id, header: 'Number', size: 160, sort: sort || 'a_number' }
+      return { id, header: copy.number, size: 160, sort: sort || 'a_number' }
     }
     const { path, qualifiers } = parseColumnId(id)
     const pathLabel =
@@ -5504,7 +5514,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   if (!session.proposalId) {
     return (
       <div data-testid="proposal">
-        <p className="muted">{(list.data?.proposals as Json[] | undefined)?.length ? 'Select a proposal in the Proposals list.' : 'No proposals yet.'}</p>
+        <p className="muted">{(list.data?.proposals as Json[] | undefined)?.length ? copy.proposalSelect : copy.noProposalsYet}</p>
       </div>
     )
   }
@@ -5614,26 +5624,29 @@ export function ProposalListView({ session }: { session: PanesSession }) {
       source: sourceLabel(row),
       status: String(row.status),
       changes: counters
-        ? `${Number(counters.new ?? 0)} new, ${Number(counters.changed ?? 0)} changed, ${Number(counters.failed ?? 0)} errors`
-        : row.row_count != null ? `${Number(row.row_count)} rows` : '',
+        ? copy.proposalCounters
+            .replace('{newCount}', String(Number(counters.new ?? 0)))
+            .replace('{changed}', String(Number(counters.changed ?? 0)))
+            .replace('{failed}', String(Number(counters.failed ?? 0)))
+        : row.row_count != null ? copy.proposalRowCount.replace('{count}', String(Number(row.row_count))) : '',
       by: String(row.actor_name ?? ''),
       created: row.created_at ? relativeTime(String(row.created_at)) : '',
     }
   })
   const columns: Array<StandardColumn<ProposalRow>> = [
-    { id: 'title', header: 'Proposal', type: 'readonly', truncate: true, read: (row) => row.title },
-    { id: 'source', header: 'Source', type: 'readonly', truncate: true, width: 90, read: (row) => row.source },
+    { id: 'title', header: copy.columnProposal, type: 'readonly', truncate: true, read: (row) => row.title },
+    { id: 'source', header: copy.columnSource, type: 'readonly', truncate: true, width: 90, read: (row) => row.source },
     {
       id: 'status',
-      header: 'Status',
+      header: copy.status,
       type: 'readonly',
       width: 90,
       read: (row) => row.status,
       display: (row) => <MetaChip tone={statusTone(row.status)}>{row.status}</MetaChip>,
     },
-    { id: 'changes', header: 'Changes', type: 'readonly', truncate: true, width: 190, read: (row) => row.changes },
-    { id: 'by', header: 'By', type: 'readonly', truncate: true, width: 110, read: (row) => row.by },
-    { id: 'created', header: 'Created', type: 'readonly', truncate: true, width: 110, read: (row) => row.created },
+    { id: 'changes', header: copy.columnChanges, type: 'readonly', truncate: true, width: 190, read: (row) => row.changes },
+    { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 110, read: (row) => row.by },
+    { id: 'created', header: copy.created, type: 'readonly', truncate: true, width: 110, read: (row) => row.created },
   ]
   return (
     <StandardEditableTable
@@ -5642,7 +5655,7 @@ export function ProposalListView({ session }: { session: PanesSession }) {
       rows={rows}
       editable={false}
       loading={list.isPending}
-      emptyLabel="No proposals yet."
+      emptyLabel={copy.noProposalsYet}
       filterValue={filter}
       onFilterChange={setFilter}
       activeRowId={session.proposalId}
@@ -5651,11 +5664,11 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     />
   )
 }
-const MODEL_OP_LABELS: Record<string, string> = {
-  upsert_catalog: 'Catalog',
-  delete_catalog: 'Catalog',
-  add_members: 'Add to selection',
-  remove_members: 'Remove from selection',
+function modelOpLabel(op: string) {
+  if (op === 'upsert_catalog' || op === 'delete_catalog') return copy.catalog
+  if (op === 'add_members') return copy.modelOpAddMembers
+  if (op === 'remove_members') return copy.modelOpRemoveMembers
+  return op
 }
 
 function membershipSummary(row: Json): string {
@@ -5666,10 +5679,6 @@ function membershipSummary(row: Json): string {
   if (op !== 'add_members' && op !== 'remove_members') return ''
   const summary = typeof record.summary === 'string' ? record.summary.trim() : ''
   return summary || String(row.object_key ?? '')
-}
-
-function modelOpLabel(op: string) {
-  return MODEL_OP_LABELS[op] ?? op
 }
 
 function SuggestionCard({

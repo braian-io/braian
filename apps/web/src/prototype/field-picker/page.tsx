@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { copy, useUiLocale } from '../../i18n'
 import { StandardEditableTable, type StandardColumn } from '../../standard-editable-table'
 import { FieldsPalette, type FieldsPaletteOpen } from './fields-palette'
 import { MOCK_PRODUCTS, type ProductRow } from './mock-catalog'
@@ -15,6 +16,7 @@ export function FieldPickerPrototypePage() {
   const [palette, setPalette] = useState<FieldsPaletteOpen | null>(null)
   const [headerMenu, setHeaderMenu] = useState<HeaderMenu | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const uiLocale = useUiLocale()
 
   const openBrowse = useCallback(() => setPalette({ kind: 'browse' }), [])
 
@@ -53,9 +55,9 @@ export function FieldPickerPrototypePage() {
   }, [])
 
   useEffect(() => {
-    document.title = 'Field picker prototype · Braian'
+    document.title = copy.fieldPickerPrototypeTitle
     rootRef.current?.focus()
-  }, [])
+  }, [uiLocale])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -103,10 +105,10 @@ export function FieldPickerPrototypePage() {
       style={{ outline: 'none' }}
     >
       <header className="topbar" style={{ padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'center' }}>
-        <strong>Field picker prototype</strong>
-        <span style={{ opacity: 0.7 }}>Prototype with mock data. Press Ctrl+K to pick fields.</span>
+        <strong>{copy.fieldPickerPrototype}</strong>
+        <span style={{ opacity: 0.7 }}>{copy.fieldPickerPrototypeHint}</span>
         <button type="button" data-testid="open-fields-command" onClick={openBrowse}>
-          Select fields…
+          {copy.selectFieldsEllipsis}
         </button>
       </header>
       <main style={{ padding: 16 }}>
@@ -116,8 +118,8 @@ export function FieldPickerPrototypePage() {
           rows={MOCK_PRODUCTS}
           editable={false}
           onSelectFields={openBrowse}
-          selectFieldsLabel="Select fields"
-          emptyLabel="No products"
+          selectFieldsLabel={copy.selectFields}
+          emptyLabel={copy.noProducts}
         />
       </main>
       {palette ? (
@@ -158,7 +160,7 @@ export function FieldPickerPrototypePage() {
               if (col) setPalette({ kind: 'edit', column: col })
             }}
           >
-            Edit field…
+            {copy.editFieldMenu}
           </button>
           <button
             type="button"
@@ -170,7 +172,7 @@ export function FieldPickerPrototypePage() {
               setHeaderMenu(null)
             }}
           >
-            Remove column
+            {copy.removeColumn}
           </button>
           <button
             type="button"
@@ -182,7 +184,7 @@ export function FieldPickerPrototypePage() {
               openBrowse()
             }}
           >
-            Select fields…
+            {copy.selectFieldsEllipsis}
           </button>
         </div>
       ) : null}

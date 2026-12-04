@@ -5,6 +5,7 @@ import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { readConfigDocuments } from './config-drop'
+import { copy } from './i18n'
 
 type PlanAction = 'create' | 'update' | 'rename' | 'delete'
 type PlanKind = 'language' | 'attribute' | 'type' | 'structure' | 'group' | 'class' | 'value_list' | 'unit_family' | 'catalog'
@@ -38,18 +39,20 @@ const KIND_ORDER: PlanKind[] = [
   'catalog',
 ]
 
-const GROUPS: Array<{ id: string; label: string }> = [
-  { id: 'model', label: 'Model' },
-  { id: 'value_list', label: 'Value lists' },
-  { id: 'unit_family', label: 'Unit families' },
-  { id: 'catalog', label: 'Catalogs' },
-]
+const GROUP_IDS = ['model', 'value_list', 'unit_family', 'catalog'] as const
 
-const ACTION_LABELS: Record<PlanAction, string> = {
-  create: 'Create',
-  update: 'Update',
-  rename: 'Rename',
-  delete: 'Delete',
+function groupLabel(id: (typeof GROUP_IDS)[number]): string {
+  if (id === 'model') return copy.configGroupModel
+  if (id === 'value_list') return copy.valueLists
+  if (id === 'unit_family') return copy.unitFamilies
+  return copy.catalogs
+}
+
+function actionLabel(action: PlanAction): string {
+  if (action === 'create') return copy.actionCreate
+  if (action === 'update') return copy.actionUpdate
+  if (action === 'rename') return copy.rename
+  return copy.delete
 }
 
 function groupOf(kind: PlanKind) {
@@ -66,10 +69,10 @@ function count(value: number | undefined, singular: string, plural: string) {
 
 function affectedText(affected: PlanAffected | undefined): string {
   return [
-    count(affected?.objects, 'object', 'objects'),
-    count(affected?.values, 'value', 'values'),
-    count(affected?.links, 'link', 'links'),
-    count(affected?.selections, 'selection', 'selections'),
+    count(affected?.objects, copy.countObject, copy.countObjects),
+    count(affected?.values, copy.countValue, copy.countValues),
+    count(affected?.links, copy.countLink, copy.countLinks),
+    count(affected?.selections, copy.countSelection, copy.countSelections),
   ]
     .filter((part): part is string => Boolean(part))
     .join(', ')
@@ -127,7 +130,7 @@ export function ConfigApplyDialog({
         setSteps(stepsOf(plan))
       } catch (reason: unknown) {
         if (!cancelled) {
-          setError(reason instanceof ApiError ? reason.message : 'Could not plan the configuration')
+          setError(reason instanceof ApiError ? reason.message : copy.configPlanFailed)
         }
       } finally {
         if (!cancelled) setPlanning(false)
@@ -151,10 +154,10 @@ export function ConfigApplyDialog({
         const body = allowDestructive ? { documents, allowDestructive: true } : documents
         const result = await api.post('/v1/config/apply', { body })
         const id = String(jsonRecord(result)?.proposal_id ?? '')
-        if (!id) throw new Error('The server did not return a proposal')
+        if (!id) throw new Error(copy.configProposalMissing)
         setProposalId(id)
       } catch (reason: unknown) {
-        setError(reason instanceof ApiError ? reason.message : 'Could not create the proposal')
+        setError(reason instanceof ApiError ? reason.message : copy.configProposalFailed)
       } finally {
         setBusy(false)
       }
@@ -164,28 +167,28 @@ export function ConfigApplyDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent data-testid="config-apply-dialog">
-        <DialogTitle>Apply configuration</DialogTitle>
+        <DialogTitle>{copy.applyConfiguration}</DialogTitle>
         <DialogDescription>
-          Review how the dropped documents change the model before they become one proposal.
+          {copy.applyConfigurationHint}
         </DialogDescription>
         <div>
-          <span className="muted">Files</span>
+          <span className="muted">{copy.files}</span>
           <ul className="proposal-tree" data-testid="config-apply-files">
             {files.map((file) => (
               <li key={`${file.name}:${file.size}`}>{file.name}</li>
             ))}
           </ul>
         </div>
-        {planning ? <p className="hint" data-testid="config-apply-planning">Planning…</p> : null}
+        {planning ? <p className="hint" data-testid="config-apply-planning">{copy.planning}</p> : null}
         {error ? <p className="error" role="alert" data-testid="config-apply-error">{error}</p> : null}
-        {noChanges ? <p data-testid="config-apply-no-changes">No changes</p> : null}
+        {noChanges ? <p data-testid="config-apply-no-changes">{copy.noChanges}</p> : null}
         {!planning && !error && !noChanges
-          ? GROUPS.map((group) => {
-              const groupSteps = ordered(steps, group.id)
+          ? GROUP_IDS.map((groupId) => {
+              const groupSteps = ordered(steps, groupId)
               if (groupSteps.length === 0) return null
               return (
-                <section key={group.id} data-testid={`config-plan-${group.id}`}>
-                  <h3>{group.label}</h3>
+                <section key={groupId} data-testid={`config-plan-${groupId}`}>
+                  <h3>{groupLabel(groupId)}</h3>
                   <ul className="proposal-tree">
                     {groupSteps.map((step) => {
                       const counts = affectedText(step.affected)
@@ -197,7 +200,7 @@ export function ConfigApplyDialog({
                           data-action={step.action}
                           data-kind={step.kind}
                         >
-                          <Badge>{ACTION_LABELS[step.action] ?? step.action}</Badge>
+                          <Badge>{actionLabel(step.action)}</Badge>
                           <span>
                             {step.action === 'rename' && step.renamedFrom
                               ? `${step.renamedFrom} -> ${step.key}`
@@ -208,8 +211,8 @@ export function ConfigApplyDialog({
                           ) : null}
                           {step.blocked ? (
                             <>
-                              <Badge data-testid="config-step-blocked">Blocked</Badge>
-                              <span className="muted">{counts ? `Deletes ${counts}` : 'Deletes data'}</span>
+                              <Badge data-testid="config-step-blocked">{copy.blocked}</Badge>
+                              <span className="muted">{counts ? copy.deletesCounts.replace('{counts}', counts) : copy.deletesData}</span>
                             </>
                           ) : null}
                         </li>
@@ -226,33 +229,33 @@ export function ConfigApplyDialog({
               data-testid="config-apply-allow"
               checked={allowDestructive}
               onCheckedChange={(value) => setAllowDestructive(value === true)}
-              aria-label="Allow destructive changes"
+              aria-label={copy.allowDestructive}
             />
-            <span>Allow destructive changes</span>
+            <span>{copy.allowDestructive}</span>
           </label>
         ) : null}
         {proposalId ? (
           <div className="dialog-actions" data-testid="config-apply-created">
-            <p>Proposal created</p>
-            <Button variant="ghost" onClick={onClose}>Close</Button>
+            <p>{copy.proposalCreated}</p>
+            <Button variant="ghost" onClick={onClose}>{copy.close}</Button>
             <Button variant="primary" data-testid="config-apply-open-review" onClick={() => onOpenInReview(proposalId)}>
-              Open in Review
+              {copy.openInReview}
             </Button>
           </div>
         ) : (
           <div className="dialog-actions">
             {noChanges ? (
-              <Button variant="ghost" onClick={onClose}>Close</Button>
+              <Button variant="ghost" onClick={onClose}>{copy.close}</Button>
             ) : (
               <>
-                <Button variant="ghost" onClick={onClose}>Cancel</Button>
+                <Button variant="ghost" onClick={onClose}>{copy.cancel}</Button>
                 <Button
                   variant="primary"
                   data-testid="config-apply-create"
                   disabled={!canCreate || planning}
                   onClick={createProposal}
                 >
-                  Create proposal
+                  {copy.createProposal}
                 </Button>
               </>
             )}
