@@ -121,6 +121,42 @@ test('context menu keeps the selection and delete confirms every selected row', 
   await page.keyboard.press('Escape')
 })
 
+test('Shift+End selects every row across pages', async ({ page }) => {
+  test.setTimeout(120_000)
+  const table = await openProducts(page)
+  let total = await rowTotal(table)
+  // The isolated seed is about 60 products, one page. A second and third page
+  // are what make Shift+End skip rows that are not mounted yet.
+  if (total <= 200) {
+    const stamp = Date.now()
+    const extra = 210 - total
+    for (let index = 0; index < extra; index += 1) {
+      const number = `SYN-RANGE-${stamp}-${index}`
+      const response = await page.request.post('/v1/catalogs/product/objects', {
+        data: {
+          type: 'product',
+          groups: { food: 'bread' },
+          values: { number, name: { en: number }, status: 'draft' },
+        },
+      })
+      expect(response.ok(), await response.text()).toBeTruthy()
+    }
+    await page.reload()
+    await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+    await expect.poll(async () => {
+      const text = await table.getByTestId('row-count').innerText()
+      return Number(text.replace(/[^\d]/g, ''))
+    }).toBeGreaterThan(200)
+    total = await rowTotal(table)
+  }
+  await rows(page).first().click()
+  await grid(page).focus()
+  await page.keyboard.press('Shift+End')
+  await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`)
+})
+
 test('Ctrl+A selects loaded rows, then Select all matching selects the filter total', async ({ page }) => {
   test.setTimeout(120_000)
   const table = await openProducts(page)

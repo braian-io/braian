@@ -7,30 +7,39 @@ import { matchesRoute } from './test-routes'
 import { ObjectDetail, ObjectTable, type PanesSession } from './panes'
 import { SharedContextMenuHost } from './shared-context-menu'
 import { OBJECTS_DELETED, OPEN_DELETE_OBJECTS } from './delete-objects'
+import { linkDragPayload, endLinkDrag } from './link-drag'
+import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { publishMarked, publishTreeNode, readSelection, resetUiContext } from './ui-context'
 
 const { scrollToIndex } = vi.hoisted(() => ({ scrollToIndex: vi.fn() }))
 
 vi.mock('@tanstack/react-virtual', () => ({
-  useVirtualizer: (options: { count: number }) => ({
-    getVirtualItems: () =>
-      Array.from({ length: options.count }, (_, index) => ({
-        index,
-        start: index * 28,
-        size: 28,
-        end: (index + 1) * 28,
-        key: index,
-        lane: 0,
-      })),
-    getTotalSize: () => options.count * 28,
-    scrollToIndex,
-  }),
+  useVirtualizer: (options: { count: number }) => {
+    const count = virtualSpan == null ? options.count : Math.min(options.count, virtualSpan)
+    return {
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, index) => ({
+          index,
+          start: index * 28,
+          size: 28,
+          end: (index + 1) * 28,
+          key: index,
+          lane: 0,
+        })),
+      getTotalSize: () => options.count * 28,
+      scrollToIndex,
+    }
+  },
 }))
 
 const tableRows = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five']
 
 /** When set, page 1 returns only the named rows and later pages return the rest. */
 let pageSize = 100
+/** Synthetic catalog larger than one table page. 0 keeps the small fixture. */
+let catalogSize = 0
+/** When set, the virtualizer only mounts this many leading rows. */
+let virtualSpan: number | null = null
 
 function json(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -111,6 +120,8 @@ function selectedIds() {
 
 beforeEach(() => {
   pageSize = 100
+  catalogSize = 0
+  virtualSpan = null
   resetUiContext()
   scrollToIndex.mockClear()
   vi.stubGlobal(
@@ -129,10 +140,14 @@ beforeEach(() => {
       if (matchesRoute(url, '/v1/search')) {
         const parsed = new URL(url, 'http://local')
         const page = Number(parsed.searchParams.get('page') ?? '1')
+        const perPage = Number(parsed.searchParams.get('per_page') ?? '100') || 100
         const q = (parsed.searchParams.get('q') ?? '').toLowerCase()
-        const all = documents().filter((row) => !q || `${row.name} ${row.key}`.toLowerCase().includes(q))
-        const start = (page - 1) * pageSize
-        const slice = all.slice(start, start + pageSize)
+        const all = catalogSize > 0
+          ? Array.from({ length: catalogSize }, (_, index) => ({ id: `id-${index}`, key: `ART-${index}`, name: `Row ${index}` }))
+          : documents().filter((row) => !q || `${row.name} ${row.key}`.toLowerCase().includes(q))
+        const size = catalogSize > 0 ? perPage : pageSize
+        const start = (page - 1) * size
+        const slice = all.slice(start, start + size)
         return json({
           found: all.length,
           hits: slice.map((row) => ({
@@ -374,6 +389,72 @@ describe('table row selection', () => {
     publishTreeNode('tree', { structureId: 'food', structureKey: 'food', groupKey: 'cheese' })
     await waitFor(() => expect(screen.queryByTestId('table-selection-bar')).toBeNull())
     expect(readSelection('table')).toEqual([])
+  })
+
+  it('shift+end and shift+click select rows on pages that are not loaded', async () => {
+    catalogSize = 150
+    virtualSpan = 20
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(20))
+    expect(screen.getByTestId('row-count').textContent).toContain('150')
+
+    fireEvent.click(rows()[0]!)
+    fireEvent.keyDown(grid(), { key: 'End', shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('table-selection-count').textContent).toBe('150 selected'))
+    await waitFor(() => expect(readSelection('table')).toHaveLength(150))
+    const ids = readSelection('table').map((row) => row.id)
+    expect(ids[0]).toBe('id-0')
+    expect(ids[100]).toBe('id-100')
+    expect(ids[149]).toBe('id-149')
+
+    const deleted: string[][] = []
+    const onDelete = (event: Event) => {
+      deleted.push([...(event as CustomEvent<{ ids: string[] }>).detail.ids])
+    }
+    window.addEventListener(OPEN_DELETE_OBJECTS, onDelete)
+    fireEvent.click(screen.getByTestId('table-selection-delete'))
+    expect(deleted).toHaveLength(1)
+    expect(deleted[0]).toHaveLength(150)
+    expect(deleted[0]?.[100]).toBe('id-100')
+    window.removeEventListener(OPEN_DELETE_OBJECTS, onDelete)
+
+    const written: string[] = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => { written.push(text); return Promise.resolve() } },
+    })
+    fireEvent.click(screen.getByTestId('table-selection-copy'))
+    await waitFor(() => expect(written).toHaveLength(1))
+    const lines = written[0]!.trim().split('\n')
+    expect(lines).toHaveLength(151)
+    expect(lines[101]).toContain('Row 100')
+    expect(lines[150]).toContain('Row 149')
+
+    const asked: AskAgentRequest[] = []
+    const onAsk = (event: Event) => {
+      asked.push((event as CustomEvent<AskAgentRequest>).detail)
+    }
+    window.addEventListener(REQUEST_ASK_AGENT, onAsk)
+    fireEvent.click(screen.getByTestId('table-selection-ask-agent'))
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(asked[0]?.context.selection.map((row) => row.id)).toHaveLength(150)
+    expect(asked[0]?.context.selection[120]?.id).toBe('id-120')
+    window.removeEventListener(REQUEST_ASK_AGENT, onAsk)
+
+    fireEvent.click(screen.getByTestId('table-selection-set-field'))
+    expect(await screen.findByTestId('set-field-dialog')).toBeTruthy()
+
+    document.elementFromPoint = () => null
+    fireEvent.dragStart(rows()[0]!, {
+      dataTransfer: {
+        setData: () => undefined,
+        setDragImage: () => undefined,
+        effectAllowed: 'copy',
+      },
+    })
+    expect(linkDragPayload().map((item) => item.id)).toHaveLength(150)
+    expect(linkDragPayload()[80]?.id).toBe('id-80')
+    endLinkDrag()
   })
 
   it('shows a small selected count in Detail while keeping the active row', async () => {
