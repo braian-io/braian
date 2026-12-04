@@ -2317,13 +2317,12 @@ canvas.graph.panning { cursor: grabbing; }
    Legacy menus without a highlighted item keep the global focus ring. */
 .menu:has([data-highlighted]) button:focus-visible:not([data-highlighted]),
 .menu:has([data-highlighted]) .menu-item:focus-visible:not([data-highlighted]) { outline: none; }
-/* Arrow-navigated menus mark the active item with data-highlighted. It is also
-   the focused item, so it keeps the same 2px accent ring as other
-   keyboard-focused controls even when the browser does not match
-   :focus-visible for arrow navigation. The ring sits inside the item so the
+/* The 2px ring is keyboard focus only. Hover may set data-highlighted for the
+   fill, but it must not draw the ring. Arrow navigation focuses the item with
+   focusVisible so :focus-visible matches. The ring sits inside the item so the
    menu edge never clips it. */
-.menu button[data-highlighted],
-.menu .menu-item[data-highlighted] {
+.menu button:focus-visible,
+.menu .menu-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

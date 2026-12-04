@@ -728,7 +728,7 @@ test('context menu keeps focus and highlight on one item', async ({ page }) => {
   await row.click()
   await expect(row).toHaveAttribute('aria-selected', 'true')
 
-  const expectOneMarked = async (menu: Locator, label: string) => {
+  const expectOneMarked = async (menu: Locator, label: string, ring: boolean) => {
     const items = menu.getByRole('menuitem')
     const count = await items.count()
     expect(count, `${label}: item count`).toBeGreaterThan(2)
@@ -739,7 +739,8 @@ test('context menu keeps focus and highlight on one item', async ({ page }) => {
       const value = await paint(item)
       if (isMarked) {
         marked.push(index)
-        expectOneIndicator(value, `${label}: item ${index} highlighted`)
+        if (ring) expectOneIndicator(value, `${label}: item ${index} highlighted`)
+        else expect(indicators(value).count, `${label}: item ${index} pointer has no ring`).toBe(0)
         expect(value.backgroundColor, `${label}: item ${index} fill`).toBe(value.accentDim)
       } else {
         expect(indicators(value).outline, `${label}: item ${index} outline`).toBe(false)
@@ -756,17 +757,17 @@ test('context menu keeps focus and highlight on one item', async ({ page }) => {
     await expect(menu).toBeVisible()
     const items = menu.getByRole('menuitem')
     // Menu item fills have a short CSS transition; retry until settled.
-    await expect(async () => expect(await expectOneMarked(menu, `${label} opened`)).toBe(0)).toPass({ timeout: 5_000 })
+    await expect(async () => expect(await expectOneMarked(menu, `${label} opened`, false)).toBe(0)).toPass({ timeout: 5_000 })
     await screenshotElement(page, menu, `${label}-open`)
 
     await items.nth(1).hover()
     // Menu item fills have a short CSS transition; retry until settled.
-    await expect(async () => expect(await expectOneMarked(menu, `${label} hovered`)).toBe(1)).toPass({ timeout: 5_000 })
+    await expect(async () => expect(await expectOneMarked(menu, `${label} hovered`, false)).toBe(1)).toPass({ timeout: 5_000 })
     await screenshotElement(page, menu, `${label}-hover`)
 
     await page.keyboard.press('ArrowDown')
     // Menu item fills have a short CSS transition; retry until settled.
-    await expect(async () => expect(await expectOneMarked(menu, `${label} arrow down`)).toBe(2)).toPass({ timeout: 5_000 })
+    await expect(async () => expect(await expectOneMarked(menu, `${label} arrow down`, true)).toBe(2)).toPass({ timeout: 5_000 })
     await screenshotElement(page, menu, `${label}-arrow-down`)
 
     await page.keyboard.press('Escape')

@@ -394,6 +394,8 @@ describe('closed proposal bulk actions', () => {
     expect(discard.hasAttribute('disabled')).toBe(false)
     expect(discard.getAttribute('aria-disabled')).toBeNull()
     expect(discard.getAttribute('aria-describedby')).toBeNull()
+    expect(discard.getAttribute('title')).toBeNull()
+    expect(screen.getByTestId('proposal-actions').getAttribute('title')).toBeNull()
     fireEvent.click(discard)
     expect(onDiscard).toHaveBeenCalledTimes(1)
   })

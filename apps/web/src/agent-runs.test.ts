@@ -173,6 +173,15 @@ describe('agent run presentation', () => {
     expect(rows[0]?.keywords?.join(' ').toLowerCase()).toContain('palette lists')
   })
 
+  it('falls back to a first-message snippet, then New chat, when the session title is empty', () => {
+    expect(agentSessionHeaderTitle({
+      title: '',
+      messages: [{ id: 'm', kind: 'user', body: { text: 'rename the cheddar slice please now thanks' }, created_at: '' }],
+    })).toBe('rename the cheddar slice please now…')
+    expect(agentSessionHeaderTitle({ title: 'Agent', messages: [] })).toBe('New chat')
+    expect(agentSessionHeaderTitle({ title: '   ' })).toBe('New chat')
+  })
+
   it('uses the short title in the header but keeps the full prompt accessible', () => {
     const run = {
       title: 'Rename Cheddar slice',

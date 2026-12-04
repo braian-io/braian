@@ -126,6 +126,17 @@ function previousElement(): HTMLElement | null {
   return replacementElement()
 }
 
+/** After the palette closes, focus is often left on body. Put it back on the opener. */
+export function restoreRememberedFocusIfLost(): boolean {
+  if (typeof document === 'undefined') return false
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) return false
+  const target = previousElement()
+  if (!target) return false
+  target.focus()
+  return document.activeElement === target
+}
+
 /** Move focus back. Returns the element that received it, or null when nothing focusable remains. */
 export function restoreAgentFocus(request: AgentFocusRequest): HTMLElement | null {
   if (typeof document === 'undefined') return null

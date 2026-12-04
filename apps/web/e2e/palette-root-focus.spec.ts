@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
-import { mainTable } from './ui'
+import { mainTable, setTheme } from './ui'
 
 async function login(page: Page) {
   const demo = demoCredentials()
@@ -41,6 +41,24 @@ test.describe('palette root and first-key focus', () => {
     await page.keyboard.press('Enter')
     // Root Enter must do something other than leave Fields stuck open.
     await expect(page.getByTestId('fields-mode')).toHaveCount(0)
+  })
+
+  test('Enter on a Ctrl+K command returns focus to the grid, not the page', async ({ page }) => {
+    await login(page)
+    await openProducts(page)
+    const grid = mainTable(page).locator('.grid')
+    await expect(grid).toBeVisible()
+    await setTheme(page, 'dark')
+    await grid.focus()
+    await expect(grid).toBeFocused()
+    await page.keyboard.press('Control+k')
+    const palette = page.getByTestId('command-palette')
+    await expect(palette).toBeVisible()
+    await page.getByTestId('palette-input').fill('Light mode')
+    await page.keyboard.press('Enter')
+    await expect(palette).toHaveCount(0)
+    await expect(grid).toBeFocused()
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
   })
 
   test('first character after Ctrl+K is not dropped', async ({ page }) => {

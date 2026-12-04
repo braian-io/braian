@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page, type Response } from '@playwright/test'
 import { demoCredentials } from './demo'
 
 async function login(page: Page) {
@@ -154,6 +154,13 @@ test.describe('row 264 layout repair stays personal', () => {
       }
     })
 
+    const stateAt = { at: 0 }
+    const onState = (response: Response) => {
+      if (response.request().method() !== 'GET') return
+      if (!response.url().includes(`/v1/workspaces/${workspaceId}/state`)) return
+      stateAt.at = Date.now()
+    }
+    pageA.on('response', onState)
     await openWorkspaceTab(pageA, name)
 
     await expect
@@ -168,9 +175,11 @@ test.describe('row 264 layout repair stays personal', () => {
       .poll(async () => JSON.stringify(await sharedLayout(pageB, workspaceId)))
       .toBe(JSON.stringify(sharedBefore))
 
-    // The debounced shared POST fires 700ms after paint. Read again after that
-    // window so a late write cannot pass the poll above.
-    await pageA.waitForTimeout(1_500)
+    // The debounced shared POST fires 700ms after GET /state. Wait for that
+    // response, then the debounce, so a late write cannot pass the poll above.
+    await expect.poll(() => stateAt.at, { message: 'GET /v1/workspaces/{id}/state after heal' }).toBeGreaterThan(0)
+    await expect.poll(() => Date.now() - stateAt.at >= 700, { message: 'shared-layout debounce elapsed' }).toBe(true)
+    pageA.off('response', onState)
     expect(
       sharedPosts,
       'automatic heal must not POST a new shared layout to /v1/workspaces',

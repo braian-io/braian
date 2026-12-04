@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { api, recordNumber, type Json } from './api'
 import { attributeByKey, readIndexed } from './index-fields'
-import { markObjectGone, OBJECT_FETCH_STALE_MS, objectFetchQueryOptions, objectGone } from './object-gone'
+import { isAbortedRequest, markObjectGone, OBJECT_FETCH_STALE_MS, OBJECT_READ_TIMEOUT_MS, ObjectReadTimeoutError, objectFetchQueryOptions, objectGone } from './object-gone'
 import { parseColumnId } from './fields/columns'
 import { reconcileObjectWrite } from './object-write'
 
@@ -81,18 +81,50 @@ export async function loadObjectDetail(
   signal?: AbortSignal,
   allowDeleted = false,
 ): Promise<Json> {
+  const timeout = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    timeout.abort()
+  }, OBJECT_READ_TIMEOUT_MS)
+  const onParentAbort = () => timeout.abort()
+  if (signal?.aborted) timeout.abort()
+  else signal?.addEventListener('abort', onParentAbort)
   try {
-    return reconcileObjectWrite(id, await api.get('/v1/objects/{id}', {
+    const pending = api.get('/v1/objects/{id}', {
       params: {
         path: { id },
         query: allowDeleted ? { allow_deleted: true } : undefined,
       },
-      signal,
-    }))
+      signal: timeout.signal,
+    })
+    const body = await new Promise<Json>((resolve, reject) => {
+      const fail = () => reject(timedOut ? new ObjectReadTimeoutError() : new DOMException('The operation was aborted', 'AbortError'))
+      if (timeout.signal.aborted) {
+        fail()
+        return
+      }
+      timeout.signal.addEventListener('abort', () => fail(), { once: true })
+      pending.then(
+        (value) => {
+          timeout.signal.removeEventListener('abort', fail)
+          resolve(value)
+        },
+        (reason) => {
+          timeout.signal.removeEventListener('abort', fail)
+          reject(reason)
+        },
+      )
+    })
+    return reconcileObjectWrite(id, body)
   } catch (reason) {
-    if (signal?.aborted) throw reason
+    if (timedOut || reason instanceof ObjectReadTimeoutError) throw reason instanceof ObjectReadTimeoutError ? reason : new ObjectReadTimeoutError()
+    if (signal?.aborted || isAbortedRequest(reason)) throw reason
     if (objectGone(reason)) markObjectGone(queryClient, id)
     throw reason
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onParentAbort)
   }
 }
 

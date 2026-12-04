@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, test, type Page, type Request, type Response } from '@playwright/test'
 import { demoCredentials } from './demo'
 
 async function login(page: Page) {
@@ -97,11 +97,20 @@ test('legacy Data model workspace resets to the standard template once', async (
     if (isWorkspaceWrite(request)) secondWrites.push(`${request.method()} ${new URL(request.url()).pathname}`)
   }
   page.on('request', onSecond)
+  const stateAt = { at: 0 }
+  const onState = (response: Response) => {
+    if (response.request().method() !== 'GET') return
+    if (!response.url().includes('/v1/workspaces/') || !response.url().includes('/state')) return
+    stateAt.at = Date.now()
+  }
+  page.on('response', onState)
   await openWorkspace(page, name)
   await expect(paneTabs.filter({ hasText: 'Structures' })).toBeVisible()
   await expect(paneTabs.filter({ hasText: 'Object types' })).toBeVisible()
   await expect(paneTabs.filter({ hasText: 'Object types' })).toHaveCount(1)
   await expect(paneTabs.filter({ hasText: 'Structures' })).toHaveCount(1)
-  await page.waitForTimeout(1500)
+  await expect.poll(() => stateAt.at, { message: 'GET /v1/workspaces/{id}/state after reopen' }).toBeGreaterThan(0)
+  await expect.poll(() => Date.now() - stateAt.at >= 700, { message: 'shared-layout debounce elapsed' }).toBe(true)
+  page.off('response', onState)
   expect(secondWrites, `unexpected writes on reload: ${secondWrites.join(', ')}`).toEqual([])
 })

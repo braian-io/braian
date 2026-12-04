@@ -219,6 +219,8 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
   const [error, setError] = useState('')
   const [announced, setAnnounced] = useState('')
   const previousStatus = useRef('')
+  const seenMessages = useRef<number | null>(null)
+  const [messageAnnouncement, setMessageAnnouncement] = useState('')
   const descriptionId = useId()
   const runQueryKey = ['agent-run', runId, 'pane'] as const
   const run = useQuery({
@@ -313,8 +315,20 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
     if (linkBox.bottom > logBox.bottom) log.scrollTop += linkBox.bottom - logBox.bottom
     else if (linkBox.top < logBox.top) log.scrollTop -= logBox.top - linkBox.top
   }, [run.data?.messages.length, run.data?.status])
+  const messageCount = run.data?.messages.length ?? 0
+  const latestMessage = run.data?.messages.at(-1)
+  const latestMessageText = String(latestMessage?.body.text ?? '').trim()
+  useEffect(() => {
+    if (!run.data) return
+    if (seenMessages.current == null) {
+      seenMessages.current = messageCount
+      return
+    }
+    if (messageCount > seenMessages.current && latestMessageText) setMessageAnnouncement(latestMessageText)
+    seenMessages.current = messageCount
+  }, [run.data, messageCount, latestMessageText])
   const accessibleTitle = run.data ? agentSessionAccessibleDescription(run.data) : viewTitle
-  const heading = run.data ? agentSessionHeaderTitle(run.data) : viewTitle
+  const heading = (run.data ? agentSessionHeaderTitle(run.data) : viewTitle).trim() || copy.agentNewChat
   const sessionTitle = (
     <>
       {accessibleTitle ? <p id={descriptionId} className="sr-only" data-testid="agent-session-description">{accessibleTitle}</p> : null}
@@ -375,6 +389,7 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
       ref={rootRef}
     >
       <p className="sr-only" aria-live="polite" data-testid="agent-status-live">{announced}</p>
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="agent-message-live">{messageAnnouncement}</p>
       <header className="agent-view-head">
         {sessionTitle}
         <span className="meta-chip" data-testid="agent-status" data-status={data.status}>{statusLabel(data.status)}</span>
@@ -413,7 +428,16 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
           {data.proposals.find((proposal) => proposal.stale)?.stale_reason || copy.agentProposalStale}
         </p>
       ) : null}
-      <div className="agent-log" data-testid="agent-log" aria-live="polite" aria-busy={working} ref={logRef}>
+      <div
+        className="agent-log"
+        data-testid="agent-log"
+        role="log"
+        aria-live="off"
+        aria-relevant="additions"
+        aria-label={copy.agentConversation}
+        aria-busy={working}
+        ref={logRef}
+      >
         {lines.length === 0 ? <p className="muted">{copy.agentEmptyRun}</p> : lines.map((line) => <div key={line.key}>{line.node}</div>)}
         {working ? <p className="agent-working muted" data-testid="agent-working">{copy.agentWorkingPlaceholder}</p> : null}
       </div>
@@ -446,6 +470,7 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
           className="agent-follow-input"
           rows={2}
           value={draft}
+          aria-label={copy.agentFollowUp}
           placeholder={working ? copy.agentWorkingPlaceholder : copy.agentFollowUp}
           disabled={working || follow.isPending}
           onChange={(event) => {

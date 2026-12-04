@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent , useLayoutEffect, useRef} from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type SetStateAction, useLayoutEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { MetaChip, type ChipTone } from './chips'
@@ -185,6 +185,7 @@ export function CommandPalette({
   fieldsEditColumnId,
   onFieldsConsumed,
   workspaceReady = true,
+  catalogKey,
 }: {
   session: SessionLike
   workspaces: Array<{ id: string; name: string; share_token?: string | null }>
@@ -213,6 +214,12 @@ export function CommandPalette({
   onFieldsConsumed?: () => void
   /** False while the workspace document is not painted. Layout commands stay open and say so. */
   workspaceReady?: boolean
+  /**
+   * Catalog key for definition reads. Omitted in unit tests, which still call
+   * `/v1/definitions` directly. An empty string waits until the shell knows the
+   * catalog, so an unscoped read does not 422 and then stay failed.
+   */
+  catalogKey?: string
 }) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'list' | 'ai' | 'fields'>(fieldsMode || ai ? (fieldsMode ? 'fields' : 'ai') : 'list')
@@ -231,7 +238,21 @@ export function CommandPalette({
     if (mode === 'fields' && fieldsEditColumnId) onFieldsConsumed?.()
   }, [mode, fieldsEditColumnId, onFieldsConsumed])
   const [active, setActive] = useState<number | null>(0)
-  const [stack, setStack] = useState<PaletteFrame[]>([])
+  const [stack, setStackState] = useState<PaletteFrame[]>([])
+  const paletteListRef = useRef<HTMLDivElement>(null)
+  const stackDepthRef = useRef(0)
+  const activeRef = useRef(active)
+  const listScrollAtDepth = useRef<number[]>([])
+  const activeAtDepth = useRef<(number | null)[]>([])
+  stackDepthRef.current = stack.length
+  activeRef.current = active
+  const setStack = (update: SetStateAction<PaletteFrame[]>) => {
+    const list = paletteListRef.current
+    const depth = stackDepthRef.current
+    if (list) listScrollAtDepth.current[depth] = list.scrollTop
+    activeAtDepth.current[depth] = activeRef.current
+    setStackState(update)
+  }
   // Drilling a sub-list replaces the rows under the cursor. Keep the query field
   // focused so Backspace and Esc still reach the palette.
   useLayoutEffect(() => {
@@ -295,7 +316,14 @@ export function CommandPalette({
   const frecency = useMemo(() => readFrecency(), [query, turns.length, frecencyTick])
   const paletteMemory = useMemo(() => readPaletteMemory(), [query, turns.length, frecencyTick])
 
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions'), staleTime: 60_000 })
+  const defs = useQuery({
+    queryKey: catalogKey ? ['definitions', catalogKey] : ['definitions'],
+    queryFn: () => catalogKey
+      ? inCatalog(catalogKey, () => api.get('/v1/definitions'))
+      : api.get('/v1/definitions'),
+    enabled: catalogKey === undefined || catalogKey.length > 0,
+    staleTime: 60_000,
+  })
   const workspaceType = session.workspaceType || session.listType || ''
   const selections = useQuery({
     queryKey: ['assortments', workspaceType],
@@ -598,7 +626,6 @@ export function CommandPalette({
     ? ''
     : rows[resolveActiveAfterQuery(rows, query) ?? -1]?.id ?? ''
 
-  const paletteListRef = useRef<HTMLDivElement>(null)
   const paletteScrollList = useRef(false)
   const paletteStackScroll = useRef(false)
   const paletteActiveFromPointer = useRef(false)
@@ -631,13 +658,31 @@ export function CommandPalette({
   useEffect(() => {
     paletteStackScroll.current = true
   }, [stack.length])
+  const paletteDepthRef = useRef(stack.length)
   useLayoutEffect(() => {
     if (mode !== 'list') return
     const list = paletteListRef.current
-    resetPaletteListScroll(list)
+    const previous = paletteDepthRef.current
+    const depth = stack.length
+    const returning = depth < previous
+    paletteDepthRef.current = depth
+    if (list) {
+      if (returning) {
+        const saved = listScrollAtDepth.current[depth]
+        list.scrollTop = typeof saved === 'number' ? saved : 0
+      } else if (depth !== previous) {
+        resetPaletteListScroll(list)
+      }
+    }
     // cmdk measures the new rows after this layout pass.
     const frame = requestAnimationFrame(() => {
-      scrollPaletteActiveItem(paletteListRef.current)
+      const current = paletteListRef.current
+      if (!current) return
+      if (returning) {
+        const saved = listScrollAtDepth.current[depth]
+        if (typeof saved === 'number') current.scrollTop = saved
+      }
+      scrollPaletteActiveItem(current)
     })
     return () => cancelAnimationFrame(frame)
   }, [stack.length, mode])
@@ -1464,8 +1509,9 @@ export function CommandPalette({
     }
     if (effect.type === 'back') {
       paletteScrollList.current = true
+      const restore = activeAtDepth.current[stack.length - 1]
       setStack((current) => current.slice(0, -1))
-      setActive(null)
+      setActive(restore ?? null)
       return
     }
     if (effect.type === 'ask') {

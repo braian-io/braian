@@ -83,10 +83,10 @@ test('locked workspace cannot be deleted from the menu', async ({ page }) => {
   await tab.click({ button: 'right' })
   const menu = page.getByTestId('workspace-menu')
   await expect(menu).toBeVisible()
-  await menu.getByRole('button', { name: /Lock workspace/i }).click()
+  await menu.getByRole('menuitem', { name: /Lock workspace/i }).click()
   await tab.click({ button: 'right' })
   await expect(page.getByTestId('workspace-menu')).toBeVisible()
   await expect(page.getByTestId('workspace-delete')).toBeDisabled()
   // Unlock so leftover state does not confuse later runs
-  await page.getByRole('button', { name: /Unlock workspace/i }).click()
+  await page.getByRole('menuitem', { name: /Unlock workspace/i }).click()
 })

@@ -42,6 +42,8 @@ export function useReadableUrl(input: {
   objectKey: string | null
   /** True when the object body has loaded for `objectId` (even if it has no key). */
   objectLoaded: boolean
+  /** The read for `objectId` failed. Do not keep another object's token in the URL. */
+  objectFailed?: boolean
   navigate: (next: UrlStateNavigation) => void
   applyWorkspace: (id: string) => void
   applyView: (id: string) => void
@@ -104,12 +106,15 @@ export function useReadableUrl(input: {
     held.current = null
     heldScope.current = objectScope
   }
-  if (!input.objectId || (input.objectLoaded && !input.objectKey)) held.current = null
-  else if (emitted) held.current = { objectId: input.objectId, token: emitted }
+  const objectFailed = Boolean(input.objectFailed)
+  if (!input.objectId || (input.objectLoaded && !input.objectKey) || (objectFailed && held.current?.objectId !== input.objectId)) {
+    held.current = null
+  } else if (emitted) held.current = { objectId: input.objectId, token: emitted }
   // Keep the previous token while the next object's body loads. Dropping it
   // would remove `object` from the URL for a render and push a no-object entry.
+  // A failed read must not keep that previous token.
   const heldToken = held.current
-    ? held.current.objectId === input.objectId || !input.objectLoaded
+    ? held.current.objectId === input.objectId || (!input.objectLoaded && !objectFailed)
       ? held.current.token
       : null
     : null

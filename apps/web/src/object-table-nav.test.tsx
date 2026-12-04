@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matchesRoute } from './test-routes'
 import { copy } from './i18n'
 import { LIST_PREVIEW, OBJECT_NAV_DEBOUNCE_MS, OBJECT_PREFETCH_RADIUS } from './object-list-preview'
+import { OBJECT_READ_TIMEOUT_MS } from './object-gone'
 import {
   markObjectNavReplace,
   OBJECT_LAND_IMMEDIATE,
@@ -289,11 +290,29 @@ describe('failed Detail load', () => {
   function stubObjectFetch(mode: { current: 'fail' | 'hang' | 'ok' }, hang: Promise<void>) {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
         if (matchesRoute(url, '/v1/objects/')) {
           if (mode.current === 'fail') return json({ detail: 'forced load failure' }, 500)
-          if (mode.current === 'hang') await hang
+          if (mode.current === 'hang') {
+            await new Promise<void>((resolve, reject) => {
+              const signal = init?.signal
+              const fail = () => reject(new DOMException('The operation was aborted', 'AbortError'))
+              if (signal?.aborted) {
+                fail()
+                return
+              }
+              const onAbort = () => {
+                signal?.removeEventListener('abort', onAbort)
+                fail()
+              }
+              signal?.addEventListener('abort', onAbort)
+              void hang.then(() => {
+                signal?.removeEventListener('abort', onAbort)
+                resolve()
+              })
+            })
+          }
           return json({
             id: 'obj-1',
             key: 'ART-1',
@@ -354,8 +373,20 @@ describe('failed Detail load', () => {
     expect((busy as HTMLButtonElement).disabled).toBe(true)
     expect(busy.textContent).toBe(copy.loading)
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(OBJECT_READ_TIMEOUT_MS)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    const retryAgain = screen.getByTestId('detail-fetch-retry')
+    expect(retryAgain.getAttribute('aria-busy')).not.toBe('true')
+    expect((retryAgain as HTMLButtonElement).disabled).toBe(false)
+    expect(retryAgain.textContent).toBe(copy.agentRetry)
+
     mode.current = 'ok'
     releaseHang()
+    fireEvent.click(retryAgain)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
