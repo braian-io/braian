@@ -201,3 +201,47 @@ test('Products search is not silently restored when the view is reopened', async
     }
   }
 })
+
+test('Products search is cleared by switching to another workspace and back', async ({ page }) => {
+  test.setTimeout(300_000)
+  await login(page)
+
+  let firstId = ''
+  let secondId = ''
+  try {
+    const first = await createProductsWorkspace(page)
+    firstId = first.id
+    const second = await createProductsWorkspace(page)
+    secondId = second.id
+
+    await reloadDock(page)
+    const firstTable = await openWorkspaceTab(page, first.name)
+
+    const query = `ROW242-WORKSPACE-${Date.now()}`
+    const search = waitForSearch(page, query)
+    await firstTable.getByTestId('quick-filter').fill(query)
+    await search
+    const empty = firstTable.getByTestId('object-table-empty')
+    await expect(empty).toBeVisible({ timeout: 30_000 })
+    await expect(empty).toContainText(query)
+
+    const secondTable = await openWorkspaceTab(page, second.name)
+    await expect(secondTable.getByTestId('quick-filter')).toHaveValue('')
+    await expect(secondTable.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+
+    const backTable = await openWorkspaceTab(page, first.name)
+    await expect(backTable.getByTestId('quick-filter')).toHaveValue('')
+    await expect(backTable.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+    expect(await storedFilter(page, first.id)).toBe('')
+    await page.screenshot({ path: `${shots}/row242-03-after-workspace-switch.png` })
+  } finally {
+    for (const id of [firstId, secondId]) {
+      if (!id) continue
+      try {
+        await page.request.delete(`/v1/workspaces/${id}`)
+      } catch {
+        // The page or context may already be gone; the run is isolated anyway.
+      }
+    }
+  }
+})
