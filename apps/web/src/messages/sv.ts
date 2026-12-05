@@ -86,6 +86,7 @@ const text: Record<string, string> = {
   "clearSearch": "Rensa sökning",
   "loadingObjects": "Läser in objekt…",
   "objectsError": "Objekten kunde inte läsas in.",
+  "selectionRangeLoadFailed": "Hela markeringen kunde inte läsas in. Försök markera intervallet igen.",
   "newRow": "Ny rad",
   "valueListValues": "Listvärden",
   "allowedTreesHint": "Strukturer som den här objekttypen får använda för gruppering.",

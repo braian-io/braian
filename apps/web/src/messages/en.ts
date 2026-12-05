@@ -85,6 +85,7 @@ export const en = {
   clearSearch: 'Clear search',
   loadingObjects: 'Loading objects…',
   objectsError: 'The objects could not be loaded.',
+  selectionRangeLoadFailed: 'The full selection could not be loaded. Try the range again.',
   newRow: 'New row',
   valueListValues: 'List values',
   allowedTreesHint: 'Structures this object type may use for grouping.',
