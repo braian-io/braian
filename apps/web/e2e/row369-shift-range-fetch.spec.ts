@@ -115,6 +115,11 @@ test('a failed shift range load shows an error and blocks delete and set field',
     await expect(page.getByTestId('delete-object-dialog')).toHaveCount(0)
     expect(deletePosts).toHaveLength(0)
 
+    await page.reload()
+    await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+
     await rows(page).first().click()
     await grid(page).focus()
     await page.keyboard.press('Shift+End')
