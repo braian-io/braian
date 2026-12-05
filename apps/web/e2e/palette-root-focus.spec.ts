@@ -16,6 +16,11 @@ async function openProducts(page: Page) {
   await expect(mainTable(page)).toBeVisible()
 }
 
+async function openPaletteAndType(page: Page, text: string) {
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type(text, { delay: 0 })
+}
+
 test.describe('palette root and first-key focus', () => {
   test('Ctrl+K after Select fields › returns to the root list, not Fields ›', async ({ page }) => {
     await login(page)
@@ -67,10 +72,12 @@ test.describe('palette root and first-key focus', () => {
     await expect(page.getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })
 
     // Deterministic: the Ctrl+K handler must leave #palette-input focused in the
-    // same turn (flushSync) via the document-capture hotkey listener. Without that, this evaluate sees no input yet and
-    // Playwright's later type() can still win the race — which is why a plain
-    // press→type loop is only sporadically red under automation.
+    // same turn (flushSync) via the document-capture hotkey listener. Without that,
+    // the evaluate sees no input yet and Playwright's later type() can still win the
+    // race — which is why a plain press→type loop is only sporadically red under automation.
+    const strings = ['catalog', 'Move column left', 'Light mode', 'Select fields']
     for (let round = 0; round < 8; round += 1) {
+      const text = strings[round % strings.length]!
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('command-palette')).toHaveCount(0)
       await mainTable(page).focus()
@@ -94,11 +101,14 @@ test.describe('palette root and first-key focus', () => {
       expect(sync.hasInput, `round ${round}: palette input missing after Ctrl+K (no flushSync)`).toBe(true)
       expect(sync.focused, `round ${round}: palette input not focused synchronously`).toBe(true)
 
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('command-palette')).toHaveCount(0)
+      await mainTable(page).focus()
+
+      await openPaletteAndType(page, text)
       const input = page.getByTestId('palette-input')
       await expect(input).toBeVisible()
-      // No wait between sync-focus proof and typing — first glyph must land.
-      await page.keyboard.type('Move column left', { delay: 0 })
-      await expect(input).toHaveValue('Move column left')
+      await expect(input).toHaveValue(text)
       await page.keyboard.press('Escape')
     }
   })

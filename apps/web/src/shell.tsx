@@ -88,6 +88,7 @@ import { pickEmptyComposeRun } from './agent-compose'
 import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentsTableEvent, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
 import { agentSessionLayout, controllingAgentRuns, holdLayoutFlush, layoutFlushHeld, layoutSaveBlocked, agentMarkerViewIds, setViewingAgentRun, subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { CommandPalette } from './palette'
+import { armPaletteQueryBuffer, disarmPaletteQueryBuffer } from './palette-query-buffer'
 import { focusAfterMenuTab, focusMenuItem } from './menu-keyboard'
 import { SharedContextMenuHost, prefersNativeContextMenu } from './shared-context-menu'
 import { StateNote } from './states'
@@ -519,6 +520,7 @@ export function Shell() {
   const requestDeleteActiveRef = useRef<() => void>(() => {})
   const paletteModeRef = useRef(paletteMode)
   paletteModeRef.current = paletteMode
+  const openPaletteListAtRootRef = useRef<() => void>(() => {})
   const openFeedback = () => {
     void prepareFeedbackCapture().then((capture) => {
       setFeedbackCapture(capture)
@@ -807,12 +809,7 @@ export function Shell() {
   useEffect(() => {
     const stops = [
       registerCommandRunner('palette:search', () => {
-        setFieldsEditColumnId(null)
-        setPaletteStartAddView(false)
-        setPaletteSourceTargetViewId(null)
-        setPaletteStartNewFromTemplate(false)
-        setPaletteMode('list')
-        setPaletteEpoch((value) => value + 1)
+        openPaletteListAtRootRef.current()
       }),
 
       registerCommandRunner('feedback:send', () => openFeedback()),
@@ -1668,25 +1665,31 @@ export function Shell() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [tabMenu])
 
+  openPaletteListAtRootRef.current = () => {
+    // Ctrl+K does nothing while the command list is already open.
+    // Fields mode is still the palette, and Ctrl+K there returns to the root list.
+    const open = document.querySelector('[data-testid="command-palette"]')
+    if (open && open.getAttribute('data-fields-mode') !== 'true') return
+    captureAgentOpener()
+    // Printable keys can arrive before the query input steals focus from the grid; buffer them.
+    armPaletteQueryBuffer()
+    // Remount at list root (clears Fields › / stack left from Select fields ›) and
+    // focus synchronously so the first typed character is not dropped.
+    flushSync(() => {
+      setFieldsEditColumnId(null)
+      setPaletteStartAddView(false)
+      setPaletteStartSelectSource(false)
+      setPaletteSourceTargetViewId(null)
+      setPaletteStartNewFromTemplate(false)
+      setPaletteMode('list')
+      setPaletteEpoch((value) => value + 1)
+    })
+    document.querySelector<HTMLInputElement>('[data-testid="palette-input"]')?.focus()
+  }
+
   useShortcutBindings({
     openPalette: () => {
-      // Ctrl+K does nothing while the command list is already open.
-      // Fields mode is still the palette, and Ctrl+K there returns to the root list.
-      const open = document.querySelector('[data-testid="command-palette"]')
-      if (open && open.getAttribute('data-fields-mode') !== 'true') return
-      captureAgentOpener()
-      // Remount at list root (clears Fields › / stack left from Select fields ›) and
-      // focus synchronously so the first typed character is not dropped.
-      flushSync(() => {
-        setFieldsEditColumnId(null)
-        setPaletteStartAddView(false)
-        setPaletteStartSelectSource(false)
-        setPaletteSourceTargetViewId(null)
-        setPaletteStartNewFromTemplate(false)
-        setPaletteMode('list')
-        setPaletteEpoch((value) => value + 1)
-      })
-      document.querySelector<HTMLInputElement>('[data-testid="palette-input"]')?.focus()
+      openPaletteListAtRootRef.current()
     },
     openAi: () => {
       // Ctrl+J while the palette is open asks with the query, even if a pane
@@ -3378,6 +3381,7 @@ export function Shell() {
             placeOverride.current = focus ? { target: focus, zone: 'center' } : { zone: 'center' }
           }}
           onClose={() => {
+            disarmPaletteQueryBuffer()
             placeOverride.current = undefined
             setPaletteStartAddView(false)
             setPaletteStartSelectSource(false)
