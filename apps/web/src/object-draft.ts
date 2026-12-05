@@ -1,4 +1,5 @@
 import { textValue, type Json } from './api'
+import { copy } from './i18n'
 
 /**
  * One draft for an object's unsaved cells, shared by the table and Detail.
@@ -404,16 +405,16 @@ export function reviewCapabilities(input: {
     return {
       canSave: false,
       canDiscard: false,
-      saveReason: 'An agent cannot save a draft.',
-      discardReason: 'An agent cannot discard a draft.',
+      saveReason: copy.reviewAgentCannotSaveDraft,
+      discardReason: copy.reviewAgentCannotDiscardDraft,
     }
   }
-  const discardReason = input.open ? '' : 'This draft is no longer open.'
+  const discardReason = input.open ? '' : copy.reviewDraftNoLongerOpen
   let saveReason = discardReason
-  if (!input.roleCanWrite) saveReason = 'You do not have permission to save this draft.'
-  else if (input.stale) saveReason = 'This object changed after the draft was started.'
-  else if (input.conflict) saveReason = 'This draft conflicts with another pending change.'
-  else if (input.validationErrors.length > 0) saveReason = input.validationErrors[0] ?? 'Fix the validation errors before saving.'
+  if (!input.roleCanWrite) saveReason = copy.reviewNoPermissionSaveDraft
+  else if (input.stale) saveReason = copy.reviewObjectChangedAfterDraft
+  else if (input.conflict) saveReason = copy.reviewDraftPendingConflict
+  else if (input.validationErrors.length > 0) saveReason = input.validationErrors[0] ?? copy.reviewFixValidationBeforeSave
   return {
     canSave: saveReason === '',
     canDiscard: discardReason === '',

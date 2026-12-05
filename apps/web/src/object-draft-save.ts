@@ -304,7 +304,7 @@ export async function runDraftSave(
           const version = Number(saved.version ?? item.version + 1)
           if (!Number.isFinite(version) || version <= item.version) {
             // The server did not acknowledge a newer revision. Keep the draft.
-            errors.push('The object was not saved at a newer revision.')
+            errors.push(copy.reviewSaveNotNewerRevision)
             continue
           }
           noteObjectDraftSaved(item.objectId, version, submitted)

@@ -18,7 +18,11 @@ const moduleKeys = new Set([
   'message',
   'confirmText',
   'cancelText',
+  'reason',
+  'saveReason',
+  'discardReason',
 ])
+const reasonKeys = moduleKeys
 const allowed = new Set<string>(i18nAllowExact)
 
 function filesUnder(dir: string, extension: '.ts' | '.tsx'): string[] {
@@ -60,6 +64,39 @@ function machineToken(shown: string): boolean {
 }
 
 /** True when `node` is the property value, or a branch of `||` / `??` / `?:` that is. */
+function userReasonKey(node: ts.Node, literal: ts.Node): string | null {
+  let current: ts.Node | undefined = literal.parent
+  while (current) {
+    if (
+      ts.isBinaryExpression(current)
+      && current.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      && ts.isIdentifier(current.left)
+      && reasonKeys.has(current.left.text)
+      && inside(literal, current.right)
+      && onValueSpine(literal, current.right)
+    ) return current.left.text
+    if (
+      ts.isVariableDeclaration(current)
+      && current.initializer
+      && ts.isIdentifier(current.name)
+      && reasonKeys.has(current.name.text)
+      && inside(literal, current.initializer)
+      && onValueSpine(literal, current.initializer)
+    ) return current.name.text
+    if (
+      ts.isCallExpression(current)
+      && ts.isPropertyAccessExpression(current.expression)
+      && current.expression.name.text === 'push'
+      && ts.isIdentifier(current.expression.expression)
+      && current.expression.expression.text === 'errors'
+      && current.arguments[0] === literal
+    ) return 'errors'
+    if (ts.isSourceFile(current)) break
+    current = current.parent
+  }
+  return null
+}
+
 function onValueSpine(node: ts.Node, rootNode: ts.Node): boolean {
   let current: ts.Node = node
   while (current !== rootNode) {
@@ -154,9 +191,9 @@ describe('hardcoded UI strings', () => {
         const raw = literalStatic(node)
         if (raw && !lineText(node).includes('i18n-allow')) {
           let current: ts.Node | undefined = node.parent
-          let key: string | null = null
+          let key: string | null = userReasonKey(node, node)
           let owner: ts.ObjectLiteralExpression | null = null
-          while (current) {
+          while (current && !key) {
             if (
               (ts.isPropertyAssignment(current) || ts.isPropertyDeclaration(current))
               && current.initializer
@@ -170,7 +207,7 @@ describe('hardcoded UI strings', () => {
             if (ts.isSourceFile(current)) break
             current = current.parent
           }
-          const shown = raw && key && moduleKeys.has(key) ? visible(raw) : null
+          const shown = raw && key && reasonKeys.has(key) ? visible(raw) : key === 'errors' ? visible(raw) : null
           const englishDocs = key === 'description' && owner?.properties.some((property) => (
             ts.isPropertyAssignment(property) && propertyName(property.name) === 'copyKey'
           ))

@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { copy, resetUiLocaleForTests, setUiLocale } from './i18n'
+import { en } from './messages/en'
+import { sv } from './messages/sv'
 import {
   discardObjectDraft,
   draftBaseVersion,
@@ -222,6 +225,58 @@ describe('shared object draft', () => {
     })
     expect(blocked.canSave).toBe(false)
     expect(blocked.canDiscard).toBe(false)
+    expect(blocked.saveReason).toBe(en.reviewAgentCannotSaveDraft)
+    expect(blocked.discardReason).toBe(en.reviewAgentCannotDiscardDraft)
+  })
+
+  it('uses catalog copy for review block reasons', () => {
+    resetUiLocaleForTests()
+    const stale = reviewCapabilities({
+      principal: 'human',
+      viaAgent: false,
+      open: true,
+      stale: true,
+      conflict: false,
+      validationErrors: [],
+      roleCanWrite: true,
+    })
+    expect(stale.saveReason).toBe(copy.reviewObjectChangedAfterDraft)
+    expect(stale.saveReason).toBe(en.reviewObjectChangedAfterDraft)
+
+    setUiLocale('sv')
+    const conflict = reviewCapabilities({
+      principal: 'human',
+      viaAgent: false,
+      open: true,
+      stale: false,
+      conflict: true,
+      validationErrors: [],
+      roleCanWrite: true,
+    })
+    expect(conflict.saveReason).toBe(sv.reviewDraftPendingConflict)
+
+    const fallbackValidation = reviewCapabilities({
+      principal: 'human',
+      viaAgent: false,
+      open: true,
+      stale: false,
+      conflict: false,
+      validationErrors: [null as unknown as string],
+      roleCanWrite: true,
+    })
+    expect(fallbackValidation.saveReason).toBe(sv.reviewFixValidationBeforeSave)
+
+    const closed = reviewCapabilities({
+      principal: 'human',
+      viaAgent: false,
+      open: false,
+      stale: false,
+      conflict: false,
+      validationErrors: [],
+      roleCanWrite: true,
+    })
+    expect(closed.discardReason).toBe(sv.reviewDraftNoLongerOpen)
+    resetUiLocaleForTests()
   })
 })
 
