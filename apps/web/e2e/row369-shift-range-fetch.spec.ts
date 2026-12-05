@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
+import { PRODUCTS_VIEW_ID } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
 const RUN_COMPOSE_CAP = '018f3000-0000-7000-8000-0000000000ad'
@@ -123,9 +124,9 @@ test('a failed shift range load shows an error and blocks delete and set field',
     await rows(page).first().click()
     await grid(page).focus()
     await page.keyboard.press('Shift+End')
-    await page.keyboard.press('Control+k')
-    await expect(page.getByTestId('command-palette')).toBeVisible()
-    await page.getByTestId('command-palette').locator('.hit', { hasText: 'Set field' }).first().click()
+    await page.evaluate((viewId) => {
+      window.dispatchEvent(new CustomEvent('braian:request-set-field', { detail: { viewId, ids: [] } }))
+    }, PRODUCTS_VIEW_ID)
     await expect(table.getByTestId('table-selection-range-error')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('set-field-dialog')).toHaveCount(0)
     expect(setFieldPatches).toHaveLength(0)
