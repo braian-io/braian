@@ -2115,6 +2115,7 @@ export function ObjectTable({
   const onTableKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // While a cell editor is open, leave every key to the input (caret / selection / typing).
     if (isEditingCell(event, editingCell)) return
+    if (document.querySelector('[data-testid="command-palette"]')) return
     if (event.key === 'Delete' && !event.ctrlKey && !event.altKey && !event.metaKey && (selectedRef.current.length > 0 || rangeWait.current)) {
       event.preventDefault()
       withSelection((ids) => {

@@ -21,6 +21,7 @@ import { mergeFrecency, readFrecency, touch, writeFrecency } from './frecency'
 import { withModelCommand } from './model-command'
 import { activeAfterQuery, filterPaletteRows, frecencyId, groupOrder, groupTitle, markedTitle, readPaletteMemory, rememberPaletteItem, rememberRecent, resolveActiveAfterQuery, resultAnnouncement, selectedObjectId, sublistPlaceholder, visibleRows, withRecent, type PaletteItem } from './palette-model'
 import { argumentBreadcrumb, isObjectParam, objectTypeFilter, paletteKeyEffect, placeTargetId, tabHint, type PaletteFrame } from './palette-core'
+import { takePaletteQueryBuffer } from './palette-query-buffer'
 import { resetPaletteListScroll, scrollPaletteActiveItem } from './palette-list-scroll'
 import { argumentCommands, type OperationRecord } from './palette-operations'
 import { objectPaletteRows } from './palette-objects'
@@ -223,9 +224,11 @@ export function CommandPalette({
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'list' | 'ai' | 'fields'>(fieldsMode || ai ? (fieldsMode ? 'fields' : 'ai') : 'list')
   const inputRef = useRef<HTMLInputElement>(null)
-  // Focus before paint so the first key after Ctrl+K is not lost to a microtask race.
+  // Focus before paint; apply any keys typed while the pane still had focus.
   useLayoutEffect(() => {
     if (mode === 'fields') return
+    const buffered = takePaletteQueryBuffer()
+    if (buffered) setQuery(buffered)
     inputRef.current?.focus()
   }, [mode])
   const [fieldsHost, setFieldsHost] = useState(() => readFieldsHost())
