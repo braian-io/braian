@@ -71,9 +71,36 @@ test.describe('palette root and first-key focus', () => {
     await openProducts(page)
     await expect(page.getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })
 
+    // Deterministic: the Ctrl+K handler must leave #palette-input focused in the
+    // same turn (flushSync) via the document-capture hotkey listener. Without that,
+    // the evaluate sees no input yet and Playwright's later type() can still win the
+    // race — which is why a plain press→type loop is only sporadically red under automation.
     const strings = ['catalog', 'Move column left', 'Light mode', 'Select fields']
     for (let round = 0; round < 8; round += 1) {
       const text = strings[round % strings.length]!
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('command-palette')).toHaveCount(0)
+      await mainTable(page).focus()
+
+      const sync = await page.evaluate(() => {
+        const event = new KeyboardEvent('keydown', {
+          key: 'k',
+          code: 'KeyK',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+        document.dispatchEvent(event)
+        const input = document.querySelector<HTMLInputElement>('[data-testid="palette-input"]')
+        if (!input) return { focused: false, hasInput: false }
+        return {
+          focused: document.activeElement === input,
+          hasInput: true,
+        }
+      })
+      expect(sync.hasInput, `round ${round}: palette input missing after Ctrl+K (no flushSync)`).toBe(true)
+      expect(sync.focused, `round ${round}: palette input not focused synchronously`).toBe(true)
+
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('command-palette')).toHaveCount(0)
       await mainTable(page).focus()
