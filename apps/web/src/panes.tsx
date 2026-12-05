@@ -363,6 +363,7 @@ export function ObjectTable({
   const failRangeSelection = (error: unknown) => {
     const message = reportWriteError(error) ?? copy.selectionRangeLoadFailed
     setRangeSelectionError(message)
+    anchorIndex.current = -1
     committedRange.current = null
     selectedRef.current = []
     rangeBoundsRef.current = null
