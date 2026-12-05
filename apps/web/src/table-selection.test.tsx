@@ -40,6 +40,8 @@ let pageSize = 100
 let catalogSize = 0
 /** When set, the virtualizer only mounts this many leading rows. */
 let virtualSpan: number | null = null
+/** When > 0, search pages at or above this number return HTTP 500. */
+let failSearchFromPage = 0
 
 function json(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -122,6 +124,7 @@ beforeEach(() => {
   pageSize = 100
   catalogSize = 0
   virtualSpan = null
+  failSearchFromPage = 0
   resetUiContext()
   scrollToIndex.mockClear()
   vi.stubGlobal(
@@ -140,6 +143,12 @@ beforeEach(() => {
       if (matchesRoute(url, '/v1/search')) {
         const parsed = new URL(url, 'http://local')
         const page = Number(parsed.searchParams.get('page') ?? '1')
+        if (failSearchFromPage > 0 && page >= failSearchFromPage) {
+          return new Response(JSON.stringify({ detail: 'forced range load failure' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
         const perPage = Number(parsed.searchParams.get('per_page') ?? '100') || 100
         const q = (parsed.searchParams.get('q') ?? '').toLowerCase()
         const all = catalogSize > 0
@@ -455,6 +464,30 @@ describe('table row selection', () => {
     expect(linkDragPayload().map((item) => item.id)).toHaveLength(150)
     expect(linkDragPayload()[80]?.id).toBe('id-80')
     endLinkDrag()
+  })
+
+  it('aborts bulk actions when a shift range across pages fails to load', async () => {
+    catalogSize = 150
+    virtualSpan = 20
+    failSearchFromPage = 2
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(20))
+
+    fireEvent.click(rows()[0]!)
+    fireEvent.keyDown(grid(), { key: 'End', shiftKey: true })
+    const bar = await screen.findByTestId('table-selection-bar')
+    expect(within(bar).getByTestId('table-selection-count').textContent).toBe('150 selected')
+
+    const deleted: string[][] = []
+    const onDelete = (event: Event) => {
+      deleted.push([...(event as CustomEvent<{ ids: string[] }>).detail.ids])
+    }
+    window.addEventListener(OPEN_DELETE_OBJECTS, onDelete)
+    fireEvent.click(within(bar).getByTestId('table-selection-delete'))
+    await waitFor(() => expect(screen.getByTestId('table-selection-range-error')).toBeTruthy())
+    expect(deleted).toHaveLength(0)
+    expect(screen.queryByTestId('table-selection-bar')).toBeNull()
+    window.removeEventListener(OPEN_DELETE_OBJECTS, onDelete)
   })
 
   it('shows a small selected count in Detail while keeping the active row', async () => {

@@ -16,6 +16,7 @@ import { createObjectFields, createObjectFieldValues } from './create-object-fie
 import { newObjectBody } from './new-object'
 import { attributeByKey, headerSortState, indexSort, readIndexed, sortKeyForColumnId } from './index-fields'
 import { idsForIndexRange, indexRange, pagesCovering } from './table-range'
+import { bulkSelectionReady, type RangeLoadOutcome } from './table-range-wait'
 import { coerceTableGroupBy, coerceTableSort } from './table-prefs-coerce'
 import {
   cellEditShouldPatch,
@@ -337,7 +338,8 @@ export function ObjectTable({
   const [rangeBounds, setRangeBounds] = useState<{ start: number; end: number } | null>(null)
   const rangeBoundsRef = useRef<{ start: number; end: number } | null>(null)
   rangeBoundsRef.current = rangeBounds
-  const rangeWait = useRef<Promise<void> | null>(null)
+  const rangeWait = useRef<Promise<RangeLoadOutcome> | null>(null)
+  const [rangeSelectionError, setRangeSelectionError] = useState('')
   const heldRows = useRef(new Map<string, ObjRow>())
   const committedRange = useRef<{ start: number; rows: ObjRow[] } | null>(null)
   const defsRef = useRef<Json | undefined>(undefined)
@@ -348,20 +350,35 @@ export function ObjectTable({
   const anchorIndex = useRef(-1)
   const selectAllGen = useRef(0)
   const withSelection = (run: (ids: string[]) => void) => {
-    const pending = rangeWait.current
-    if (!pending) {
-      run(selectedRef.current)
-      return
-    }
-    void pending.then(() => {
-      run(selectedRef.current)
-    })
+    void (async () => {
+      const pending = rangeWait.current
+      let outcome: RangeLoadOutcome | null = null
+      if (pending) outcome = await pending
+      if (!bulkSelectionReady(rangeBoundsRef.current, outcome)) return
+      const ids = selectedRef.current
+      if (ids.length === 0) return
+      run(ids)
+    })()
+  }
+  const failRangeSelection = (error: unknown) => {
+    const message = reportWriteError(error) ?? copy.selectionRangeLoadFailed
+    setRangeSelectionError(message)
+    anchorIndex.current = -1
+    committedRange.current = null
+    selectedRef.current = []
+    rangeBoundsRef.current = null
+    rangeWait.current = null
+    setRangeBounds(null)
+    setSelected([])
+    setSelectAllOffer(false)
+    publishSelectionScope(view.id, null)
   }
   const cancelPendingRange = () => {
     selectAllGen.current += 1
     rangeWait.current = null
     rangeBoundsRef.current = null
     setRangeBounds(null)
+    setRangeSelectionError('')
   }
   const rememberRows = (rows: ObjRow[]) => {
     const next = new Map<string, ObjRow>()
@@ -1641,24 +1658,22 @@ export function ObjectTable({
     const bounds = { start, end }
     rangeBoundsRef.current = bounds
     setRangeBounds(bounds)
-    const pending = loadRangeRows(start, end, gen).then((rows) => {
-      if (selectAllGen.current !== gen) return
+    rangeWait.current = loadRangeRows(start, end, gen).then((rows) => {
+      if (selectAllGen.current !== gen) return 'cancelled' as const
       if (!rows) {
-        rangeWait.current = null
-        rangeBoundsRef.current = null
-        setRangeBounds(null)
-        return
+        failRangeSelection(new Error(copy.selectionRangeLoadFailed))
+        return 'failed' as const
       }
+      setRangeSelectionError('')
       commitRows(rows, start)
       const target = rows[index - start]
       if (target) followRowImpl.current(target, index, 'debounced')
-    }).catch(() => {
-      if (selectAllGen.current !== gen) return
-      rangeWait.current = null
-      rangeBoundsRef.current = null
-      setRangeBounds(null)
+      return 'success' as const
+    }).catch((error: unknown) => {
+      if (selectAllGen.current !== gen) return 'cancelled' as const
+      failRangeSelection(error)
+      return 'failed' as const
     })
-    rangeWait.current = pending.then(() => undefined)
     if (row) followRowImpl.current(row, index, 'debounced')
   }
 
@@ -1837,7 +1852,10 @@ export function ObjectTable({
     const open = async () => {
       const bounds = rangeBoundsRef.current
       const pending = rangeWait.current
-      if (bounds && index >= bounds.start && index <= bounds.end && pending) await pending
+      if (bounds && index >= bounds.start && index <= bounds.end && pending) {
+        const outcome = await pending
+        if (!bulkSelectionReady(rangeBoundsRef.current, outcome)) return
+      }
       const span = committedRange.current
       const row = rowAt(index) ?? (span ? span.rows[index - span.start] : undefined)
       if (!row) return
@@ -3673,6 +3691,9 @@ export function ObjectTable({
             <X aria-hidden="true" size={14} />
           </Button>
         </div>
+      ) : null}
+      {rangeSelectionError ? (
+        <p className="error" role="alert" data-testid="table-selection-range-error">{rangeSelectionError}</p>
       ) : null}
       {setFieldError && !setFieldOpen ? (
         <p className="error" role="alert" data-testid="set-field-error">{setFieldError}</p>

@@ -78,6 +78,7 @@ const specs = [
   'e2e/row342-catalog-references.spec.ts',
   'e2e/row327f-union.spec.ts',
   'e2e/row327g-ask-agent.spec.ts',
+  'e2e/row369-shift-range-fetch.spec.ts',
   'e2e/row269-instant-detail-arrow.spec.ts',
   'e2e/row270-open-structure.spec.ts',
   'e2e/column-drag-and-system-fields.spec.ts',
