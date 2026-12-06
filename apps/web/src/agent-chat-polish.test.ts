@@ -16,4 +16,8 @@ describe('agent chat pane polish', () => {
     )
     expect(css).toMatch(/\.agent-follow-input:focus-visible,\s*\n\.agent-follow textarea:focus-visible\s*\{[^}]*outline:\s*none/)
   })
+
+  it('insets the follow-up row so the focus ring is not clipped by the agent pane', () => {
+    expect(css).toMatch(/\.agent-follow\s*\{[^}]*padding:\s*0 var\(--space-0_5\) var\(--space-0_5\)/)
+  })
 })
