@@ -1,6 +1,6 @@
 // Agent chat pane: tab title, session header, and follow-up focus ring.
-import { expect, test, type Page } from '@playwright/test'
-import { agentPaneTab, agentSessionView, agentTitleStubHint, agentWordFallbackHint, mainTable, paneWithTab } from './ui'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { agentPaneTab, agentSessionView, agentTitleStubHint, agentWordFallbackHint, mainTable, paneWithTab, setTheme } from './ui'
 import { demoCredentials } from './demo'
 
 async function login(page: Page) {
@@ -28,6 +28,77 @@ async function agentInputChrome(page: Page) {
     const style = getComputedStyle(node)
     return { boxShadow: style.boxShadow, outlineWidth: style.outlineWidth }
   })
+}
+
+async function followUpRingClipped(input: Locator) {
+  return input.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    let spread = 0
+    if (style.boxShadow !== 'none') {
+      const layers: string[] = []
+      let depth = 0
+      let start = 0
+      for (let i = 0; i < style.boxShadow.length; i += 1) {
+        const ch = style.boxShadow[i]
+        if (ch === '(') depth += 1
+        else if (ch === ')') depth -= 1
+        else if (ch === ',' && depth === 0) {
+          layers.push(style.boxShadow.slice(start, i))
+          start = i + 1
+        }
+      }
+      layers.push(style.boxShadow.slice(start))
+      for (const layer of layers) {
+        const lengths = layer.trim().split(/\s+/).filter((part) => /^[-+]?[0-9.]+px$/.test(part)).map((part) => Number(part.slice(0, -2)))
+        const blur = lengths.length >= 3 ? lengths[2] : 0
+        const layerSpread = lengths.length >= 4 ? lengths[3] : 0
+        if (blur === 0 && layerSpread > spread) spread = layerSpread
+      }
+    }
+    const width = style.outlineStyle === 'none' ? 0 : Number.parseFloat(style.outlineWidth) || 0
+    const offset = style.outlineStyle === 'none' ? 0 : Number.parseFloat(style.outlineOffset) || 0
+    const reach = Math.max(width + offset, spread)
+    const ring = {
+      left: rect.left - reach,
+      top: rect.top - reach,
+      right: rect.right + reach,
+      bottom: rect.bottom + reach,
+    }
+    const clipped: { side: string; ancestor: string }[] = []
+    let node = el.parentElement
+    while (node) {
+      const s = getComputedStyle(node)
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+        const r = node.getBoundingClientRect()
+        const clip = {
+          left: r.left + (Number.parseFloat(s.borderLeftWidth) || 0),
+          right: r.right - (Number.parseFloat(s.borderRightWidth) || 0),
+          top: r.top + (Number.parseFloat(s.borderTopWidth) || 0),
+          bottom: r.bottom - (Number.parseFloat(s.borderBottomWidth) || 0),
+        }
+        const ancestor = `${node.tagName}.${String(node.className).split(' ').slice(0, 3).join('.')}`
+        const sides: [string, boolean][] = [
+          ['left', ring.left < clip.left - 0.5],
+          ['right', ring.right > clip.right + 0.5],
+          ['top', ring.top < clip.top - 0.5],
+          ['bottom', ring.bottom > clip.bottom + 0.5],
+        ]
+        for (const [side, hit] of sides) {
+          if (hit) clipped.push({ side, ancestor })
+        }
+      }
+      node = node.parentElement
+    }
+    return clipped
+  })
+}
+
+async function expectFollowUpRingUnclipped(page: Page) {
+  const input = page.getByTestId('agent-follow-up').last()
+  await input.focus()
+  const clipped = await followUpRingClipped(input)
+  expect(clipped, `agent follow-up ring clipped: ${JSON.stringify(clipped)}`).toEqual([])
 }
 
 async function searchFieldChrome(page: Page, field: ReturnType<Page['locator']>) {
@@ -139,6 +210,29 @@ test('keeps the word fallback when session title generation fails', async ({ pag
     await expect(heading).toHaveText(fallback, { timeout: 30_000 })
     await expect.poll(async () => heading.textContent()).toBe(fallback)
     await expect(view.getByTestId('agent-status')).toHaveAttribute('data-status', 'done', { timeout: 30_000 })
+  } finally {
+    await cleanupDrafts(page)
+  }
+})
+
+test('follow-up field border and focus ring stay inside the agent pane clip box', async ({ page }) => {
+  test.setTimeout(120_000)
+  await login(page)
+  const prompt = `describe products briefly ${Date.now().toString().slice(-4)}`
+  try {
+    for (const width of [920, 1440] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await mainTable(page, 'Products').getByTestId('object-row').first().click()
+      await openAgentAsk(page, prompt)
+      const view = agentSessionView(page, agentTitleStubHint(prompt))
+      await expect(view).toBeVisible({ timeout: 30_000 })
+      await expectFollowUpRingUnclipped(page)
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme)
+        await expectFollowUpRingUnclipped(page)
+      }
+      await cleanupDrafts(page)
+    }
   } finally {
     await cleanupDrafts(page)
   }
