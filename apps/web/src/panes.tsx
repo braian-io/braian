@@ -393,6 +393,7 @@ export function ObjectTable({
     rangeBoundsRef.current = null
     rangeWait.current = null
     setRangeBounds(null)
+    publishSelectionScope(view.id, null)
     setSelected(ids)
   }
   const commitOne = (row: ObjRow) => {
@@ -402,6 +403,7 @@ export function ObjectTable({
     rangeBoundsRef.current = null
     rangeWait.current = null
     setRangeBounds(null)
+    publishSelectionScope(view.id, null)
     setSelected([row.id])
   }
   /** Create sets the search to the new number and must keep that row selected. */
@@ -1810,6 +1812,7 @@ export function ObjectTable({
     }
     if (event.metaKey || event.ctrlKey) {
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       setSelected((current) => {
         const next = current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]
         selectedRef.current = next
@@ -2128,6 +2131,7 @@ export function ObjectTable({
       if (ids.length === 0) return
       event.preventDefault()
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       selectedRef.current = ids
       committedRange.current = null
       setSelected(ids)
