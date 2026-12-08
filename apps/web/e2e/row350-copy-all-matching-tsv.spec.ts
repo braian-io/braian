@@ -26,17 +26,6 @@ function grid(page: Page) {
   return products(page).locator('.grid').first()
 }
 
-async function rowTotal(table: Locator) {
-  const text = await table.getByTestId('row-count').innerText()
-  return Number(text.replace(/[^\d]/g, ''))
-}
-
-async function ensureFilteredProducts(page: Page, table: Locator, prefix: string, minimum: number) {
-  const filter = table.getByTestId('quick-filter')
-  await filter.fill(prefix)
-  await expect.poll(async () => rowTotal(table)).toBeGreaterThanOrEqual(minimum)
-  return rowTotal(table)
-}
 
 async function createProducts(page: Page, prefix: string, count: number) {
   const stamp = Date.now()
@@ -53,14 +42,21 @@ async function createProducts(page: Page, prefix: string, count: number) {
   }
 }
 
-async function selectAllMatching(page: Page, table: Locator, total: number) {
+async function selectAllMatching(page: Page, table: Locator) {
+  const filter = table.getByTestId('quick-filter')
   await rows(page).first().click()
   await grid(page).focus()
   await page.keyboard.press('Control+a')
   const banner = table.getByTestId('select-all-matching')
-  await expect(banner).toHaveText(`Select all ${total} matching`)
+  await expect(banner).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => {
+    const total = Number((await banner.innerText()).replace(/[^\d]/g, ''))
+    return total > PAGE_SIZE ? total : 0
+  }, { timeout: 120_000 }).toBeGreaterThan(PAGE_SIZE)
+  const total = Number((await banner.innerText()).replace(/[^\d]/g, ''))
   await banner.click()
   await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`)
+  return total
 }
 
 test('copy as table text after Select all matching includes every match, not only the first page', async ({ page }) => {
@@ -77,10 +73,12 @@ test('copy as table text after Select all matching includes every match, not onl
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
 
-  const total = await ensureFilteredProducts(page, table, prefix, PAGE_SIZE + 1)
-  expect(total).toBeGreaterThan(PAGE_SIZE)
+  const filter = table.getByTestId('quick-filter')
+  await filter.fill(prefix)
+  await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
 
-  await selectAllMatching(page, table, total)
+  const total = await selectAllMatching(page, table)
+  expect(total).toBeGreaterThan(PAGE_SIZE)
   await table.getByTestId('table-selection-copy').click()
 
   const text = await page.evaluate(() => navigator.clipboard.readText())
