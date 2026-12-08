@@ -156,6 +156,13 @@ import { copy, uiLanguage } from './i18n'
 import { openSharedContextMenu, prefersNativeContextMenu } from './shared-context-menu'
 import { buildRowContextMenu } from './row-context-menu'
 import { OBJECTS_DELETED, requestDeleteObjects, type ObjectsDeletedDetail } from './delete-objects'
+import { BulkWriteConfirm } from './bulk-write'
+import {
+  resolveTableCopyRows,
+  tableCopyConfirmMessage,
+  tableCopyNeedsConfirm,
+} from './table-copy-resolve'
+import { collectMatchingIds, documentFromSearchHit } from './table-list-pages'
 import { buildTableCopyTsv, ensureTableCopyCommandRunner, REQUEST_TABLE_COPY, type TableCopyRequest } from './table-copy-tsv'
 import { StandardTableChrome } from './standard-table'
 import { StandardEditableTable, type StandardColumn } from './standard-editable-table'
@@ -426,6 +433,7 @@ export function ObjectTable({
   const [activeColumn, setActiveColumn] = useState('')
   const [moving, setMoving] = useState<string | null>(null)
   const [setFieldOpen, setSetFieldOpen] = useState(false)
+  const [copyTableConfirm, setCopyTableConfirm] = useState<{ count: number; ids?: string[] } | null>(null)
   const [setFieldIds, setSetFieldIds] = useState<string[]>([])
   const [setFieldError, setSetFieldError] = useState('')
   const [addToGroupOpen, setAddToGroupOpen] = useState(false)
@@ -464,7 +472,7 @@ export function ObjectTable({
   const prefsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Unsaved local column-pref edits in this tab (shell.tsx dirtyRef pattern). */
   const prefsDirtyRef = useRef(false)
-  const copyTableTextImpl = useRef<(ids?: string[]) => void>(() => undefined)
+  const copyTableTextImpl = useRef<(ids?: string[], options?: { confirmed?: boolean }) => void>(() => undefined)
   useEffect(() => {
     const onDeleted = (event: Event) => {
       const detail = (event as CustomEvent<ObjectsDeletedDetail>).detail
@@ -1981,28 +1989,15 @@ export function ObjectTable({
     rangeBoundsRef.current = null
     setRangeBounds(null)
     const query = listQueryRef.current
-    const ids: string[] = []
-    const seen = new Set<string>()
-    let page = 1
-    let total = Number.POSITIVE_INFINITY
-    while (page < 500 && ids.length < total) {
-      const body = await loadPage(query.q, query.filter, query.sort, '', page)
-      if (selectAllGen.current !== gen) return
-      total = Number(body.found ?? ids.length)
-      const hits = (body.hits as Json[] | undefined) ?? []
-      let added = 0
-      for (const hit of hits) {
-        const record = hit as Json
-        const doc = (record.document as Json) ?? record
-        const id = String(doc.id ?? '')
-        if (!id || seen.has(id)) continue
-        seen.add(id)
-        ids.push(id)
-        added += 1
-      }
-      if (added === 0) break
-      page += 1
+    const idFromHit = (hit: unknown) => {
+      const doc = documentFromSearchHit(hit)
+      return doc ? String(doc.id ?? '') : ''
     }
+    const { ids } = await collectMatchingIds({
+      loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+      idFromHit,
+      shouldAbort: () => selectAllGen.current !== gen,
+    })
     if (selectAllGen.current !== gen) return
     if (ids.length === 0) return
     publishSelectionScope(view.id, { allMatching: true, total: ids.length })
@@ -2340,9 +2335,31 @@ export function ObjectTable({
     }
     return readPathFromDoc(row.doc, defs.data, apiPath)
   }
-  copyTableTextImpl.current = (ids) => {
-    const write = async (chosen: string[]) => {
+  copyTableTextImpl.current = (ids, options) => {
+    const write = async (chosen: string[], confirmed = false) => {
       if (chosen.length === 0) return
+      if (tableCopyNeedsConfirm(chosen.length) && !confirmed) {
+        setCopyTableConfirm({ count: chosen.length, ids })
+        return
+      }
+      const query = listQueryRef.current
+      let rows: ObjRow[]
+      try {
+        rows = await resolveTableCopyRows({
+          chosen,
+          known: rowsForIds(chosen),
+          perPage: pageSize,
+          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+          mapHit: (hit) => {
+            const doc = documentFromSearchHit(hit)
+            if (!doc) return null
+            return toRow(doc as Json, defsRef.current)
+          },
+        })
+      } catch (reason: unknown) {
+        reportWriteError(reason)
+        return
+      }
       let pathData = pathValues.data as PathValuesResponse | undefined
       if (pathValueColumns.length > 0 && typeKey) {
         const missing = chosen.filter((id) => !pathData?.values?.[id])
@@ -2365,7 +2382,7 @@ export function ObjectTable({
       const text = buildTableCopyTsv({
         columns: shown,
         headers: shown.map((id) => columnHeader(id)),
-        rowsInOrder: rowsForIds(chosen),
+        rowsInOrder: rows,
         selectedIds: chosen,
         defs: defs.data,
         pathValues: pathData,
@@ -2374,11 +2391,11 @@ export function ObjectTable({
       void navigator.clipboard?.writeText(text)
     }
     if (ids && ids.length > 0) {
-      void write(ids)
+      void write(ids, options?.confirmed === true)
       return
     }
     withSelection((chosen) => {
-      void write(chosen)
+      void write(chosen, options?.confirmed === true)
     })
   }
 
@@ -3767,6 +3784,21 @@ export function ObjectTable({
         defs={defs.data}
         knownVersions={(groupBy ? groupedRows : [...byIndex.values()]).filter((row) => addToGroupIds.includes(row.id))}
         onClose={() => setAddToGroupOpen(false)}
+      />
+      <BulkWriteConfirm
+        open={Boolean(copyTableConfirm)}
+        field=""
+        count={copyTableConfirm?.count ?? 0}
+        title={copy.copyAsTableText}
+        impact={copyTableConfirm ? tableCopyConfirmMessage(copyTableConfirm.count) : ''}
+        confirmLabel={copy.confirm}
+        onCancel={() => setCopyTableConfirm(null)}
+        onConfirm={() => {
+          const pending = copyTableConfirm
+          setCopyTableConfirm(null)
+          if (!pending) return
+          copyTableTextImpl.current(pending.ids, { confirmed: true })
+        }}
       />
       <SetFieldFlow
         open={setFieldOpen}

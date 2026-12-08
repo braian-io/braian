@@ -71,6 +71,7 @@ const specs = [
   'e2e/grid-focus-select.spec.ts',
   'e2e/row327a-table-selection.spec.ts',
   'e2e/row349-all-matching-scope.spec.ts',
+  'e2e/row350-copy-all-matching-tsv.spec.ts',
   'e2e/row327b-delete-copy-tsv.spec.ts',
   'e2e/row327c-set-field.spec.ts',
   'e2e/row327d-drag-to-tree.spec.ts',

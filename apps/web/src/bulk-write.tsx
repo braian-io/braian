@@ -14,6 +14,7 @@ export function BulkWriteConfirm({
   title,
   onCancel,
   onConfirm,
+  confirmLabel,
 }: {
   open: boolean
   field: string
@@ -21,6 +22,7 @@ export function BulkWriteConfirm({
   /** Replaces the default impact sentence. Plain confirm; the caller does not ask the user to type. */
   impact?: string
   title?: string
+  confirmLabel?: string
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -34,7 +36,7 @@ export function BulkWriteConfirm({
         <div className="dialog-actions">
           <Button type="button" variant="ghost" onClick={onCancel}>{copy.cancel}</Button>
           <Button type="button" variant="danger" data-testid="bulk-write-confirm-button" onClick={onConfirm}>
-            {copy.save}
+            {confirmLabel ?? copy.save}
           </Button>
         </div>
       </DialogContent>
