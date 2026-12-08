@@ -387,6 +387,33 @@ describe('table row selection', () => {
     await waitFor(() => expect(screen.getByTestId('table-selection-count').textContent).toBe('8 selected'))
   })
 
+  it('copies every all-matching row after Select all matching, not only the loaded page', async () => {
+    catalogSize = 150
+    pageSize = 100
+    virtualSpan = 20
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(20))
+    expect(screen.getByTestId('row-count').textContent).toContain('150')
+
+    fireEvent.click(rows()[0]!)
+    fireEvent.keyDown(grid(), { key: 'a', ctrlKey: true })
+    fireEvent.click(await screen.findByTestId('select-all-matching'))
+    await waitFor(() => expect(readSelectionScope('table')).toEqual({ allMatching: true, total: 150 }))
+    await waitFor(() => expect(screen.getByTestId('table-selection-count').textContent).toBe('150 selected'))
+
+    const written: string[] = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => { written.push(text); return Promise.resolve() } },
+    })
+    fireEvent.click(screen.getByTestId('table-selection-copy'))
+    await waitFor(() => expect(written).toHaveLength(1))
+    const lines = written[0]!.trim().split('\n')
+    expect(lines).toHaveLength(151)
+    expect(lines[101]).toContain('Row 100')
+    expect(lines[150]).toContain('Row 149')
+  })
+
   it('leaves all-matching scope after Ctrl+A, modifier-click, or Shift+click', async () => {
     pageSize = tableRows.length
     render(<Harness />)
