@@ -531,7 +531,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-timings-${{ matrix.shard }}
-          path: apps/web/test-results/timings/
+          path: apps/web/e2e-timings/
           if-no-files-found: ignore
       - name: Upload focus screenshots
         if: always()
