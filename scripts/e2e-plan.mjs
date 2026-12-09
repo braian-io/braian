@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const weightsPath = join(root, 'scripts/e2e-weights.json')
-export const reseedSeconds = 4
+export const reseedSeconds = 5
 export const defaultSecondsPerTest = 4
 export const ciShardCount = 8
 

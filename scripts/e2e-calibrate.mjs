@@ -44,7 +44,6 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument ${arg}`)
   }
   if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a positive integer, got ${runs}`)
-  if (github && from.length > 0) throw new Error('use either --github or --from')
   if (!github && from.length === 0) throw new Error('pass --from <dir> or --github')
   return { from, write, github, out, report, runs }
 }
@@ -241,24 +240,23 @@ function main() {
       used.set(run.databaseId, observed.size)
       runMaps.push(observed)
     }
-  } else {
-    args.from.forEach((dir, index) => {
-      const observed = readTimingDir(dir)
-      const id = index + 1
-      runs.push({
-        databaseId: id,
-        headSha: dir,
-        url: dir,
-        conclusion: 'success',
-        status: 'completed',
-        event: 'push',
-        headBranch: 'main',
-      })
-      if (observed.size === 0) return
-      used.set(id, observed.size)
-      runMaps.push(observed)
-    })
   }
+  args.from.forEach((dir, index) => {
+    const observed = readTimingDir(dir)
+    const id = `local-${index + 1}`
+    runs.push({
+      databaseId: id,
+      headSha: dir,
+      url: dir,
+      conclusion: 'success',
+      status: 'completed',
+      event: 'push',
+      headBranch: 'local',
+    })
+    if (observed.size === 0) return
+    used.set(id, observed.size)
+    runMaps.push(observed)
+  })
   const usable = runMaps.length
   const next = usable === 0 ? previous : nextWeights(specs, previous, runMaps)
   const nextText = serializeWeights(specs, next)

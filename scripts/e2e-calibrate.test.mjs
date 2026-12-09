@@ -164,8 +164,8 @@ test('checked-in weights match the registry and the packer still schedules every
   assert.equal(readFileSync(weightsPath, 'utf8'), serializeWeights(specs, weights))
   for (const key of Object.keys(weights)) assert.ok(specs.includes(key), key)
   assert.equal(weights['e2e/restore-dialog.spec.ts'], undefined)
-  assert.equal(weights['e2e/smoke.spec.ts'], 24)
-  assert.equal(fileWeight('e2e/smoke.spec.ts', weights), 28)
+  assert.equal(weights['e2e/smoke.spec.ts'], 27)
+  assert.equal(fileWeight('e2e/smoke.spec.ts', weights), 32)
   assert.ok(fileWeight('e2e/history-restore-inline.spec.ts', weights) > 4)
   const forecast = shardForecast(specs, weights, ciShardCount)
   assert.equal(forecast.totals.length, ciShardCount)
@@ -214,6 +214,7 @@ test('calibrate from fixture directories updates an output file and leaves the r
   const out = join(dir, 'weights.json')
   const body = join(dir, 'report.md')
   const before = readFileSync(weightsPath, 'utf8')
+  const dragBefore = JSON.parse(before)['e2e/drag.spec.ts']
   const result = spawnSync(
     'node',
     ['scripts/e2e-calibrate.mjs', '--from', fast, '--from', slow, '--out', out, '--report', body],
@@ -223,7 +224,7 @@ test('calibrate from fixture directories updates an output file and leaves the r
   assert.equal(readFileSync(weightsPath, 'utf8'), before)
   const written = JSON.parse(readFileSync(out, 'utf8'))
   assert.equal(written['e2e/smoke.spec.ts'], 40)
-  assert.equal(written['e2e/drag.spec.ts'], JSON.parse(before)['e2e/drag.spec.ts'])
+  assert.equal(written['e2e/drag.spec.ts'], dragBefore)
   assert.match(readFileSync(body, 'utf8'), /before \d+–\d+s, after \d+–\d+s/)
 
   const empty = join(dir, 'empty')
@@ -244,4 +245,33 @@ test('calibrate from fixture directories updates an output file and leaves the r
   const refused = spawnSync('bash', ['scripts/e2e-weights-pr.sh'], { encoding: 'utf8' })
   assert.notEqual(refused.status, 0)
   assert.match(refused.stderr, /missing weights report/)
+})
+
+test('calibrate report lists registered specs still on default weights', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-cal-default-'))
+  const sample = join(dir, 'sample')
+  execFileSync('mkdir', ['-p', sample])
+  writeFileSync(
+    join(sample, 'e2e__smoke.spec.ts.json'),
+    JSON.stringify({
+      stats: { duration: 11_000, unexpected: 0, flaky: 0 },
+      suites: [{ file: 'e2e/smoke.spec.ts', specs: [], suites: [] }],
+    }),
+  )
+  const saved = readFileSync(weightsPath, 'utf8')
+  const partial = `${JSON.stringify({ 'e2e/smoke.spec.ts': 11 }, null, 2)}\n`
+  writeFileSync(weightsPath, partial)
+  try {
+    const result = spawnSync(
+      'node',
+      ['scripts/e2e-calibrate.mjs', '--from', sample, '--report', join(dir, 'report.md')],
+      { encoding: 'utf8' },
+    )
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /### Default weight/)
+    assert.match(result.stdout, /e2e\/drag\.spec\.ts/)
+    assert.match(result.stdout, /4s per `test\(` call plus 5s reseed/)
+  } finally {
+    writeFileSync(weightsPath, saved)
+  }
 })

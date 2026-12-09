@@ -251,10 +251,10 @@ till `main` kör alltid `full` så att cachen fylls för nästa pull request.
 
 E2e delas i åtta viktade shards. Vikterna i `scripts/e2e-weights.json` är
 varje specs Playwright-tid i hela sekunder. Packaren i `scripts/e2e-plan.mjs`
-lägger på 4 s för databasåterställning och API-start, lägger den längsta filen
+lägger på 5 s för databasåterställning och API-start, lägger den längsta filen
 först, och varje registrerad spec körs exakt en gång. Shardsen delar inte
-filer. En spec som saknas i filen får 4 s per `test(`-anrop plus de 4 s
-omstarten. Varje shard har egen Postgres, Typesense, seed, API och webbserver.
+filer. En spec som saknas i filen får 4 s per `test(`-anrop plus de 5 s
+omstarten (mätt ~5 s mellan specs i CI). Varje shard har egen Postgres, Typesense, seed, API och webbserver.
 `load` ligger utanför e2e-kritiska vägen.
 
 CI skriver en Playwright-JSON per spec (`stats.duration`, inklusive fixturer i
