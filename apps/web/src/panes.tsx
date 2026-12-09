@@ -197,7 +197,7 @@ import { DetailFieldDraftHost, type DetailFieldDraftHandle } from './detail-fiel
 import { DetailCommitText } from './detail-commit-text'
 import { validateDetailField } from './detail-field-validate'
 import { DetailNumberMeasureField } from './detail-number-measure-field'
-import { beginLinkDrag, dispatchLinkDrop, endLinkDrag, linkDragActive, linkDragContains, linkDragLabel, linkDragMime, linkDragObjects, linkDragPayload, linkDropDecision, readLinkDrag, setLinkDragHint } from './link-drag'
+import { beginLinkDrag, dispatchLinkDrop, endLinkDrag, linkDragActive, linkDragContains, linkDragLabel, linkDragMime, linkDragObjects, linkDragPayload, linkDropDecision, readLinkDrag, setLinkDragHint, setLinkDragMatchingIdsResolver } from './link-drag'
 import { EMPTY_MANUAL_FILTER, isHandPickedQuery, labelCodes, memberIdFilter, memberIdsOf, publishSelectionLabels, SELECTION_APPLIED_EVENT, selectionKind, selectionMatchesType } from './assortment-filter'
 import { selectionDropHandlers } from './selection-picker'
 import { SELECTION_MEMBERS_EVENT, finishSelectionDrop, saveSelectionMembers, selectionDragActive, setMemberError, memberErrorSnapshot, subscribeMemberError, type SelectionMembersDetail } from './selection-members'
@@ -214,6 +214,7 @@ import {
   publishSelection,
   publishSelectionHint,
   publishSelectionScope,
+  readSelectionScope,
   publishTable,
   readMarkedSelection,
   readSelection,
@@ -1758,8 +1759,26 @@ export function ObjectTable({
       return
     }
     const ids = selectedRef.current
-    const known = rowsForIds(ids.includes(row.id) ? ids : [row.id]).map(endpointOf)
-    const objects = linkDragObjects(endpointOf(row), ids, known)
+    const scope = readSelectionScope(view.id)
+    const dragIds = scope?.allMatching && ids.includes(row.id) ? ids : (ids.includes(row.id) ? ids : [row.id])
+    if (scope?.allMatching && ids.includes(row.id)) {
+      const query = listQueryRef.current
+      setLinkDragMatchingIdsResolver(async () => {
+        const { ids: collected, complete } = await collectMatchingIds({
+          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+          idFromHit: (hit) => {
+            const doc = documentFromSearchHit(hit)
+            return doc ? String(doc.id ?? '') : ''
+          },
+        })
+        if (!complete) throw new Error(copy.copyTableTextIncomplete)
+        return collected
+      })
+    } else {
+      setLinkDragMatchingIdsResolver(null)
+    }
+    const known = rowsForIds(dragIds).map(endpointOf)
+    const objects = linkDragObjects(endpointOf(row), dragIds, known)
     beginLinkDrag(event.nativeEvent, objects, linkDragLabel(objects, defs.data))
   }
   const onLinkDragOver = (row: ObjRow, event: ReactDragEvent<HTMLDivElement>) => {

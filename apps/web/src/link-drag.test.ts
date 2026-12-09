@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkDragLabel, linkDragObjects, linkDropDecision, linkDropFromSection } from './link-drag'
+import { linkDragLabel, linkDragObjects, linkDragTypeKeys, linkDropDecision, linkDropFromSection } from './link-drag'
 import type { LinkEndpoint } from './link-create-dialog'
 
 const oat: LinkEndpoint = { id: 'oat', typeKey: 'article', name: 'Oat', key: 'ART-OAT-1L' }
@@ -13,6 +13,17 @@ describe('link drag payload', () => {
 
   it('drags every selected row when the pointer starts on one of them', () => {
     expect(linkDragObjects(coffee, ['coffee', 'choc'], [oat, coffee, choc])).toEqual([coffee, choc])
+  })
+
+  it('keeps selected ids that are not loaded in the table yet', () => {
+    expect(linkDragObjects(coffee, ['coffee', 'far'], [coffee])).toEqual([
+      coffee,
+      { id: 'far', typeKey: 'article', name: '', key: '' },
+    ])
+  })
+
+  it('reuses the dragged type for ids missing from the carried payload', () => {
+    expect(linkDragTypeKeys(['coffee', 'far'], [coffee])).toEqual(['article', 'article'])
   })
 
   it('drops the dragged rows onto the open object with that section’s direction', () => {
