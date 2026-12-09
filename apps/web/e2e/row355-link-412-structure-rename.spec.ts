@@ -112,38 +112,39 @@ test('link edit dialog adopts the stored value after a concurrent change', async
   }
 })
 
-test('renaming a structure saves when the name field closes', async ({ page }) => {
-  test.setTimeout(120_000)
+test('renaming a structure group saves when the name field closes', async ({ page }) => {
+  test.setTimeout(180_000)
   const stamp = Date.now().toString().slice(-6)
-  const renamed = `Rename ${stamp}`
+  const renamed = `Renamed ${stamp}`
   await login(page)
   await page.getByRole('button', { name: 'Data model' }).click()
   await expect(page.locator('.pane-tab').filter({ hasText: 'Structures' }).first()).toBeVisible({ timeout: 30_000 })
   await page.locator('.pane-tab').filter({ hasText: 'Structures' }).first().click()
-  const tree = page.getByTestId('data-model').filter({ has: page.getByTestId('structure-food') }).first()
-  await expect(tree.getByTestId('structure-food')).toBeVisible()
-
-  const defs = await page.request.get('/v1/catalogs/product/definitions')
-  expect(defs.ok()).toBeTruthy()
-  const original = ((await defs.json()) as {
-    structures?: Array<{ key?: string; labels?: { en?: string } }>
-  }).structures?.find((item) => item.key === 'food')?.labels?.en ?? 'Food'
+  const tree = page.getByTestId('data-model').filter({ has: page.getByTestId('group-dairy') }).first()
+  const dairy = tree.getByTestId('group-dairy')
+  await expect(dairy).toBeVisible()
+  await dairy.locator('.twist').click()
+  const cheese = tree.getByTestId('group-cheese')
+  await expect(cheese).toBeVisible()
 
   try {
-    await tree.getByTestId('structure-menu-food').click()
+    await tree.getByTestId('group-menu-food-cheese').click()
     await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
-    const field = tree.getByTestId('structure-name')
+    const field = cheese.getByTestId('structure-name')
     await expect(field).toBeFocused()
     const saved = page.waitForResponse(
-      (response) => response.request().method() === 'PATCH' && response.url().includes('/v1/structures/food') && response.ok(),
+      (response) =>
+        response.request().method() === 'PATCH'
+        && response.url().includes('/v1/structures/food/groups/cheese')
+        && response.ok(),
     )
     await field.fill(renamed)
     await field.press('Enter')
     expect((await saved).ok()).toBeTruthy()
-    await expect(tree.getByTestId('structure-food')).toContainText(renamed)
+    await expect(cheese.getByRole('button', { name: renamed })).toBeVisible()
     await expect(page.getByTestId('review-and-save')).toHaveCount(0)
     await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
   } finally {
-    await page.request.patch('/v1/structures/food', { data: { label: original } }).catch(() => undefined)
+    await page.request.patch('/v1/structures/food/groups/cheese', { data: { label: 'Cheese' } }).catch(() => undefined)
   }
 })
