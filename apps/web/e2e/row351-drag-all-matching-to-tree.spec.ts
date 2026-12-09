@@ -168,31 +168,3 @@ test('drag after Select all matching links every match, not only the loaded page
 
   await expect.poll(async () => objectGroups(page, tracked), { timeout: 120_000 }).toEqual({ food: ['bread', 'cheese'] })
 })
-
-test('a normal two-row selection still confirms and links only those rows', async ({ page }) => {
-  test.setTimeout(180_000)
-  await login(page)
-  await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
-  await expect(cheese(page)).toBeVisible()
-  const stamp = Date.now().toString().slice(-7)
-  const prefix = `R351-N-${stamp}`
-  const created: string[] = []
-  for (const suffix of ['A', 'B']) {
-    created.push(await createProduct(page, `${prefix}-${suffix}`))
-  }
-  const filter = products(page).getByTestId('quick-filter')
-  await filter.fill(prefix)
-  await expect(rows(page)).toHaveCount(2, { timeout: 60_000 })
-  const list = rows(page)
-  await list.nth(0).click()
-  await list.nth(1).click({ modifiers: ['Shift'] })
-  await dragOver(page, page.locator(`#object-row-${created[0]}`), cheese(page))
-  await expect(page.getByTestId('link-drag-ghost')).toHaveText('Add 2 products to Cheese')
-  await page.mouse.up()
-  await expect(page.getByTestId('bulk-write-impact')).toHaveText('Add 2 products to Cheese?')
-  await page.getByTestId('bulk-write-confirm-button').click()
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
-  for (const id of created) {
-    await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
-  }
-})

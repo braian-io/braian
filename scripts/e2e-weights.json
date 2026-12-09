@@ -187,6 +187,5 @@
   "e2e/row229-search-isolation.spec.ts": 17,
   "e2e/row230-links-polish.spec.ts": 8,
   "e2e/row355-link-412-structure-rename.spec.ts": 45,
-  "e2e/row275-invalid-table-sort.spec.ts": 6,
   "e2e/ui-language.spec.ts": 11
 }
