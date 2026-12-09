@@ -368,9 +368,9 @@ export function ObjectTable({
       run(ids)
     })()
   }
-  const failRangeSelection = (error: unknown) => {
-    const message = reportWriteError(error) ?? copy.selectionRangeLoadFailed
-    setRangeSelectionError(message)
+  const failRangeSelection = (error?: unknown) => {
+    if (error !== undefined) console.error('selection range load failed', error)
+    setRangeSelectionError(copy.selectionRangeLoadFailed)
     anchorIndex.current = -1
     committedRange.current = null
     selectedRef.current = []
@@ -1672,7 +1672,7 @@ export function ObjectTable({
     rangeWait.current = loadRangeRows(start, end, gen).then((rows) => {
       if (selectAllGen.current !== gen) return 'cancelled' as const
       if (!rows) {
-        failRangeSelection(new Error(copy.selectionRangeLoadFailed))
+        failRangeSelection()
         return 'failed' as const
       }
       setRangeSelectionError('')
@@ -1764,15 +1764,20 @@ export function ObjectTable({
     if (scope?.allMatching && ids.includes(row.id)) {
       const query = listQueryRef.current
       setLinkDragMatchingIdsResolver(async () => {
-        const { ids: collected, complete } = await collectMatchingIds({
-          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
-          idFromHit: (hit) => {
-            const doc = documentFromSearchHit(hit)
-            return doc ? String(doc.id ?? '') : ''
-          },
-        })
-        if (!complete) throw new Error(copy.copyTableTextIncomplete)
-        return collected
+        try {
+          const { ids: collected, complete } = await collectMatchingIds({
+            loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+            idFromHit: (hit) => {
+              const doc = documentFromSearchHit(hit)
+              return doc ? String(doc.id ?? '') : ''
+            },
+          })
+          if (!complete) throw new Error(copy.copyTableTextIncomplete)
+          return collected
+        } catch (reason: unknown) {
+          console.error('link drag all-matching resolve failed', reason)
+          throw new Error(copy.copyTableTextIncomplete)
+        }
       })
     } else {
       setLinkDragMatchingIdsResolver(null)
@@ -2012,11 +2017,18 @@ export function ObjectTable({
       const doc = documentFromSearchHit(hit)
       return doc ? String(doc.id ?? '') : ''
     }
-    const { ids } = await collectMatchingIds({
-      loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
-      idFromHit,
-      shouldAbort: () => selectAllGen.current !== gen,
-    })
+    let ids: string[]
+    try {
+      ;({ ids } = await collectMatchingIds({
+        loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+        idFromHit,
+        shouldAbort: () => selectAllGen.current !== gen,
+      }))
+    } catch (reason: unknown) {
+      if (selectAllGen.current !== gen) return
+      failRangeSelection(reason)
+      return
+    }
     if (selectAllGen.current !== gen) return
     if (ids.length === 0) return
     publishSelectionScope(view.id, { allMatching: true, total: ids.length })
@@ -2376,7 +2388,8 @@ export function ObjectTable({
           },
         })
       } catch (reason: unknown) {
-        reportWriteError(reason)
+        console.error('table copy rows resolve failed', reason)
+        reportWriteError(new Error(copy.copyTableTextIncomplete))
         return
       }
       let pathData = pathValues.data as PathValuesResponse | undefined
