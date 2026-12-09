@@ -415,8 +415,7 @@ pub async fn patch_link(
             current_version,
             conflicts,
         }) => {
-            let mut problem =
-                conflict_problem(&state, &cached, current_version, conflicts).await;
+            let mut problem = conflict_problem(&state, &cached, current_version, conflicts).await;
             problem.status = StatusCode::PRECONDITION_FAILED.as_u16();
             problem.title = StatusCode::PRECONDITION_FAILED
                 .canonical_reason()
