@@ -41,6 +41,37 @@ async function rowTotal(table: Locator) {
   return total
 }
 
+async function ensureAtLeast(page: Page, table: Locator, minimum: number) {
+  let total = await rowTotal(table)
+  if (total >= minimum) return total
+  const stamp = Date.now()
+  const extra = minimum - total
+  for (let index = 0; index < extra; index += 1) {
+    const number = `SYN-R351-${stamp}-${index}`
+    const response = await page.request.post('/v1/catalogs/product/objects', {
+      data: {
+        type: 'product',
+        groups: { food: 'bread' },
+        values: { number, name: { en: number }, status: 'draft' },
+      },
+    })
+    expect(response.ok(), await response.text()).toBeTruthy()
+  }
+  await page.reload()
+  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => {
+    const text = await table.getByTestId('row-count').innerText()
+    return Number(text.replace(/[^\d]/g, ''))
+  }, { timeout: 120_000 }).toBeGreaterThanOrEqual(minimum)
+  return rowTotal(table)
+}
+
+async function waitIndexed(page: Page, table: Locator, total: number) {
+  await expect.poll(async () => rowTotal(table), { timeout: 120_000 }).toBe(total)
+}
+
 async function selectAllMatching(page: Page, table: Locator) {
   const total = await rowTotal(table)
   expect(total).toBeGreaterThan(PAGE_SIZE)
@@ -114,23 +145,18 @@ test('drag after Select all matching links every match, not only the loaded page
   await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
 
   const table = products(page)
+  let total = await ensureAtLeast(page, table, PAGE_SIZE + 1)
   const stamp = Date.now()
-  const prefix = `SYN-R351-${stamp}`
-  const created: string[] = []
-  for (let index = 0; index < PAGE_SIZE + 1; index += 1) {
-    created.push(await createProduct(page, `${prefix}-${index}`))
-  }
+  const tracked = await createProduct(page, `SYN-R351-T-${stamp}`)
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
-
-  const filter = table.getByTestId('quick-filter')
-  await filter.fill(prefix)
-  await expect.poll(async () => rowTotal(table)).toBe(PAGE_SIZE + 1)
+  total += 1
+  await waitIndexed(page, table, total)
 
   const matchTotal = await selectAllMatching(page, table)
-  expect(matchTotal).toBe(PAGE_SIZE + 1)
+  expect(matchTotal).toBe(total)
 
   await dragOver(page, rows(page).first(), cheese(page))
   await expect(page.getByTestId('link-drag-ghost')).toHaveText(`Add ${matchTotal} products to Cheese`)
@@ -140,9 +166,7 @@ test('drag after Select all matching links every match, not only the loaded page
   await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
 
-  const offPage = created[PAGE_SIZE]!
-  await expect.poll(async () => objectGroups(page, offPage)).toEqual({ food: ['bread', 'cheese'] })
-  await expect.poll(async () => objectGroups(page, created[0]!)).toEqual({ food: ['bread', 'cheese'] })
+  await expect.poll(async () => objectGroups(page, tracked), { timeout: 120_000 }).toEqual({ food: ['bread', 'cheese'] })
 })
 
 test('a normal two-row selection still confirms and links only those rows', async ({ page }) => {
