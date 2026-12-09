@@ -2017,6 +2017,147 @@ async fn structure_tree_binding_uses_each_workspace_catalog() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// V51 never deleted legacy `relations` rows. A merge-created endpoint blocked
+/// hard-delete without cascade. V55 drops the table's rows and re-runs removal.
+#[tokio::test]
+async fn v55_cleans_legacy_relations_and_merge_created_objects() {
+    let source = branch_migrations();
+    let dir = env::temp_dir().join(format!("braian-v55-{}", Uuid::now_v7().simple()));
+    fs::create_dir_all(&dir).unwrap();
+    for entry in fs::read_dir(&source).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        let Some(version) = migration_version(&name) else {
+            continue;
+        };
+        if version < 55 {
+            fs::copy(entry.path(), dir.join(name)).unwrap();
+        }
+    }
+
+    let db = EmptyDb::create().await;
+    let mut conn = db.connect().await;
+    migrate(&mut conn.client, &dir).await;
+
+    let product_type = Uuid::parse_str("018f1000-0000-7000-8000-000000000001").unwrap();
+    let article_type = Uuid::parse_str("018f1000-0000-7000-8000-00000000c011").unwrap();
+    let product_id = Uuid::now_v7();
+    let merge_created_id = Uuid::now_v7();
+    let principal = Uuid::now_v7();
+    let batch = Uuid::now_v7();
+    conn.client
+        .execute(
+            "INSERT INTO principals (id, kind, name) VALUES ($1, 'human', 'Ada')",
+            &[&principal],
+        )
+        .await
+        .unwrap();
+    conn.client
+        .execute(
+            "INSERT INTO batches (id, actor, kind, source) VALUES ($1, $2, 'interactive', 'test')",
+            &[&batch, &principal],
+        )
+        .await
+        .unwrap();
+    for (id, type_id, key) in [
+        (product_id, product_type, "PROD-KEEP"),
+        (merge_created_id, article_type, "SAP-1001"),
+    ] {
+        conn.client
+            .execute(
+                "INSERT INTO objects (id, type_id, key, version, model_revision) VALUES ($1, $2, $3, 1, 1)",
+                &[&id, &type_id, &key],
+            )
+            .await
+            .unwrap();
+    }
+    let origin = serde_json::json!({
+        "profile": "sap-brand",
+        "profile_revision": 1,
+        "source_catalog": "018f1000-0000-7000-8000-000000000002",
+        "source_object": Uuid::now_v7().to_string(),
+        "source_key": "SAP-1001"
+    });
+    conn.client
+        .execute(
+            "INSERT INTO changes (batch_id, object_id, version, op, actor, diff, kind, origin)
+             VALUES ($1, $2, 1, 'create', $3, '{\"$created\":{\"version\":1}}'::jsonb, 'interactive', $4)",
+            &[&batch, &merge_created_id, &principal, &origin],
+        )
+        .await
+        .unwrap();
+    conn.client
+        .execute(
+            "INSERT INTO object_values (object_id, part, \"values\", version, is_latest)
+             VALUES ($1, '', '{}'::jsonb, 1, true)",
+            &[&merge_created_id],
+        )
+        .await
+        .unwrap();
+
+    conn.client
+        .batch_execute(
+            "CREATE TABLE relations (
+                from_id uuid NOT NULL REFERENCES objects (id),
+                to_id uuid NOT NULL REFERENCES objects (id),
+                kind text NOT NULL CHECK (kind IN ('related', 'variant_of', 'article_of')),
+                PRIMARY KEY (from_id, to_id, kind)
+            )",
+        )
+        .await
+        .unwrap();
+    conn.client
+        .execute(
+            "INSERT INTO relations (from_id, to_id, kind) VALUES ($1, $2, 'article_of')",
+            &[&merge_created_id, &product_id],
+        )
+        .await
+        .unwrap();
+
+    let sql = fs::read_to_string(source.join("V55__merge_relation_cleanup.sql")).unwrap();
+    conn.client.batch_execute(&sql).await.unwrap();
+
+    let relations: Option<String> = conn
+        .client
+        .query_one("SELECT to_regclass('public.relations')::text", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(relations.is_none(), "{relations:?}");
+    let keep: Option<String> = conn
+        .client
+        .query_one("SELECT key FROM objects WHERE id = $1", &[&product_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(keep.as_deref(), Some("PROD-KEEP"));
+    let gone: bool = conn
+        .client
+        .query_one(
+            "SELECT NOT EXISTS (SELECT 1 FROM objects WHERE id = $1)",
+            &[&merge_created_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(gone);
+
+    let sql = fs::read_to_string(source.join("V55__merge_relation_cleanup.sql")).unwrap();
+    conn.client.batch_execute(&sql).await.unwrap();
+    let still_gone: bool = conn
+        .client
+        .query_one(
+            "SELECT NOT EXISTS (SELECT 1 FROM objects WHERE id = $1)",
+            &[&merge_created_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(still_gone);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
 async fn insert_object(client: &tokio_postgres::Client, type_id: Uuid, key: &str, organic: bool) {
     let id = Uuid::now_v7();
     client
