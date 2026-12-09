@@ -163,6 +163,11 @@ import {
   tableCopyNeedsConfirm,
 } from './table-copy-resolve'
 import { collectMatchingIds, documentFromSearchHit } from './table-list-pages'
+import {
+  ensureObjectOpenCommandRunner,
+  REQUEST_OBJECT_TABLE_OPEN,
+  type ObjectTableOpenRequest,
+} from './object-table-open'
 import { buildTableCopyTsv, ensureTableCopyCommandRunner, REQUEST_TABLE_COPY, type TableCopyRequest } from './table-copy-tsv'
 import { StandardTableChrome } from './standard-table'
 import { StandardEditableTable, type StandardColumn } from './standard-editable-table'
@@ -2044,6 +2049,7 @@ export function ObjectTable({
   }, [selectionRowsForAgent, view.id])
 
   useEffect(() => {
+    ensureObjectOpenCommandRunner()
     ensureTableCopyCommandRunner()
     ensureAskAgentCommandRunner()
     const onCopy = (event: Event) => {
@@ -2068,23 +2074,37 @@ export function ObjectTable({
       else withSelection(openAddToGroup)
     }
     window.addEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
-    const stops = [
-      registerCommandRunner('object:open', (target) => {
-        if (!target.objectId) return
-        const id = String(target.objectId)
-        const index = locateRef.current(id)
-        if (index >= 0) {
-          const row = rowAt(index)
-          if (row) {
-            anchorIndex.current = index
-            setActive(index)
-            setSelectAllOffer(false)
-            cancelPendingRange()
-            commitOne(row)
-          }
+    const onObjectOpen = (event: Event) => {
+      const detail = (event as CustomEvent<ObjectTableOpenRequest>).detail
+      if (!detail?.objectId) return
+      const id = detail.objectId
+      const forThisView = detail.viewId ? detail.viewId === view.id : false
+      if (detail.viewId && !forThisView) return
+      const index = locateRef.current(id)
+      if (!forThisView && index < 0) return
+      if (index >= 0) {
+        const row = rowAt(index)
+        if (row) {
+          anchorIndex.current = index
+          setActive(index)
+          setSelectAllOffer(false)
+          cancelPendingRange()
+          commitOne(row)
+          session.setObjectId(id)
+          return
         }
-        session.setObjectId(id)
-      }),
+      }
+      if (!forThisView) return
+      setSelectAllOffer(false)
+      cancelPendingRange()
+      publishSelectionScope(view.id, null)
+      selectedRef.current = [id]
+      committedRange.current = null
+      setSelected([id])
+      session.setObjectId(id)
+    }
+    window.addEventListener(REQUEST_OBJECT_TABLE_OPEN, onObjectOpen)
+    const stops = [
       registerCommandRunner('object:right', () => {
         dispatchUi('ui.place', { title: 'Detail', zone: 'right' })
       }),
@@ -2121,6 +2141,7 @@ export function ObjectTable({
       window.removeEventListener(REQUEST_TABLE_COPY, onCopy)
       window.removeEventListener(REQUEST_SET_FIELD, onSetField)
       window.removeEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
+      window.removeEventListener(REQUEST_OBJECT_TABLE_OPEN, onObjectOpen)
       stops.forEach((stop) => stop())
     }
   })
