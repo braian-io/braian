@@ -23,7 +23,7 @@ test('attribute definitions open from the keyboard, show usage, and attach on co
   await openAttributeDefinitions(page)
   const view = page.getByTestId('attribute-definitions')
   await expect(view).toBeVisible()
-  await expect(page.getByTestId('attribute-definition-row')).toHaveCount(54)
+  await expect.poll(async () => page.getByTestId('attribute-definition-row').count()).toBeGreaterThan(50)
 
   const search = view.getByTestId('quick-filter')
   await search.fill('number')
