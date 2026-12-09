@@ -14,6 +14,7 @@ import {
   nextWeights,
   observeRun,
   parseTimingReport,
+  parseRunLog,
   registeredSpecs,
   reseedSeconds,
   selectRuns,
@@ -43,7 +44,6 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument ${arg}`)
   }
   if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a positive integer, got ${runs}`)
-  if (github && from.length > 0) throw new Error('use either --github or --from')
   if (!github && from.length === 0) throw new Error('pass --from <dir> or --github')
   return { from, write, github, out, report, runs }
 }
@@ -106,8 +106,31 @@ function listRuns(limit) {
   return selectRuns(JSON.parse(raw), limit)
 }
 
+function mergeObserved(artifact, logMap) {
+  const merged = new Map(artifact)
+  for (const [spec, seconds] of logMap) {
+    const prev = merged.get(spec)
+    merged.set(spec, prev == null ? seconds : Math.max(prev, seconds))
+  }
+  return merged
+}
+
+function fetchRunLogTimings(runId) {
+  const result = spawnSync('gh', ['run', 'view', String(runId), '--repo', repo, '--log'], {
+    encoding: 'utf8',
+    maxBuffer: 120 * 1024 * 1024,
+  })
+  if (result.status !== 0) {
+    const detail = (result.stderr || result.stdout || '').trim().split('\n')[0]
+    console.error(`run ${runId} log unavailable${detail ? `: ${detail}` : ''}`)
+    return new Map()
+  }
+  return parseRunLog(result.stdout)
+}
+
 function downloadRun(run, destRoot) {
   const dest = join(destRoot, String(run.databaseId))
+  let artifact = new Map()
   const result = spawnSync(
     'gh',
     ['run', 'download', String(run.databaseId), '--repo', repo, '--pattern', 'e2e-timings-*', '--dir', dest],
@@ -116,11 +139,13 @@ function downloadRun(run, destRoot) {
   if (result.status !== 0) {
     const detail = (result.stderr || result.stdout || '').trim().split('\n')[0]
     console.error(`run ${run.databaseId} has no e2e-timings artifacts${detail ? `: ${detail}` : ''}`)
-    return null
+  } else {
+    artifact = readTimingDir(dest)
+    if (artifact.size === 0) console.error(`run ${run.databaseId} artifacts contained no spec durations`)
   }
-  const observed = readTimingDir(dest)
+  const observed = mergeObserved(artifact, fetchRunLogTimings(run.databaseId))
   if (observed.size === 0) {
-    console.error(`run ${run.databaseId} artifacts contained no spec durations`)
+    console.error(`run ${run.databaseId} produced no spec timings from artifacts or logs`)
     return null
   }
   return observed
@@ -215,24 +240,23 @@ function main() {
       used.set(run.databaseId, observed.size)
       runMaps.push(observed)
     }
-  } else {
-    args.from.forEach((dir, index) => {
-      const observed = readTimingDir(dir)
-      const id = index + 1
-      runs.push({
-        databaseId: id,
-        headSha: dir,
-        url: dir,
-        conclusion: 'success',
-        status: 'completed',
-        event: 'push',
-        headBranch: 'main',
-      })
-      if (observed.size === 0) return
-      used.set(id, observed.size)
-      runMaps.push(observed)
-    })
   }
+  args.from.forEach((dir, index) => {
+    const observed = readTimingDir(dir)
+    const id = `local-${index + 1}`
+    runs.push({
+      databaseId: id,
+      headSha: dir,
+      url: dir,
+      conclusion: 'success',
+      status: 'completed',
+      event: 'push',
+      headBranch: 'local',
+    })
+    if (observed.size === 0) return
+    used.set(id, observed.size)
+    runMaps.push(observed)
+  })
   const usable = runMaps.length
   const next = usable === 0 ? previous : nextWeights(specs, previous, runMaps)
   const nextText = serializeWeights(specs, next)
