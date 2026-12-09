@@ -412,6 +412,18 @@ describe('table row selection', () => {
     expect(lines).toHaveLength(151)
     expect(lines[101]).toContain('Row 100')
     expect(lines[150]).toContain('Row 149')
+
+    document.elementFromPoint = () => null
+    fireEvent.dragStart(rows()[0]!, {
+      dataTransfer: {
+        setData: () => undefined,
+        setDragImage: () => undefined,
+        effectAllowed: 'copy',
+      },
+    })
+    expect(linkDragPayload().map((item) => item.id)).toHaveLength(150)
+    expect(linkDragPayload()[100]?.id).toBe('id-100')
+    endLinkDrag()
   })
 
   it('leaves all-matching scope after Ctrl+A, modifier-click, or Shift+click', async () => {

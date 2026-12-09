@@ -16,6 +16,18 @@ let payload: LinkEndpoint[] = []
 let label = ''
 let hint: string | null = null
 let ghost: HTMLDivElement | null = null
+let matchingIdsResolver: (() => Promise<string[]>) | null = null
+
+/** When Select all matching is active, drop resolves ids from search pages, not only loaded rows. */
+export function setLinkDragMatchingIdsResolver(resolver: (() => Promise<string[]>) | null) {
+  matchingIdsResolver = resolver
+}
+
+export function takeLinkDragMatchingIdsResolver(): (() => Promise<string[]>) | null {
+  const resolver = matchingIdsResolver
+  matchingIdsResolver = null
+  return resolver
+}
 
 /** Drag every selected row when the gesture starts on one of them. */
 export function linkDragObjects(dragged: LinkEndpoint, selectedIds: string[], known: LinkEndpoint[]): LinkEndpoint[] {
@@ -24,10 +36,16 @@ export function linkDragObjects(dragged: LinkEndpoint, selectedIds: string[], kn
   byId.set(dragged.id, dragged)
   const objects: LinkEndpoint[] = []
   for (const id of ids) {
-    const item = byId.get(id)
-    if (item) objects.push(item)
+    const item = byId.get(id) ?? { id, typeKey: dragged.typeKey, name: '', key: '' }
+    objects.push(item)
   }
   return objects.length > 0 ? objects : [dragged]
+}
+
+export function linkDragTypeKeys(ids: string[], carried: LinkEndpoint[]): string[] {
+  const byId = new Map(carried.map((item) => [item.id, item.typeKey]))
+  const fallback = carried.find((item) => item.typeKey)?.typeKey ?? ''
+  return ids.map((id) => byId.get(id) || fallback)
 }
 
 /** Detail section direction is already from the open object, which is the drop anchor. */
@@ -138,6 +156,7 @@ export function endLinkDrag() {
   payload = []
   label = ''
   hint = null
+  matchingIdsResolver = null
   ghost?.remove()
   ghost = null
   window.dispatchEvent(new CustomEvent('braian-link-dragend'))

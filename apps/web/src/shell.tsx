@@ -36,8 +36,9 @@ import { WorkspaceDock } from './dock'
 import { flashObject } from './flash'
 import { structureCaption } from './graph-scene'
 import { BulkWriteConfirm } from './bulk-write'
+import { tableCopyConfirmMessage, tableCopyNeedsConfirm } from './table-copy-resolve'
 import { dropReparents, groupKeyFromLabel } from './group-tree'
-import { endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, readLinkDrag, setLinkDragHint } from './link-drag'
+import { endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, linkDragTypeKeys, readLinkDrag, setLinkDragHint, takeLinkDragMatchingIdsResolver } from './link-drag'
 import { applyObjectWrite } from './object-write'
 import {
   commitTreeDrop,
@@ -3590,6 +3591,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     groups: Record<string, GroupPatchValue>
     impact: string
     title: string
+    confirmLabel?: string
   } | null>(null)
   const dropWriteRef = useRef(false)
   const shiftHeld = useRef(false)
@@ -3918,24 +3920,41 @@ export function StructureTree({ session, view }: { session: Session; view: View 
     hoverRef.current = null
     const fromEvent = readLinkDrag(event.dataTransfer.getData(linkDragMime))
     const carried = fromEvent.length > 0 ? fromEvent : linkDragPayload()
+    const matchingResolver = takeLinkDragMatchingIdsResolver()
+    const shift = event.shiftKey
     endLinkDrag()
-    const decision = decideObjectDrop(row, carried.map((item) => item.typeKey), event.shiftKey)
-    if (!decision.accept) {
-      setDropHint(decision.hint)
+    void (async () => {
+      let ids: string[]
+      try {
+        ids = matchingResolver
+          ? [...new Set(await matchingResolver())]
+          : [...new Set(carried.map((item) => item.id).filter(Boolean))]
+      } catch (reason: unknown) {
+        setDropError(writeErrorMessage(reason) ?? copy.writeFailed)
+        return
+      }
+      if (ids.length === 0) return
       setDropError('')
-      return true
-    }
-    const ids = [...new Set(carried.map((item) => item.id).filter(Boolean))]
-    if (decision.confirm) {
-      setPendingDrop({
-        ids,
-        groups: decision.groups,
-        impact: decision.confirm,
-        title: treeDropVerb(decision.mode),
-      })
-      return true
-    }
-    void placeObjects(ids, decision.groups)
+      const typeKeys = linkDragTypeKeys(ids, carried)
+      const decision = decideObjectDrop(row, typeKeys, shift)
+      if (!decision.accept) {
+        setDropHint(decision.hint)
+        return
+      }
+      const plainBulk = Boolean(matchingResolver) && tableCopyNeedsConfirm(ids.length)
+      const impact = plainBulk ? tableCopyConfirmMessage(ids.length) : decision.confirm
+      if (impact) {
+        setPendingDrop({
+          ids,
+          groups: decision.groups,
+          impact,
+          title: plainBulk ? copy.bulkWrite : treeDropVerb(decision.mode),
+          confirmLabel: plainBulk ? copy.confirm : undefined,
+        })
+        return
+      }
+      void placeObjects(ids, decision.groups)
+    })()
     return true
   }
   return (
@@ -4174,6 +4193,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
         count={pendingDrop?.ids.length ?? 0}
         title={pendingDrop?.title}
         impact={pendingDrop?.impact}
+        confirmLabel={pendingDrop?.confirmLabel}
         onCancel={() => {
           if (dropWriteRef.current) return
           setPendingDrop(null)
