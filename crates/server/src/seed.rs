@@ -3316,7 +3316,7 @@ mod tests {
         }
     }
 
-    /// V22 demo rows (object refs) migrate, then the seed runs twice.
+    /// V22 demo rows (object refs and a relation) migrate, then the seed runs twice.
     ///
     /// The converted link types have no `sort_order`, and their link ids are not
     /// the ids in `objects.json`. Both seed runs have to finish, and the second
@@ -3590,6 +3590,17 @@ mod tests {
                 .await
                 .unwrap();
         }
+        client
+            .execute(
+                "INSERT INTO relations (from_id, to_id, kind) VALUES ($1, $2, 'article_of')",
+                &[
+                    &Uuid::parse_str("018f1000-0000-7000-8000-000000000021").unwrap()
+                        as &(dyn tokio_postgres::types::ToSql + Sync),
+                    &Uuid::parse_str("018f1000-0000-7000-8000-000000000011").unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
 
         let (suppliers, products, _) = catalog_plan(12);
         for index in 0..12 {
