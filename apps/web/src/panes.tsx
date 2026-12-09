@@ -1503,7 +1503,9 @@ export function ObjectTable({
       if (target && target !== view.id) return
       const id = String(args.id)
       session.setObjectId(id)
+      setSelectAllOffer(false)
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       selectedRef.current = [id]
       committedRange.current = null
       setSelected([id])
@@ -1512,7 +1514,9 @@ export function ObjectTable({
       if (index >= 0) setActive(index)
     }
     if (event.name === 'ui.select_rows' && Array.isArray(args.ids)) {
+      setSelectAllOffer(false)
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       const ids = args.ids.map(String)
       selectedRef.current = ids
       committedRange.current = null
@@ -2070,9 +2074,14 @@ export function ObjectTable({
         const id = String(target.objectId)
         const index = locateRef.current(id)
         if (index >= 0) {
-          anchorIndex.current = index
-          setActive(index)
-          setSelected([id])
+          const row = rowAt(index)
+          if (row) {
+            anchorIndex.current = index
+            setActive(index)
+            setSelectAllOffer(false)
+            cancelPendingRange()
+            commitOne(row)
+          }
         }
         session.setObjectId(id)
       }),
