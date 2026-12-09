@@ -2452,12 +2452,30 @@ export function ObjectTable({
       })
       void navigator.clipboard?.writeText(text)
     }
+    const resolveChosen = async (chosen: string[]) => {
+      const scope = readSelectionScope(view.id)
+      if (!scope?.allMatching || chosen.length === 0) return chosen
+      const query = listQueryRef.current
+      try {
+        const { ids: collected, complete } = await collectMatchingIds({
+          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+          idFromHit: (hit) => {
+            const doc = documentFromSearchHit(hit)
+            return doc ? String(doc.id ?? '') : ''
+          },
+        })
+        if (complete && collected.length > 0) return collected
+      } catch (reason: unknown) {
+        console.error('table copy all-matching resolve failed', reason)
+      }
+      return chosen
+    }
     if (ids && ids.length > 0) {
-      void write(ids, options?.confirmed === true)
+      void resolveChosen(ids).then((chosen) => write(chosen, options?.confirmed === true))
       return
     }
     withSelection((chosen) => {
-      void write(chosen, options?.confirmed === true)
+      void resolveChosen(chosen).then((resolved) => write(resolved, options?.confirmed === true))
     })
   }
 
