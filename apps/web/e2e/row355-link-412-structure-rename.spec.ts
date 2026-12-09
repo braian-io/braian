@@ -131,7 +131,7 @@ test('renaming a structure saves when the name field closes', async ({ page }) =
 
   try {
     await tree.getByTestId('structure-menu-food').click()
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Rename' }).click()
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
     const field = tree.getByTestId('structure-name')
     await expect(field).toBeFocused()
     const saved = page.waitForResponse(
