@@ -36,10 +36,22 @@ export function LinkEditDialog({
   const [draft, setDraft] = useState(() => linkDraftFromItem(fields, link))
   const opened = useRef(draft)
   const cancelClose = useRef(false)
+  const adoptAtVersion = useRef<number | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   useEffect(() => pushLinkUi(), [])
+
+  useEffect(() => {
+    if (adoptAtVersion.current == null) return
+    const base = adoptAtVersion.current
+    const version = Number(link.version)
+    if (!Number.isFinite(version) || version <= base) return
+    const next = linkDraftFromItem(fields, link)
+    setDraft(next)
+    opened.current = next
+    adoptAtVersion.current = null
+  }, [fields, link])
 
   const updateField = (key: string, value: string, invalid = false) => {
     setDraft((state) => ({ ...state, [key]: value }))
@@ -107,6 +119,7 @@ export function LinkEditDialog({
       if (isVersionConflict(reason)) {
         setError(versionConflictMessage(reason))
         acknowledgeWriteError(failure.status)
+        adoptAtVersion.current = Number(link.version)
         onSaved()
         return
       }

@@ -212,6 +212,7 @@ const specs = [
   'e2e/row242-search-reset.spec.ts',
   'e2e/row229-search-isolation.spec.ts',
   'e2e/row230-links-polish.spec.ts',
+  'e2e/row355-link-412-structure-rename.spec.ts',
   'e2e/row275-invalid-table-sort.spec.ts',
   'e2e/ui-language.spec.ts',
 ]
