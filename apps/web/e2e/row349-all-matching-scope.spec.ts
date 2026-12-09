@@ -172,7 +172,7 @@ test('Open from the row menu after Select all matching scopes Ask agent to that 
   await selectAllMatching(page, table)
 
   await list.nth(2).click({ button: 'right' })
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: /^Open/ }).click()
+  await page.getByTestId('context-menu').locator('[data-command="object:open"]').click()
   await expect(table.getByTestId('table-selection-bar')).toHaveCount(0)
   await expect(list.nth(2)).toHaveAttribute('aria-selected', 'true')
   const rowId = await rowUuid(list.nth(2))
