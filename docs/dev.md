@@ -258,7 +258,8 @@ omstarten. Varje shard har egen Postgres, Typesense, seed, API och webbserver.
 `load` ligger utanför e2e-kritiska vägen.
 
 CI skriver en Playwright-JSON per spec (`stats.duration`, inklusive fixturer i
-den processen) till `apps/web/test-results/timings/` när specen körs i en egen
+den processen) till `apps/web/e2e-timings/` (utanför Playwrights
+`test-results/`, så isolate-läget behåller varje fil) när specen körs i en egen
 Playwright-process. Det är fallet i CI (`BRAIAN_E2E_ISOLATE=1`). Artefakten
 heter `e2e-timings-<shard>` och laddas upp även när sharden failar.
 `BRAIAN_E2E_TIMING=0` stänger av rapporten. Vilka tester som körs och deras
@@ -277,7 +278,12 @@ körningarna har artefakter.
 
 Workflowen committar bara `scripts/e2e-weights.json` på grenen
 `chore/e2e-shard-weights` och öppnar eller uppdaterar en pull request mot
-`main`. Den pushar aldrig `main`. Finns grenen redan mergas `main` in i den;
+`main`. Den pushar aldrig `main`. Om `GITHUB_TOKEN` inte får skapa pull
+requests (organisationsinställning) avslutas jobbet grönt efter push till grenen
+och rapporten finns som artefakt `e2e-weights-report`; sätt då hemligheten
+`E2E_WEIGHTS_GH_TOKEN` till en PAT med `pull_requests`-behörighet, eller slå på
+”Allow GitHub Actions to create and approve pull requests” i repo-inställningarna.
+Finns grenen redan mergas `main` in i den;
 en konflikt avbryts i stället för att force-pushas. GitHub startar inte annan
 CI från den här workflowens `GITHUB_TOKEN`. Prognosen för de åtta shardsen
 står i pull request-texten. En push från en person till grenen startar CI.

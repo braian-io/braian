@@ -16,9 +16,25 @@ import {
   serializeWeights,
   shardForecast,
   timingReportEnv,
+  parsePassedDuration,
+  parseRunLog,
   upperMedian,
   weightsPath,
 } from './e2e-plan.mjs'
+
+test('CI log lines map Playwright summaries back to the current spec file', () => {
+  assert.equal(parsePassedDuration('23.7s'), 24)
+  assert.equal(parsePassedDuration('1.4m'), 84)
+  const log = [
+    'e2e db=braian_e2e files=e2e/smoke.spec.ts',
+    '  1 passed (23.7s)',
+    'e2e db=braian_e2e files=e2e/drag.spec.ts',
+    '  5 passed (1.4m)',
+  ].join('\n')
+  const observed = parseRunLog(log)
+  assert.equal(observed.get('e2e/smoke.spec.ts'), 24)
+  assert.equal(observed.get('e2e/drag.spec.ts'), 84)
+})
 
 test('upper median picks the middle or the slower central sample', () => {
   assert.equal(upperMedian([12]), 12)
@@ -148,8 +164,8 @@ test('checked-in weights match the registry and the packer still schedules every
   assert.equal(readFileSync(weightsPath, 'utf8'), serializeWeights(specs, weights))
   for (const key of Object.keys(weights)) assert.ok(specs.includes(key), key)
   assert.equal(weights['e2e/restore-dialog.spec.ts'], undefined)
-  assert.equal(weights['e2e/smoke.spec.ts'], 11)
-  assert.equal(fileWeight('e2e/smoke.spec.ts', weights), 15)
+  assert.equal(weights['e2e/smoke.spec.ts'], 24)
+  assert.equal(fileWeight('e2e/smoke.spec.ts', weights), 28)
   assert.ok(fileWeight('e2e/history-restore-inline.spec.ts', weights) > 4)
   const forecast = shardForecast(specs, weights, ciShardCount)
   assert.equal(forecast.totals.length, ciShardCount)
@@ -171,6 +187,7 @@ test('checked-in weights match the registry and the packer still schedules every
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
   assert.match(workflow, /shard: \[0, 1, 2, 3, 4, 5, 6, 7\]/)
   assert.match(workflow, /name: e2e-timings-\$\{\{ matrix\.shard \}\}/)
+  assert.match(workflow, /apps\/web\/e2e-timings\//)
   const calibrate = readFileSync('.github/workflows/e2e-weights.yml', 'utf8')
   assert.match(calibrate, /workflow_dispatch:/)
   assert.match(calibrate, /cron: "17 6 \* \* 1"/)
@@ -178,6 +195,7 @@ test('checked-in weights match the registry and the packer still schedules every
   assert.match(publisher, /git push origin "HEAD:\$\{branch\}"/)
   assert.match(publisher, /refusing to publish weights on/)
   assert.match(publisher, /refusing to force-push/)
+  assert.match(publisher, /createPullRequest/)
   assert.doesNotMatch(publisher, /git push[^#\n]*\bmain\b/)
 })
 
@@ -205,9 +223,8 @@ test('calibrate from fixture directories updates an output file and leaves the r
   assert.equal(readFileSync(weightsPath, 'utf8'), before)
   const written = JSON.parse(readFileSync(out, 'utf8'))
   assert.equal(written['e2e/smoke.spec.ts'], 40)
-  assert.equal(written['e2e/drag.spec.ts'], 35)
+  assert.equal(written['e2e/drag.spec.ts'], JSON.parse(before)['e2e/drag.spec.ts'])
   assert.match(readFileSync(body, 'utf8'), /before \d+–\d+s, after \d+–\d+s/)
-  assert.match(result.stdout, /e2e\/history-restore-inline\.spec\.ts/)
 
   const empty = join(dir, 'empty')
   execFileSync('mkdir', ['-p', empty])

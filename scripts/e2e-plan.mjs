@@ -91,7 +91,8 @@ export function timingReportEnv(files, env = process.env) {
   if (!Array.isArray(files) || files.length !== 1) return null
   const spec = files[0]
   if (typeof spec !== 'string' || !specPattern.test(spec)) return null
-  const dir = join(root, 'apps/web/test-results/timings')
+  // Outside Playwright's outputDir so isolate mode keeps every per-spec JSON.
+  const dir = join(root, 'apps/web/e2e-timings')
   return {
     dir,
     file: join(dir, `${spec.replaceAll('/', '__')}.json`),
@@ -171,6 +172,34 @@ export function parseTimingReport(report, fallbackName) {
     seconds: Math.max(1, Math.ceil(duration / 1000)),
     ok: ok && !bad.has(spec),
   }))
+}
+
+// Playwright list/dot summary: "5 passed (48.9s)" or "(1.4m)" from CI job logs.
+export function parsePassedDuration(text) {
+  const trimmed = String(text).trim()
+  const sec = /^([\d.]+)s$/.exec(trimmed)
+  if (sec) return Math.max(1, Math.ceil(Number(sec[1])))
+  const min = /^([\d.]+)m$/.exec(trimmed)
+  if (min) return Math.max(1, Math.ceil(Number(min[1]) * 60))
+  throw new Error(`unparseable Playwright duration ${text}`)
+}
+
+export function parseRunLog(text) {
+  const records = []
+  let currentSpec = null
+  for (const line of String(text).split('\n')) {
+    const filesMatch = /files=(e2e\/[A-Za-z0-9._-]+\.spec\.ts)/.exec(line)
+    if (filesMatch) currentSpec = filesMatch[1]
+    const passedMatch = /(\d+) passed \(([^)]+)\)/.exec(line)
+    if (!passedMatch || !currentSpec) continue
+    try {
+      records.push({ spec: currentSpec, seconds: parsePassedDuration(passedMatch[2]), ok: true })
+    } catch {
+      // ignore unparsable summaries
+    }
+    currentSpec = null
+  }
+  return observeRun(records)
 }
 
 // One sample per spec. A duplicate inside one run keeps the slower duration.

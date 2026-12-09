@@ -38,9 +38,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRAIAN_E2E_CALIBRATE_RUNS: ${{ github.event.inputs.runs || '10' }}
         run: node scripts/e2e-calibrate.mjs --github --write --report "${{ runner.temp }}/e2e-weights-report.md"
+      - name: Upload calibration report
+        if: always() && steps.calibrate.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-weights-report
+          path: ${{ runner.temp }}/e2e-weights-report.md
+          if-no-files-found: ignore
       - name: Open or update the pull request
         if: steps.calibrate.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.E2E_WEIGHTS_GH_TOKEN || github.token }}
           REPORT: ${{ runner.temp }}/e2e-weights-report.md
         run: bash scripts/e2e-weights-pr.sh
