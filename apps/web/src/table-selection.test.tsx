@@ -19,6 +19,8 @@ import {
   resetUiContext,
 } from './ui-context'
 import { dispatchUi } from './ui-bus'
+import { copy, resetUiLocaleForTests, setUiLocale } from './i18n'
+import { sv } from './messages/sv'
 
 const { scrollToIndex } = vi.hoisted(() => ({ scrollToIndex: vi.fn() }))
 
@@ -51,6 +53,8 @@ let catalogSize = 0
 let virtualSpan: number | null = null
 /** When > 0, search pages at or above this number return HTTP 500. */
 let failSearchFromPage = 0
+/** When > 0, search pages at or above this number reject like a network error. */
+let failSearchNetworkFromPage = 0
 
 function json(body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -134,7 +138,9 @@ beforeEach(() => {
   catalogSize = 0
   virtualSpan = null
   failSearchFromPage = 0
+  failSearchNetworkFromPage = 0
   resetUiContext()
+  resetUiLocaleForTests()
   scrollToIndex.mockClear()
   vi.stubGlobal(
     'ResizeObserver',
@@ -152,6 +158,9 @@ beforeEach(() => {
       if (matchesRoute(url, '/v1/search')) {
         const parsed = new URL(url, 'http://local')
         const page = Number(parsed.searchParams.get('page') ?? '1')
+        if (failSearchNetworkFromPage > 0 && page >= failSearchNetworkFromPage) {
+          throw new TypeError('Failed to fetch')
+        }
         if (failSearchFromPage > 0 && page >= failSearchFromPage) {
           return new Response(JSON.stringify({ detail: 'forced range load failure' }), {
             status: 500,
@@ -610,9 +619,29 @@ describe('table row selection', () => {
     window.addEventListener(OPEN_DELETE_OBJECTS, onDelete)
     fireEvent.click(within(bar).getByTestId('table-selection-delete'))
     await waitFor(() => expect(screen.getByTestId('table-selection-range-error')).toBeTruthy())
+    const rangeError = screen.getByTestId('table-selection-range-error')
+    expect(rangeError.textContent).toBe(copy.selectionRangeLoadFailed)
+    expect(rangeError.textContent).not.toContain('forced range load failure')
+    expect(rangeError.textContent).not.toContain('Failed to fetch')
     expect(deleted).toHaveLength(0)
     expect(screen.queryByTestId('table-selection-bar')).toBeNull()
     window.removeEventListener(OPEN_DELETE_OBJECTS, onDelete)
+  })
+
+  it('shows Swedish range error text on network failure while loading a shift range', async () => {
+    setUiLocale('sv')
+    catalogSize = 150
+    virtualSpan = 20
+    failSearchNetworkFromPage = 2
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(20))
+
+    fireEvent.click(rows()[0]!)
+    fireEvent.keyDown(grid(), { key: 'End', shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('table-selection-range-error')).toBeTruthy())
+    const rangeError = screen.getByTestId('table-selection-range-error')
+    expect(rangeError.textContent).toBe(sv.selectionRangeLoadFailed)
+    expect(rangeError.textContent).not.toContain('Failed to fetch')
   })
 
   it('shows a small selected count in Detail while keeping the active row', async () => {

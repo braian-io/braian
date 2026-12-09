@@ -112,7 +112,11 @@ test('a failed shift range load shows an error and blocks delete and set field',
     await page.keyboard.press('Shift+End')
     // Delete while the range load is in flight (rangeWait), even if the bar has not painted yet.
     await page.keyboard.press('Delete')
-    await expect(table.getByTestId('table-selection-range-error')).toBeVisible({ timeout: 30_000 })
+    const rangeError = table.getByTestId('table-selection-range-error')
+    await expect(rangeError).toBeVisible({ timeout: 30_000 })
+    await expect(rangeError).toContainText('The full selection could not be loaded')
+    await expect(rangeError).not.toContainText('forced shift range failure')
+    await expect(rangeError).not.toContainText('Failed to fetch')
     await expect(page.getByTestId('delete-object-dialog')).toHaveCount(0)
     expect(deletePosts).toHaveLength(0)
 
@@ -127,7 +131,9 @@ test('a failed shift range load shows an error and blocks delete and set field',
     await page.evaluate((viewId) => {
       window.dispatchEvent(new CustomEvent('braian:request-set-field', { detail: { viewId, ids: [] } }))
     }, PRODUCTS_VIEW_ID)
-    await expect(table.getByTestId('table-selection-range-error')).toBeVisible({ timeout: 30_000 })
+    const rangeErrorAfterReload = table.getByTestId('table-selection-range-error')
+    await expect(rangeErrorAfterReload).toBeVisible({ timeout: 30_000 })
+    await expect(rangeErrorAfterReload).toContainText('The full selection could not be loaded')
     await expect(page.getByTestId('set-field-dialog')).toHaveCount(0)
     expect(setFieldPatches).toHaveLength(0)
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
@@ -135,6 +141,36 @@ test('a failed shift range load shows an error and blocks delete and set field',
     await page.unroute('**/v1/catalogs/**/search**').catch(() => undefined)
     await page.unroute('**/v1/objects/**').catch(() => undefined)
     await page.unroute('**/v1/catalogs/**/objects/**').catch(() => undefined)
+  }
+})
+
+test('aborted shift range search shows localized error text', async ({ page }) => {
+  test.setTimeout(180_000)
+  const table = await openProducts(page)
+  await ensureAtLeast(page, table, 210)
+
+  await page.route('**/v1/catalogs/**/search**', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue()
+      return
+    }
+    if (searchPage(route.request().url()) >= 2) {
+      await route.abort('failed')
+      return
+    }
+    await route.continue()
+  })
+
+  try {
+    await rows(page).first().click()
+    await grid(page).focus()
+    await page.keyboard.press('Shift+End')
+    const rangeError = table.getByTestId('table-selection-range-error')
+    await expect(rangeError).toBeVisible({ timeout: 30_000 })
+    await expect(rangeError).toContainText('The full selection could not be loaded')
+    await expect(rangeError).not.toContainText('Failed to fetch')
+  } finally {
+    await page.unroute('**/v1/catalogs/**/search**').catch(() => undefined)
   }
 })
 

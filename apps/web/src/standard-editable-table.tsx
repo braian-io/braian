@@ -292,6 +292,18 @@ export function StandardEditableTable<T extends { id: string }>({
   const autosave = Boolean(saveCell)
   const reviewVisible = autosave ? false : (reviewVisibleProp ?? dirty)
   const cellKey = (rowId: string, columnId: string) => `${rowId}:${columnId}`
+  const clearSave = (rowId: string, columnId: string) => {
+    const key = cellKey(rowId, columnId)
+    const timer = saveTimers.current[key]
+    if (timer) window.clearTimeout(timer)
+    delete saveTimers.current[key]
+    setCellSave((current) => {
+      if (!(key in current)) return current
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  }
   const noteSave = (rowId: string, columnId: string, state: 'saving' | 'saved' | 'error', message?: string) => {
     const key = cellKey(rowId, columnId)
     const timer = saveTimers.current[key]
@@ -318,6 +330,7 @@ export function StandardEditableTable<T extends { id: string }>({
       noteSave(row.id, columnId, 'saved')
     }).catch((reason: unknown) => {
       const errorColumn = reason instanceof SaveCellFieldError ? reason.fieldColumnId : columnId
+      if (errorColumn !== columnId) clearSave(row.id, columnId)
       noteSave(row.id, errorColumn, 'error', writeErrorMessage(reason) ?? copy.validation)
       if (reason instanceof SaveCellFieldError) {
         queueMicrotask(() => focusColumnSurface(row, reason.fieldColumnId))
