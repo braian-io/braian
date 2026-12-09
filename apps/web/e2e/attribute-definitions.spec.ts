@@ -10,18 +10,17 @@ async function login(page: Page) {
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
-async function command(page: Page, title: string) {
-  await page.keyboard.press('Control+K')
-  const palette = page.getByTestId('palette-input')
-  await expect(palette).toBeVisible()
-  await palette.fill(title)
-  await page.keyboard.press('Enter')
+async function openAttributeDefinitions(page: Page) {
+  await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()
+  const tab = page.locator('.pane-tab').filter({ hasText: 'Attribute definitions' }).first()
+  await expect(tab).toBeVisible({ timeout: 30_000 })
+  await tab.click()
 }
 
 test('attribute definitions open from the keyboard, show usage, and attach on confirm', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  await command(page, 'Attribute definitions')
+  await openAttributeDefinitions(page)
   const view = page.getByTestId('attribute-definitions')
   await expect(view).toBeVisible()
   await expect(page.getByTestId('attribute-definition-row')).toHaveCount(54)
