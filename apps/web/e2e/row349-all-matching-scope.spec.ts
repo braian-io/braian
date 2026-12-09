@@ -165,6 +165,32 @@ test('row click after Select all matching scopes Ask agent to that row only', as
   }
 })
 
+test('Open from the row menu after Select all matching scopes Ask agent to that row only', async ({ page }) => {
+  test.setTimeout(120_000)
+  const table = await openProducts(page)
+  const list = rows(page)
+  await selectAllMatching(page, table)
+
+  await list.nth(2).click({ button: 'right' })
+  await page.getByTestId('context-menu').locator('[data-command="object:open"]').click()
+  await expect(table.getByTestId('table-selection-bar')).toHaveCount(0)
+  await expect(list.nth(2)).toHaveAttribute('aria-selected', 'true')
+  const rowId = await rowUuid(list.nth(2))
+
+  const ask = await routeAskAgent(page)
+  try {
+    await list.nth(2).click({ button: 'right' })
+    await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Ask the agent' }).click()
+    await expect(page.getByTestId('agent-view').last()).toBeVisible({ timeout: 30_000 })
+    const captured = ask.captured()
+    expect(captured).toBeTruthy()
+    expect(captured!.context.selection?.map((row) => row.id)).toEqual([rowId])
+    expect(captured!.context.selectionAllMatching).toBeFalsy()
+  } finally {
+    await ask.stop()
+  }
+})
+
 test('Ctrl+A after Select all matching scopes Ask agent to loaded rows only', async ({ page }) => {
   test.setTimeout(180_000)
   const table = await openProducts(page)

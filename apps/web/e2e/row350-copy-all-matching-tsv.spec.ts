@@ -89,7 +89,8 @@ test('copy as table text after Select all matching includes every match, not onl
     await confirm.getByTestId('bulk-write-confirm-button').click()
   }
 
-  const text = await page.evaluate(() => navigator.clipboard.readText())
-  const lines = text.trimEnd().split('\n')
-  expect(lines.length).toBe(total + 1)
+  await expect.poll(async () => {
+    const text = await page.evaluate(() => navigator.clipboard.readText())
+    return text.trimEnd().split('\n').length
+  }, { timeout: 120_000 }).toBe(total + 1)
 })

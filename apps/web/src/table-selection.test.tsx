@@ -9,6 +9,7 @@ import { SharedContextMenuHost } from './shared-context-menu'
 import { OBJECTS_DELETED, OPEN_DELETE_OBJECTS } from './delete-objects'
 import { linkDragPayload, endLinkDrag } from './link-drag'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
+import { runCommand } from './command-registry'
 import {
   agentContextForTable,
   publishMarked,
@@ -17,6 +18,7 @@ import {
   readSelectionScope,
   resetUiContext,
 } from './ui-context'
+import { dispatchUi } from './ui-bus'
 import { copy, resetUiLocaleForTests, setUiLocale } from './i18n'
 import { sv } from './messages/sv'
 
@@ -463,6 +465,45 @@ describe('table row selection', () => {
     fireEvent.click(rows()[4]!, { ctrlKey: true })
     await waitFor(() => expect(readSelectionScope('table')).toBeNull())
     expect(readSelection('table').length).toBeGreaterThan(1)
+  })
+
+  it('clears all-matching scope when object:open replaces the selection', async () => {
+    pageSize = tableRows.length
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(tableRows.length))
+
+    fireEvent.keyDown(grid(), { key: 'a', ctrlKey: true })
+    fireEvent.click(await screen.findByTestId('select-all-matching'))
+    await waitFor(() => expect(readSelectionScope('table')).toEqual({ allMatching: true, total: 8 }))
+
+    runCommand('object:open', { objectId: 'id-2' })
+    await waitFor(() => expect(readSelectionScope('table')).toBeNull())
+    expect(readSelection('table').map((row) => row.id)).toEqual(['id-2'])
+    expect(agentContextForTable('table', readSelection('table')).selectionAllMatching).toBeUndefined()
+    expect(selectedIds()).toEqual(['object-row-id-2'])
+  })
+
+  it('clears all-matching scope when the agent replaces the selection', async () => {
+    pageSize = tableRows.length
+    render(<Harness />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(tableRows.length))
+
+    fireEvent.keyDown(grid(), { key: 'a', ctrlKey: true })
+    fireEvent.click(await screen.findByTestId('select-all-matching'))
+    await waitFor(() => expect(readSelectionScope('table')).toEqual({ allMatching: true, total: 8 }))
+
+    dispatchUi('ui.select', { id: 'id-3', view: 'table' })
+    await waitFor(() => expect(readSelectionScope('table')).toBeNull())
+    expect(readSelection('table').map((row) => row.id)).toEqual(['id-3'])
+
+    fireEvent.keyDown(grid(), { key: 'a', ctrlKey: true })
+    fireEvent.click(await screen.findByTestId('select-all-matching'))
+    await waitFor(() => expect(readSelectionScope('table')).toEqual({ allMatching: true, total: 8 }))
+
+    dispatchUi('ui.select_rows', { ids: ['id-1', 'id-4'] })
+    await waitFor(() => expect(readSelectionScope('table')).toBeNull())
+    await waitFor(() => expect(readSelection('table').map((row) => row.id)).toEqual(['id-1', 'id-4']))
+    expect(agentContextForTable('table', readSelection('table')).selectionAllMatching).toBeUndefined()
   })
 
   it('clears the selection when the search changes and when the tree node changes', async () => {
