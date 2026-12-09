@@ -126,6 +126,13 @@ test('catalogs table blocks a new catalog without a type', async ({ page }) => {
   await fillCell(page, table, draftRow, 'key', key)
   await fillCell(page, table, draftRow, 'name', name)
 
+  const keyCell = draftRow.locator('[data-column="key"]')
+  const nameCell = draftRow.locator('[data-column="name"]')
+  await expect(keyCell.getByTestId('cell-save-state')).toHaveCount(0)
+  await expect(nameCell.getByTestId('cell-save-state')).toHaveCount(0)
+  await expect(keyCell).not.toContainText('Saving…')
+  await expect(nameCell).not.toContainText('Saving…')
+
   const typeCell = draftRow.locator('[data-column="type"]')
   await expect(typeCell.getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
   await expect(typeCell.getByTestId('cell-save-state')).toContainText('Choose an object type for this catalog.')
