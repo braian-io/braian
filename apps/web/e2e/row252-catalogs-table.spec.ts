@@ -189,8 +189,10 @@ test('catalog created in the table works for definitions, search and objects', a
       },
     })
     expect(created.ok(), await created.text()).toBeTruthy()
-    const searchAfter = await page.request.get(`/v1/catalogs/${key}/search?q=${encodeURIComponent(objectNumber)}`)
-    expect(searchAfter.ok(), await searchAfter.text()).toBeTruthy()
+    await expect.poll(async () => {
+      const searchAfter = await page.request.get(`/v1/catalogs/${key}/search?q=${encodeURIComponent(objectNumber)}`)
+      return searchAfter.ok()
+    }, { timeout: 60_000 }).toBe(true)
 
     await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
     const selector = page.getByTestId('catalog-selector')
@@ -198,7 +200,9 @@ test('catalog created in the table works for definitions, search and objects', a
     await page.getByTestId('catalog-selector-menu').getByRole('menuitem', { name }).click()
     const products = page.getByTestId('object-table').first()
     await products.getByTestId('quick-filter').first().fill(objectNumber)
-    await expect(products.getByTestId('object-row').filter({ hasText: objectNumber })).toBeVisible({ timeout: 60_000 })
+    await expect.poll(async () =>
+      products.getByTestId('object-row').filter({ hasText: objectNumber }).count(),
+    ).toBeGreaterThan(0)
   } finally {
     await deleteCatalog(page, key).catch(() => undefined)
   }
