@@ -812,17 +812,17 @@ export function Shell() {
     },
   })
 
-  // Opening Trash can leave view=trash in the URL while another view has focus.
-  // Catch up once layout focus and the address disagree.
+  // Opening Trash can leave view=trash in the URL while another pane has focus.
   useEffect(() => {
     if (!urlReady || !doc?.focus) return
     const namedViews = urlViews.map((view) => ({ id: view.id, label: view.title }))
-    const focusToken = publicToken(namedViews, doc.focus)
-    if (!focusToken) return
-    if (!layoutViews(doc.layout).includes(doc.focus)) return
     const parsed = parseUrlState(search)
-    const urlViewId = parsed.view ? resolvePublicToken(namedViews, parsed.view) : null
-    if (!parsed.view || urlViewId === doc.focus) return
+    if (!parsed.view) return
+    const urlViewId = resolvePublicToken(namedViews, parsed.view)
+    const urlView = urlViews.find((view) => view.id === urlViewId)
+    if (urlView?.type !== 'trash' || urlViewId === doc.focus) return
+    const focusToken = publicToken(namedViews, doc.focus)
+    if (!focusToken || !layoutViews(doc.layout).includes(doc.focus)) return
     void navigate({
       to: '/',
       search: { ...parsed, view: focusToken },
