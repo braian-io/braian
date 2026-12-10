@@ -382,7 +382,9 @@ import { mainTable, waitDetailReady } from './ui'
       await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
     }
   
-    await page.locator(`#object-row-${created[0]}`).click()
+    const historyRow = page.locator(`#object-row-${created[0]}`)
+    await historyRow.scrollIntoViewIfNeeded()
+    await historyRow.click()
     await waitDetailReady(page)
     await page.getByRole('button', { name: 'History' }).click()
     const history = page.getByTestId('history')
