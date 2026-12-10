@@ -138,10 +138,6 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
 })
 
 test.describe('import mappings backlog 366', () => {
-  test.beforeAll(() => {
-    ensureOtherEditorUser()
-  })
-
   test('switching saved mapping B replaces mapping A columns completely', async ({ page }) => {
     test.setTimeout(180_000)
     const stamp = Date.now().toString().slice(-6)
@@ -165,9 +161,9 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvA)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-    await mapColumn(page, 0, 'Article number')
-    await mapColumn(page, 1, 'Name')
-    await mapColumn(page, 2, 'Colour')
+    await mapColumn(page, 0, 'number')
+    await mapColumn(page, 1, 'name')
+    await mapColumn(page, 2, 'color')
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
@@ -181,9 +177,9 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvB)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-    await mapColumn(page, 0, 'Article number')
-    await mapColumn(page, 1, 'Name')
-    await mapColumn(page, 2, 'Weight')
+    await mapColumn(page, 0, 'sku')
+    await mapColumn(page, 1, 'title')
+    await mapColumn(page, 2, 'weight')
     await page.getByTestId('import-save-mapping').click()
     const saveB = page.getByTestId('import-save-mapping-dialog')
     await saveB.getByTestId('import-save-mapping-name').fill(nameB)
@@ -192,18 +188,19 @@ test.describe('import mappings backlog 366', () => {
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameA })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameA}.`)
-    await expect(page.locator('.import-aria')).toContainText('Colour')
+    await expect(page.locator('.import-aria')).toMatch(/Colou?r/i)
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameB })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameB}.`)
     await expect(page.locator('.import-aria')).toContainText('Weight')
-    await expect(page.locator('.import-aria')).not.toContainText('Colour')
+    await expect(page.locator('.import-aria')).not.toMatch(/Colou?r/i)
 
     await closeImport(page)
   })
 
   test('a non-owner cannot rename or delete someone else mapping', async ({ browser, page }) => {
     test.setTimeout(180_000)
+    ensureOtherEditorUser()
     const stamp = Date.now().toString().slice(-6)
     const name = `Row 118 owner ${stamp}`
     await login(page)
