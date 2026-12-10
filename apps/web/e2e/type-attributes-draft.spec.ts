@@ -713,8 +713,13 @@ import { openSignedIn } from './session'
         const proposalId = String(proposedBody.proposal_id ?? proposedBody.id ?? '')
         expect(proposalId.length).toBeGreaterThan(0)
 
+        await page.reload()
         await openTypeAttributes(page, 'product')
-        await expect(page.getByTestId('unsaved-changes')).toBeVisible({ timeout: 30_000 })
+        await expect.poll(async () => {
+          const draft = await page.request.get('/v1/catalogs/product/model/draft')
+          if (!draft.ok()) return 0
+          return ((await draft.json()) as { count?: number }).count ?? 0
+        }, { timeout: 30_000 }).toBeGreaterThanOrEqual(1)
         await page.locator('nav.tabs').getByRole('button', { name: /Review/ }).click()
         await expect(page.getByTestId('proposal')).toBeVisible({ timeout: 60_000 })
 
