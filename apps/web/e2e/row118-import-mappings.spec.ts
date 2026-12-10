@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
 
@@ -13,22 +13,40 @@ function ensureOtherEditorUser() {
   if (!url) return
   const demo = demoCredentials()
   const email = demo.email.replace(/'/g, "''")
-  const sql = [
+  const otherEmail = OTHER_EDITOR.email.replace(/'/g, "''")
+  const insertSql = [
     'WITH demo AS (',
     `SELECT password_hash FROM users WHERE email = '${email}' LIMIT 1`,
     '),',
     'ins AS (',
     'INSERT INTO principals (id, kind, name)',
     "SELECT gen_random_uuid(), 'human', 'E2E Import Other'",
-    `WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = '${OTHER_EDITOR.email}')`,
+    `WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = '${otherEmail}')`,
     'RETURNING id',
     ')',
     'INSERT INTO users (id, principal_id, email, password_hash, role, display_name)',
-    `SELECT gen_random_uuid(), ins.id, '${OTHER_EDITOR.email}', demo.password_hash, 'editor', 'E2E Import Other'`,
+    `SELECT gen_random_uuid(), ins.id, '${otherEmail}', demo.password_hash, 'editor', 'E2E Import Other'`,
     'FROM demo, ins',
     'ON CONFLICT (email) DO NOTHING',
   ].join(' ')
-  execFileSync('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-c', sql, url], { stdio: 'pipe' })
+  const syncSql = [
+    'UPDATE users u',
+    'SET password_hash = demo.password_hash, role = \'editor\', display_name = \'E2E Import Other\'',
+    `FROM (SELECT password_hash FROM users WHERE email = '${email}' LIMIT 1) demo`,
+    `WHERE u.email = '${otherEmail}'`,
+  ].join(' ')
+  execFileSync('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-c', insertSql, '-c', syncSql, url], { stdio: 'pipe' })
+}
+
+async function openOtherSignedIn(context: BrowserContext) {
+  const login = await context.request.post('/v1/login', {
+    data: { email: OTHER_EDITOR.email, password: demoCredentials().password },
+  })
+  expect(login.ok(), await login.text()).toBeTruthy()
+  const otherPage = await context.newPage()
+  await otherPage.goto('/')
+  await expect(otherPage.getByTestId('user-menu')).toBeVisible()
+  return otherPage
 }
 
 const csv = {
@@ -217,13 +235,8 @@ test.describe('import mappings backlog 366', () => {
     const otherContext = await browser.newContext({
       baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
     })
-    const otherPage = await otherContext.newPage()
     try {
-      await otherPage.goto('/')
-      await otherPage.getByTestId('email').fill(OTHER_EDITOR.email)
-      await otherPage.getByTestId('password').fill(OTHER_EDITOR.password)
-      await otherPage.getByRole('button', { name: 'Sign in' }).click()
-      await expect(otherPage.getByTestId('user-menu')).toBeVisible()
+      const otherPage = await openOtherSignedIn(otherContext)
 
       const deniedPatch = await otherPage.request.patch(`/v1/catalogs/product/import-mappings/${mappingId}`, {
         data: { name: 'Taken' },
@@ -236,6 +249,7 @@ test.describe('import mappings backlog 366', () => {
       await otherPage.getByTestId('palette-input').fill('Import mappings')
       await otherPage.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
       const table = otherPage.getByTestId('import-mappings')
+      await expect(table).toBeVisible()
       const row = table.locator('.standard-grid-row').filter({ hasText: name })
       await expect(row).toBeVisible()
       await expect(row.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0)
