@@ -137,6 +137,23 @@ export function LinkSections({
   const [confirm, setConfirm] = useState<Removal | null>(null)
   const [confirmError, setConfirmError] = useState('')
   const [editing, setEditing] = useState<{ link: LinkItem; section: LinkSide } | null>(null)
+  const editingId = editing?.link.id
+  useEffect(() => {
+    if (!editingId) return
+    const found = locate(sections, editingId)
+    if (!found) return
+    setEditing((current) => {
+      if (!current || current.link.id !== editingId) return current
+      const prev = current.link
+      const next = found.link
+      if (
+        next.version === prev.version
+        && next.sort_order === prev.sort_order
+        && next.values === prev.values
+      ) return current
+      return found
+    })
+  }, [sections, editingId])
   const onOpenRef = useRef(onOpen)
   onOpenRef.current = onOpen
   const sectionsRef = useRef(sections)
