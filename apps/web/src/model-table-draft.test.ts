@@ -4,6 +4,7 @@ import {
   cancelModelTableLeave,
   confirmModelTableLeaveDiscard,
   flushModelTableDraftToStaged,
+  modelTableDraftDirty,
   modelTableLeaveRequest,
   registerModelTableDraft,
   tryChooseModelSelection,
@@ -62,6 +63,19 @@ describe('model table draft guard', () => {
     await expect(flushModelTableDraftToStaged()).resolves.toBe(true)
     expect(flush).toHaveBeenCalled()
     expect(review).not.toHaveBeenCalled()
+  })
+
+  it('switches type when only leaveDirty is set', () => {
+    registerModelTableDraft({
+      dirty: () => false,
+      leaveDirty: () => true,
+      discard: () => undefined,
+      review: async () => undefined,
+    })
+    expect(modelTableDraftDirty()).toBe(true)
+    tryChooseModelSelection({ kind: 'type', typeKey: 'article' })
+    expect(chooseModelSelection).toHaveBeenCalledWith({ kind: 'type', typeKey: 'article' })
+    expect(modelTableLeaveRequest()).toBeNull()
   })
 
   it('blocks selection and discard clears the draft before navigating', () => {

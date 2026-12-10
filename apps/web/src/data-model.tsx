@@ -493,13 +493,14 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
   pendingDeleteRef.current = pendingDelete
   typeHeaderPatchRef.current = typeHeaderPatch
 
-  const tableDirty = () => (
+  const localTableDirty = () => (
     pendingDetachRef.current.size > 0
     || pendingDeleteRef.current.size > 0
     || Object.keys(draftRowsRef.current).length > 0
     || typeHeaderPatchDirty(typeHeaderPatchRef.current)
-    || modelDraftCountRef.current > 0
   )
+
+  const tableDirty = () => localTableDirty() || modelDraftCountRef.current > 0
 
   const discardTableDraft = () => {
     draftRowsRef.current = {}
@@ -610,7 +611,8 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
 
   useEffect(() => {
     registerModelTableDraft({
-      dirty: tableDirty,
+      dirty: localTableDirty,
+      leaveDirty: tableDirty,
       discard: discardTableDraft,
       review: () => flushTableDraftRef.current(),
       flushToDraft: () => flushTableDraftRef.current(),

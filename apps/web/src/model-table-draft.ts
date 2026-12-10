@@ -3,6 +3,8 @@ import type { ModelSelection } from './model-view'
 
 export type ModelTableDraftHandle = {
   dirty: () => boolean
+  /** Server model drafts that should block leaving the table, but not type switches. */
+  leaveDirty?: () => boolean
   discard: () => void
   review: () => void | Promise<void>
   /** Stage local table edits into the model draft without opening review. */
@@ -30,6 +32,10 @@ export function registerModelTableDraft(handle: ModelTableDraftHandle | null) {
 }
 
 export function modelTableDraftDirty(): boolean {
+  return Boolean(active?.leaveDirty?.() ?? active?.dirty())
+}
+
+export function modelTableSelectionDirty(): boolean {
   return Boolean(active?.dirty())
 }
 
@@ -94,5 +100,9 @@ export async function flushModelTableDraftToStaged(): Promise<boolean> {
 }
 
 export function tryChooseModelSelection(next: ModelSelection) {
+  if (!modelTableSelectionDirty()) {
+    chooseModelSelection(next)
+    return
+  }
   tryModelTableLeave(() => chooseModelSelection(next))
 }

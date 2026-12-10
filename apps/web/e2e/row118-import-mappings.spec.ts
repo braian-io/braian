@@ -55,6 +55,15 @@ async function openImport(page: Page) {
   await expect(page.getByTestId('import-save-mapping')).toBeEnabled()
 }
 
+async function mapColumn(page: Page, index: number, query: string) {
+  await page.getByTestId(`import-target-${index}`).click()
+  const picker = page.getByTestId('import-field-mode')
+  await expect(picker).toBeVisible()
+  await picker.getByTestId('import-field-mode-input').fill(query)
+  await picker.getByRole('option', { name: new RegExp(query, 'i') }).first().click()
+  await expect(picker).toBeHidden()
+}
+
 async function closeImport(page: Page) {
   await page.getByTestId('import-screen').getByRole('button', { name: 'Close' }).click()
   const confirm = page.getByTestId('import-confirm')
@@ -156,12 +165,9 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvA)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-    await page.getByTestId('import-target-0').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Article number' }).click()
-    await page.getByTestId('import-target-1').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Name' }).click()
-    await page.getByTestId('import-target-2').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Colour' }).click()
+    await mapColumn(page, 0, 'Article number')
+    await mapColumn(page, 1, 'Name')
+    await mapColumn(page, 2, 'Colour')
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
@@ -175,12 +181,9 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvB)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-    await page.getByTestId('import-target-0').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Article number' }).click()
-    await page.getByTestId('import-target-1').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Name' }).click()
-    await page.getByTestId('import-target-2').click()
-    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Weight' }).click()
+    await mapColumn(page, 0, 'Article number')
+    await mapColumn(page, 1, 'Name')
+    await mapColumn(page, 2, 'Weight')
     await page.getByTestId('import-save-mapping').click()
     const saveB = page.getByTestId('import-save-mapping-dialog')
     await saveB.getByTestId('import-save-mapping-name').fill(nameB)

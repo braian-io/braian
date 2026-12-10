@@ -607,14 +607,6 @@ import { openSignedIn } from './session'
       expect(saved.ok(), await saved.text()).toBeTruthy()
 
       const table = await openTypeAttributes(page, 'product')
-      await table.getByTestId('quick-filter').fill(key)
-      await table.getByTestId(`attr-menu-${key}`).click()
-      await page.getByRole('menuitem', { name: 'Delete attribute everywhere…' }).click()
-      await expect(table.getByTestId('review-and-save')).toHaveCount(0)
-      const deleteReview = page.getByTestId('review-dialog')
-      await expect(deleteReview).toBeVisible()
-      await deleteReview.getByRole('button', { name: 'Cancel' }).click()
-      await expect(deleteReview).toHaveCount(0)
 
       const defs = (await (await page.request.get('/v1/catalogs/product/definitions')).json()) as {
         types?: Array<{ id?: string; key?: string; structures?: unknown[] }>
@@ -624,8 +616,8 @@ import { openSignedIn } from './session'
       const allowed = new Set((product?.structures ?? []).map(String))
       const hasStructure = (item: { id?: string; key?: string }) => {
         const id = String(item.id ?? '')
-        const key = String(item.key ?? '')
-        return allowed.has(id) || allowed.has(key)
+        const structureKey = String(item.key ?? '')
+        return allowed.has(id) || allowed.has(structureKey)
       }
       const structure = defs.structures?.find((item) => !hasStructure(item)) ?? defs.structures?.[0]
       expect(structure).toBeTruthy()
@@ -641,6 +633,15 @@ import { openSignedIn } from './session'
       await expect(treeReview).toHaveCount(0)
       if (before) await expect(checkbox).toBeChecked()
       else await expect(checkbox).not.toBeChecked()
+
+      await table.getByTestId('quick-filter').fill(key)
+      await table.getByTestId(`attr-menu-${key}`).click()
+      await page.getByRole('menuitem', { name: 'Delete attribute everywhere…' }).click()
+      await expect(table.getByTestId('review-and-save')).toHaveCount(0)
+      const deleteReview = page.getByTestId('review-dialog')
+      await expect(deleteReview).toBeVisible()
+      await deleteReview.getByRole('button', { name: 'Cancel' }).click()
+      await expect(deleteReview).toHaveCount(0)
 
       await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
     })
