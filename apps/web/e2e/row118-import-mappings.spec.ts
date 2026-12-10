@@ -62,7 +62,9 @@ async function mapColumn(page: Page, index: number, query: string) {
   const picker = page.getByTestId('import-field-mode')
   await expect(picker).toBeVisible()
   await picker.getByTestId('import-field-mode-input').fill(query)
-  await picker.getByRole('option', { name: new RegExp(query, 'i') }).first().click()
+  const row = picker.locator('[data-testid^="import-field-row-"]').filter({ hasText: new RegExp(query, 'i') })
+  await expect(row.first()).toBeVisible()
+  await row.first().click()
   await expect(picker).toBeHidden()
 }
 
@@ -148,12 +150,12 @@ test.describe('import mappings backlog 366', () => {
     const csvA = {
       name: `row118a-${stamp}.csv`,
       mimeType: 'text/csv',
-      buffer: Buffer.from('number,name,color\nR118-A,Chair,red\n'),
+      buffer: Buffer.from('number,name,description\nR118-A,Chair,Soft\n'),
     }
     const csvB = {
       name: `row118b-${stamp}.csv`,
       mimeType: 'text/csv',
-      buffer: Buffer.from('sku,title,weight\nR118-B,Desk,12\n'),
+      buffer: Buffer.from('sku,title,status\nR118-B,Desk,draft\n'),
     }
 
     await login(page)
@@ -165,7 +167,7 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
     await mapColumn(page, 0, 'number')
     await mapColumn(page, 1, 'name')
-    await mapColumn(page, 2, 'color')
+    await mapColumn(page, 2, 'description')
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
@@ -181,7 +183,7 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
     await mapColumn(page, 0, 'sku')
     await mapColumn(page, 1, 'title')
-    await mapColumn(page, 2, 'weight')
+    await mapColumn(page, 2, 'status')
     await page.getByTestId('import-save-mapping').click()
     const saveB = page.getByTestId('import-save-mapping-dialog')
     await saveB.getByTestId('import-save-mapping-name').fill(nameB)
@@ -190,12 +192,12 @@ test.describe('import mappings backlog 366', () => {
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameA })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameA}.`)
-    await expect(page.locator('.import-aria')).toContainText(/Colou?r/i)
+    await expect(page.locator('.import-aria')).toContainText(/description/i)
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameB })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameB}.`)
-    await expect(page.locator('.import-aria')).toContainText('Weight')
-    await expect(page.locator('.import-aria')).not.toContainText(/Colou?r/i)
+    await expect(page.locator('.import-aria')).toContainText(/status/i)
+    await expect(page.locator('.import-aria')).not.toContainText(/description/i)
 
     await closeImport(page)
   })
