@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
 import { waitDetailReady } from './ui'
 
@@ -145,11 +145,17 @@ async function setupWorkspace(page: Page, stamp: string) {
   }
 }
 
-async function linkArticleFromDetail(page: Page, articleNumber: string) {
-  const detail = page.getByTestId('object-detail')
+function articlesAddLink(page: Page, detail: Locator) {
+  return detail
+    .getByTestId('link-section')
+    .filter({ has: page.locator('h3', { hasText: 'Articles' }) })
+    .getByTestId('add-link')
+}
+
+async function linkArticleFromDetail(page: Page, detailId: string, articleNumber: string) {
+  const detail = page.locator(`[data-pane="${detailId}"]`).getByTestId('object-detail')
   await waitDetailReady(page, detail)
-  const section = detail.getByTestId('link-section').filter({ hasText: 'Articles' }).first()
-  await section.getByTestId('add-link').click()
+  await articlesAddLink(page, detail).click()
   const picker = page.getByTestId('link-picker')
   await expect(picker).toBeVisible()
   const search = picker.getByTestId('link-search')
@@ -163,9 +169,15 @@ async function linkArticleFromDetail(page: Page, articleNumber: string) {
   const dialog = page.getByTestId('link-create-dialog')
   await expect(dialog).toBeVisible()
   await dialog.getByTestId('link-create-confirm').click()
-  await expect(dialog).toBeHidden()
   await created
+  await expect(dialog).toBeHidden()
   await expect(detail.getByTestId('link-row').filter({ hasText: articleNumber })).toBeVisible()
+}
+
+async function openRefsWorkspace(page: Page, name: string) {
+  const tab = page.locator('nav.tabs').getByRole('button', { name, exact: true })
+  await expect(tab).toBeVisible({ timeout: 30_000 })
+  await tab.click()
 }
 
 test('a peer view and detail follow a link into another catalog', async ({ page }) => {
@@ -175,7 +187,7 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
   const ctx = await setupWorkspace(page, stamp)
 
   await page.reload()
-  await page.locator('nav.tabs').getByRole('button', { name: /Catalog refs/ }).click()
+  await openRefsWorkspace(page, ctx.name)
   const products = page.locator(`[data-pane="${ctx.productsId}"]`)
   const articles = page.locator(`[data-pane="${ctx.articlesId}"]`)
   await expect(products.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
@@ -184,7 +196,7 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
   await expect(productRow).toBeVisible({ timeout: 30_000 })
   await productRow.click()
 
-  await linkArticleFromDetail(page, ctx.articleNumber)
+  await linkArticleFromDetail(page, ctx.detailId, ctx.articleNumber)
 
   await expect(articles.getByTestId('object-row').filter({ hasText: ctx.articleNumber }).first()).toBeVisible({
     timeout: 30_000,
@@ -212,7 +224,7 @@ test('deleting the referenced article cascades the link and trash restore brings
 
   try {
     await page.reload()
-    await page.locator('nav.tabs').getByRole('button', { name: /Catalog refs/ }).click()
+    await openRefsWorkspace(page, ctx.name)
     const products = page.locator(`[data-pane="${ctx.productsId}"]`)
     await expect(products.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
     await products.getByTestId('quick-filter').first().fill(ctx.productNumber)
@@ -220,9 +232,9 @@ test('deleting the referenced article cascades the link and trash restore brings
     await expect(productRow).toBeVisible({ timeout: 30_000 })
     await productRow.click()
 
-    await linkArticleFromDetail(page, ctx.articleNumber)
+    await linkArticleFromDetail(page, ctx.detailId, ctx.articleNumber)
 
-    const detail = page.getByTestId('object-detail')
+    const detail = page.locator(`[data-pane="${ctx.detailId}"]`).getByTestId('object-detail')
     await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible()
 
     const deleted = await page.request.delete(`/v1/objects/${ctx.articleId}`)

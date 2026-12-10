@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab, waitDetailReady } from './ui'
+import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
@@ -64,18 +64,20 @@ test('product, item and supplier catalogs keep cross-catalog links', async ({ pa
 test('graph link articles picker lists items from the Item catalog', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  const products = mainTable(page, 'Products')
-  await products.getByTestId('quick-filter').first().fill('PROD-OAT')
-  const productRow = products.getByTestId('object-row').filter({ hasText: 'PROD-OAT' }).first()
+  await openDemoWorkspace(page, 'Products')
+  const pane = page.locator('section.pane').filter({
+    has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }),
+  })
+  await pane.getByTestId('quick-filter').fill('PROD-CHEDDAR')
+  const productRow = pane.getByTestId('object-row').filter({ hasText: 'PROD-CHEDDAR' }).first()
   await expect(productRow).toBeVisible()
+  const objectId = (await productRow.getAttribute('id'))?.replace(/^object-row-/, '') ?? ''
+  expect(objectId).not.toBe('')
   await productRow.click()
   await page.locator('.pane-tab', { hasText: 'Graph' }).first().click()
   const canvas = page.locator('canvas[data-testid=graph]')
   await expect(canvas).toBeVisible()
   await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 60_000 })
-  const objectId = (await productRow.getAttribute('id'))?.replace(/^object-row-/, '') ?? ''
-  expect(objectId).not.toBe('')
   const node = page.getByTestId('graph-nodes').locator(`[data-node-id="object:${objectId}"]`)
   await expect(node).toHaveCount(1)
   await expect(node).toHaveAttribute('data-x', /^-?\d+$/, { timeout: 30_000 })
@@ -89,8 +91,9 @@ test('graph link articles picker lists items from the Item catalog', async ({ pa
   const picker = page.getByTestId('link-picker')
   await expect(picker).toBeVisible()
   await expect(picker.getByTestId('link-picker-relation')).toHaveText('Articles · From this object')
-  await picker.getByTestId('link-search').fill('ART-OAT-1L')
-  await expect(picker.getByRole('option').filter({ hasText: 'ART-OAT-1L' })).toBeVisible()
+  const search = picker.getByTestId('link-search')
+  await search.fill('ART-CHED-400')
+  await expect(picker.getByRole('option').filter({ hasText: 'ART-CHED-400' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
 })

@@ -542,8 +542,13 @@ test('Articles search box stays clear of the toolbar and rings the field itself'
 })
 
 test.describe('row 127 invalid personal layout writes', () => {
-  async function triggerLayoutSave(page: Page) {
-    const before = await leaves(page)
+  async function triggerLayoutSave(page: Page, workspaceId: string) {
+    const layoutBeforeDrag = await leaves(page)
+    const beforeFlex = await page.locator('.split-cell').first().evaluate((node) => (node as HTMLElement).style.flexBasis)
+    const saved = page.waitForResponse((response) => {
+      return response.request().method() === 'PUT'
+        && response.url().includes(`/v1/workspaces/${workspaceId}/state`)
+    })
     const divider = page.getByTestId('split-divider').first()
     const box = await divider.boundingBox()
     if (!box) throw new Error('missing divider')
@@ -551,8 +556,11 @@ test.describe('row 127 invalid personal layout writes', () => {
     await page.mouse.down()
     await page.mouse.move(box.x + 90, box.y + 30, { steps: 8 })
     await page.mouse.up()
-    await expect.poll(() => leaves(page), { timeout: 15_000 }).not.toBe(before)
-    return before
+    await expect
+      .poll(async () => page.locator('.split-cell').first().evaluate((node) => (node as HTMLElement).style.flexBasis))
+      .not.toBe(beforeFlex)
+    await saved
+    return layoutBeforeDrag
   }
 
   test('rejects invalid documents with 422, shows the status bar, and keeps the saved layout', async ({ page }) => {
@@ -576,8 +584,7 @@ test.describe('row 127 invalid personal layout writes', () => {
           postData: JSON.stringify({ environment: 'default', document }),
         })
       })
-      const layoutBeforeDrag = await leaves(page)
-      await triggerLayoutSave(page)
+      const layoutBeforeDrag = await triggerLayoutSave(page, workspace.id)
       const status = page.getByTestId('status-bar')
       await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 30_000 })
       await expect(status).toContainText(/layout is invalid|unknown field/i)

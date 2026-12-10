@@ -104,6 +104,27 @@ async function chooseType(page: Page, typeKey: string) {
   await remap
 }
 
+async function chooseRejectedType(page: Page, typeKey: string) {
+  const type = page.getByTestId('import-type')
+  await expect(type).toBeVisible()
+  expect(await type.inputValue()).not.toBe(typeKey)
+  const remap = page.waitForResponse((response) => response.url().includes('/remap') && response.status() === 422)
+  await type.selectOption(typeKey)
+  await remap
+}
+
+async function dismissImportIfOpen(page: Page) {
+  const screen = page.getByTestId('import-screen')
+  if ((await screen.count()) === 0) return
+  const close = screen.getByRole('button', { name: 'Close' })
+  await close.click()
+  const confirm = page.getByTestId('import-confirm')
+  if ((await confirm.count()) > 0) {
+    await confirm.getByRole('button', { name: 'Yes' }).click()
+  }
+  await expect(screen).toHaveCount(0)
+}
+
 async function mapColumn(page: Page, index: number, query: string) {
   const button = page.getByTestId(`import-target-${index}`)
   if ((await button.innerText()).trim() !== 'Choose a field') return
@@ -214,6 +235,7 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   const beforeSave = await page.request.get(`/v1/catalogs/${product.key}/objects?type=product&q=${productKey}`)
   expect(beforeSave.ok(), await beforeSave.text()).toBeTruthy()
   expect(await beforeSave.text()).not.toContain(productKey)
+  await closeFinishedImport(page)
 })
 
 test('import rejects Product rows while the Item catalog is selected', async ({ page }) => {
@@ -225,16 +247,13 @@ test('import rejects Product rows while the Item catalog is selected', async ({ 
   const { item } = await ensureItemCatalog(page)
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible()
+  await dismissImportIfOpen(page)
   await focusProducts(page)
   await switchFocusedCatalog(page, item)
 
   await startImport(page, productKey)
-  const remapFailed = page.waitForResponse(
-    (response) => response.url().includes('/remap') && response.status() === 422,
-  )
-  await page.getByTestId('import-type').selectOption('product')
-  await remapFailed
-  await expect(page.getByTestId('import-mapping-error')).toContainText(/bound to article/i)
+  await chooseRejectedType(page, 'product')
+  await expect(page.getByTestId('import-mapping-error')).toContainText(/catalog is bound to article/i)
   await expect(page.getByTestId('import-preview')).toHaveCount(0)
 
   await page.getByTestId('import-screen').getByRole('button', { name: 'Close' }).click()
