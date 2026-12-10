@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
 import { copy } from '../src/i18n'
-import { agentSessionView, mainTable, openAgentDraftInTable } from './ui'
+import { agentSessionView, mainTable, openAgentDraftInTable, waitDetailReady } from './ui'
 
 const PRODUCT_TYPE = 'product'
 
@@ -184,7 +184,6 @@ test('Tab through editable cells autosaves each value and opens the next editor'
   test.setTimeout(180_000)
   const stamp = Date.now().toString().slice(-7)
   const key = `R49-TAB-${stamp}`
-  const brand = `TabBrand-${stamp}`
   let id = ''
   await login(page)
   await openProducts(page)
@@ -193,7 +192,7 @@ test('Tab through editable cells autosaves each value and opens the next editor'
       data: {
         type: PRODUCT_TYPE,
         groups: { food: 'bread' },
-        values: { number: key, name: { en: key }, status: 'draft', brand: 'Before' },
+        values: { number: key, name: { en: key }, status: 'draft' },
       },
     })
     expect(created.ok(), await created.text()).toBeTruthy()
@@ -203,6 +202,7 @@ test('Tab through editable cells autosaves each value and opens the next editor'
     const row = page.locator(`#object-row-${id}`)
     await expect(row).toBeVisible({ timeout: 60_000 })
     const nameCell = row.locator('[data-column="name"]').first()
+    const statusCell = row.locator('[data-column="status"]').first()
     const nextName = `${key} tabbed`
     await nameCell.dblclick()
     const nameEditor = page.getByTestId('cell-editor-name')
@@ -216,25 +216,27 @@ test('Tab through editable cells autosaves each value and opens the next editor'
     await nameSave
     await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
     await expect(table.getByTestId('object-draft-bar')).toHaveCount(0)
-    const brandEditor = page.getByTestId('cell-editor-brand')
-    await expect(brandEditor).toBeVisible()
-    await expect(row.locator('.active-cell')).toHaveAttribute('data-column', 'brand')
-    const brandSave = page.waitForResponse((response) => {
+    await expect(row.locator('.active-cell')).toHaveAttribute('data-column', 'status')
+    await expect(page.getByTestId('cell-editor-status-trigger')).toBeVisible()
+    const statusSave = page.waitForResponse((response) => {
       const request = response.request()
       return request.method() === 'PATCH' && response.url().includes(`/v1/objects/${id}`) && response.ok()
     })
-    await brandEditor.fill(brand)
-    await brandEditor.press('Tab')
-    await brandSave
-    await expect(page.getByTestId('cell-editor-brand')).toHaveCount(0)
+    const okOption = page.getByRole('option', { name: 'OK' })
+    if (!(await okOption.isVisible().catch(() => false))) {
+      await page.getByTestId('cell-editor-status-trigger').click()
+    }
+    await okOption.click()
+    await statusSave
+    await expect(page.getByTestId('cell-editor-status')).toHaveCount(0)
     await expect(table.getByTestId('object-draft-bar')).toHaveCount(0)
     await expect.poll(async () => {
       const response = await page.request.get(`/v1/objects/${id}`)
-      const body = (await response.json()) as { values?: { name?: { en?: string }; brand?: string } }
-      return `${body.values?.name?.en ?? ''}|${body.values?.brand ?? ''}`
-    }).toBe(`${nextName}|${brand}`)
-    await expect(row.locator('[data-column="name"]')).toContainText(nextName)
-    await expect(row.locator('[data-column="brand"]')).toHaveText(brand, { timeout: 60_000 })
+      const body = (await response.json()) as { values?: { name?: { en?: string }; status?: string } }
+      return `${body.values?.name?.en ?? ''}|${body.values?.status ?? ''}`
+    }).toBe(`${nextName}|ok`)
+    await expect(nameCell).toContainText(nextName)
+    await expect(statusCell).toContainText('OK', { timeout: 60_000 })
   } finally {
     if (id) {
       const latest = await page.request.get(`/v1/objects/${id}`)
@@ -251,7 +253,6 @@ test('a manual table edit while an agent session is open autosaves and stays out
   const stamp = Date.now().toString().slice(-7)
   const key = `R49-AGENT-${stamp}`
   const name = `Agent row49 ${stamp}`
-  const brand = `SideBrand-${stamp}`
   let id = ''
   let proposalId = ''
   await login(page)
@@ -261,7 +262,7 @@ test('a manual table edit while an agent session is open autosaves and stays out
       data: {
         type: PRODUCT_TYPE,
         groups: { food: 'bread' },
-        values: { number: key, name: { en: name }, status: 'draft', brand: 'Before' },
+        values: { number: key, name: { en: name }, status: 'draft' },
       },
     })
     expect(created.ok(), await created.text()).toBeTruthy()
@@ -271,6 +272,8 @@ test('a manual table edit while an agent session is open autosaves and stays out
     const row = page.locator(`#object-row-${id}`)
     await expect(row).toBeVisible({ timeout: 60_000 })
     await row.click()
+    await page.locator('[data-view-type="object_detail"]').first().click()
+    await waitDetailReady(page)
     await expect(page.getByTestId('object-detail')).toContainText(key)
 
     const prompt = `propose a new name for this product ${stamp}`
@@ -303,22 +306,24 @@ test('a manual table edit while an agent session is open autosaves and stays out
       return ''
     }, { timeout: 20_000 }).not.toBe('')
 
-    const brandCell = row.locator('[data-column="brand"]').first()
-    await brandCell.dblclick()
-    const brandEditor = page.getByTestId('cell-editor-brand')
-    await expect(brandEditor).toBeVisible()
-    const brandSave = page.waitForResponse((response) => {
+    const statusCell = row.locator('[data-column="status"]').first()
+    await statusCell.dblclick()
+    const statusSave = page.waitForResponse((response) => {
       const request = response.request()
       return request.method() === 'PATCH' && response.url().includes(`/v1/objects/${id}`) && response.ok()
     })
-    await brandEditor.fill(brand)
-    await brandEditor.press('Enter')
-    await brandSave
-    await expect(page.getByTestId('cell-editor-brand')).toHaveCount(0)
+    const okOption = page.getByRole('option', { name: 'OK' })
+    await expect(page.getByTestId('cell-editor-status-trigger')).toBeVisible()
+    if (!(await okOption.isVisible().catch(() => false))) {
+      await page.getByTestId('cell-editor-status-trigger').click()
+    }
+    await okOption.click()
+    await statusSave
+    await expect(page.getByTestId('cell-editor-status')).toHaveCount(0)
     await expect(table.getByTestId('object-draft-bar')).toHaveCount(0)
     await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
-    await expect(brandCell).toHaveText(brand, { timeout: 60_000 })
-    await expect(brandCell.getByTestId('cell-diff')).toHaveCount(0)
+    await expect(statusCell).toContainText('OK', { timeout: 60_000 })
+    await expect(statusCell.getByTestId('cell-diff')).toHaveCount(0)
     await expect(row.locator('[data-column="name"]').getByTestId('cell-diff')).toContainText('Agent draft')
 
     const proposal = await page.request.get(`/v1/proposals/${proposalId}`)
@@ -326,12 +331,12 @@ test('a manual table edit while an agent session is open autosaves and stays out
     const patch = (await proposal.json()) as { rows?: Array<{ patch?: { values?: Record<string, unknown> } }> }
     const values = patch.rows?.[0]?.patch?.values ?? {}
     expect(values).toHaveProperty('name')
-    expect(values).not.toHaveProperty('brand')
+    expect(values).not.toHaveProperty('status')
     await expect.poll(async () => {
       const response = await page.request.get(`/v1/objects/${id}`)
-      const body = (await response.json()) as { values?: { brand?: string; name?: { en?: string } } }
-      return body.values?.brand ?? ''
-    }).toBe(brand)
+      const body = (await response.json()) as { values?: { status?: string; name?: { en?: string } } }
+      return body.values?.status ?? ''
+    }).toBe('ok')
   } finally {
     if (proposalId) await page.request.post(`/v1/proposals/${proposalId}/discard`).catch(() => undefined)
     if (id) {
