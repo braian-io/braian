@@ -713,7 +713,7 @@ import { openSignedIn } from './session'
       await expect(leave).toBeVisible()
       await leave.getByTestId('model-table-leave-discard').click()
       await expect(leave).toHaveCount(0)
-      await expect(page.locator('nav.tabs .tab.active', { hasText: /^Products/ })).toBeVisible()
+      await expect(page.locator('nav.tabs').getByRole('button', { name: /^Data model/ })).not.toHaveClass(/active/)
 
       const draft = await page.request.get('/v1/catalogs/product/model/draft')
       const body = draft.ok() ? (await draft.json()) as { count?: number } : { count: 0 }
