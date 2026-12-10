@@ -237,6 +237,60 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(page.locator(`#object-row-${created[0]} [data-column="brand"]`)).toHaveText('Before', { timeout: 60_000 })
     await expect.poll(async () => objectBrand(page, created[1]!)).toBe(next)
   })
+
+  test('an invalid Set field value shows a field error and saves nothing on a multi-selection', async ({ page }) => {
+    test.setTimeout(180_000)
+    const table = await openProducts(page)
+    const stamp = Date.now().toString().slice(-7)
+    const prefix = `R352-${stamp}`
+    const created: string[] = []
+    for (const suffix of ['A', 'B']) {
+      const response = await page.request.post('/v1/catalogs/product/objects', {
+        data: {
+          type: 'product',
+          groups: { food: 'bread' },
+          values: { number: `${prefix}-${suffix}`, name: { en: `${prefix}-${suffix}` }, status: 'draft' },
+        },
+      })
+      expect(response.ok(), await response.text()).toBeTruthy()
+      const body = await response.json() as { id: string }
+      created.push(body.id)
+    }
+
+    const patches: string[] = []
+    await page.route('**/v1/objects/**', async (route) => {
+      if (route.request().method() === 'PATCH') patches.push(route.request().url())
+      await route.continue()
+    })
+
+    const filter = table.getByTestId('quick-filter')
+    await filter.fill(prefix)
+    await expect(rows(page)).toHaveCount(2, { timeout: 60_000 })
+    const list = rows(page)
+    await list.nth(0).click()
+    await list.nth(1).click({ modifiers: ['Shift'] })
+
+    try {
+      await table.getByTestId('table-selection-set-field').click()
+      await expect(page.getByTestId('set-field-dialog')).toBeVisible()
+      await page.getByTestId('set-field-attribute').selectOption({ label: 'Energy' })
+      await page.getByTestId('set-field-value').fill('nope')
+      await page.getByTestId('set-field-apply').click()
+      await expect(page.getByTestId('set-field-error')).toHaveText('Enter a number')
+      await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
+      expect(patches).toHaveLength(0)
+      for (const id of created) {
+        const response = await page.request.get(`/v1/objects/${id}`)
+        expect(response.ok(), await response.text()).toBeTruthy()
+        const body = await response.json() as { values?: { energy?: unknown } }
+        expect(body.values?.energy).toBeUndefined()
+      }
+      await page.getByTestId('set-field-dialog').getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.getByTestId('set-field-dialog')).toHaveCount(0)
+    } finally {
+      await page.unroute('**/v1/objects/**').catch(() => undefined)
+    }
+  })
 }
 
 {
@@ -328,7 +382,10 @@ import { mainTable, waitDetailReady } from './ui'
       await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
     }
   
-    await page.locator(`#object-row-${created[0]}`).click()
+    const historyRow = page.locator(`#object-row-${created[0]}`)
+    await historyRow.scrollIntoViewIfNeeded()
+    await historyRow.click({ button: 'right' })
+    await page.getByTestId('context-menu').locator('[data-command="object:open"]').click()
     await waitDetailReady(page)
     await page.getByRole('button', { name: 'History' }).click()
     const history = page.getByTestId('history')
@@ -616,25 +673,85 @@ import { mainTable, waitDetailReady } from './ui'
     return total
   }
   
-  test('copy as table text after Select all matching includes every match, not only the first page', async ({ page }) => {
+  function searchPage(url: string): number {
+    const parsed = new URL(url)
+    const raw = parsed.searchParams.get('page') ?? parsed.searchParams.get('query[page]')
+    if (raw) return Number(raw) || 1
+    const match = url.match(/page=(\d+)/)
+    return match ? Number(match[1]) : 1
+  }
+
+  test('copy as table text after Select all matching with more than 200 rows confirms or cancels', async ({ page }) => {
     test.setTimeout(300_000)
     await login(page)
     await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-  
+
     const table = products(page)
-    const total = await ensureAtLeast(page, table, PAGE_SIZE + 1)
+    const total = await ensureAtLeast(page, table, 201)
+    expect(total).toBeGreaterThan(200)
     await selectAllMatching(page, table)
-  
+    const marker = `copy-marker-${Date.now()}`
+    await page.evaluate((text) => navigator.clipboard.writeText(text), marker)
+
     await table.getByTestId('table-selection-copy').click()
     const confirm = page.getByTestId('bulk-write-confirm')
-    if (await confirm.isVisible().catch(() => false)) {
-      await confirm.getByTestId('bulk-write-confirm-button').click()
-    }
-  
+    await expect(confirm).toBeVisible({ timeout: 30_000 })
+    await expect(confirm.getByTestId('bulk-write-impact')).toContainText(`${total}`)
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+    await expect(confirm).toHaveCount(0)
+    await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(marker)
+
+    await table.getByTestId('table-selection-copy').click()
+    await expect(confirm).toBeVisible({ timeout: 30_000 })
+    await confirm.getByTestId('bulk-write-confirm-button').click()
+    await expect(confirm).toHaveCount(0, { timeout: 120_000 })
     await expect.poll(async () => {
       const text = await page.evaluate(() => navigator.clipboard.readText())
       return text.trimEnd().split('\n').length
     }, { timeout: 120_000 }).toBe(total + 1)
+  })
+
+  test('a failed page load shows the localized copy error and copies nothing', async ({ page }) => {
+    test.setTimeout(300_000)
+    await login(page)
+    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+
+    const table = products(page)
+    const total = await ensureAtLeast(page, table, 201)
+    expect(total).toBeGreaterThan(200)
+    await selectAllMatching(page, table)
+    const marker = `copy-error-${Date.now()}`
+    await page.evaluate((text) => navigator.clipboard.writeText(text), marker)
+
+    await page.route('**/v1/catalogs/**/search**', async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue()
+        return
+      }
+      if (searchPage(route.request().url()) >= 2) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'forced copy range failure' }),
+        })
+        return
+      }
+      await route.continue()
+    })
+
+    try {
+      await table.getByTestId('table-selection-copy').click()
+      const confirm = page.getByTestId('bulk-write-confirm')
+      await expect(confirm).toBeVisible({ timeout: 30_000 })
+      await confirm.getByTestId('bulk-write-confirm-button').click()
+      const status = page.getByTestId('status-bar')
+      await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 60_000 })
+      await expect(status).toContainText('Could not load every selected row. Nothing was copied.')
+      await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(marker)
+    } finally {
+      await page.unroute('**/v1/catalogs/**/search**').catch(() => undefined)
+    }
   })
 }

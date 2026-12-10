@@ -34,8 +34,8 @@
   "e2e/column-prefs-multitab.spec.ts": 32,
   "e2e/object-table-default-columns.spec.ts": 8,
   "e2e/grid-focus-select.spec.ts": 26,
-  "e2e/table-selection.spec.ts": 67,
-  "e2e/table-selection-actions.spec.ts": 63,
+  "e2e/table-selection.spec.ts": 88,
+  "e2e/table-selection-actions.spec.ts": 95,
   "e2e/table-selection-drag.spec.ts": 124,
   "e2e/row339-multi-membership.spec.ts": 10,
   "e2e/row342-catalog-references.spec.ts": 7,
@@ -161,5 +161,7 @@
   "e2e/table-search.spec.ts": 31,
   "e2e/row230-links-polish.spec.ts": 8,
   "e2e/row355-link-412-structure-rename.spec.ts": 45,
+  "e2e/delete-confirm.spec.ts": 10,
+  "e2e/model-draft.spec.ts": 18,
   "e2e/ui-language.spec.ts": 11
 }
