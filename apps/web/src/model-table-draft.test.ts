@@ -4,9 +4,11 @@ import {
   cancelModelTableLeave,
   confirmModelTableLeaveDiscard,
   flushModelTableDraftToStaged,
+  modelTableDraftDirty,
   modelTableLeaveRequest,
   registerModelTableDraft,
   tryChooseModelSelection,
+  tryModelTableLeave,
 } from './model-table-draft'
 import { chooseModelSelection, getModelSelection } from './model-selection'
 
@@ -64,7 +66,33 @@ describe('model table draft guard', () => {
     expect(review).not.toHaveBeenCalled()
   })
 
-  it('blocks selection and discard clears the draft before navigating', () => {
+  it('blocks leaving the table when only leaveDirty is set', () => {
+    const action = vi.fn()
+    registerModelTableDraft({
+      dirty: () => false,
+      leaveDirty: () => true,
+      discard: () => undefined,
+      review: async () => undefined,
+    })
+    tryModelTableLeave(action)
+    expect(action).not.toHaveBeenCalled()
+    expect(modelTableLeaveRequest()).toBeTruthy()
+  })
+
+  it('switches type when only leaveDirty is set', () => {
+    registerModelTableDraft({
+      dirty: () => false,
+      leaveDirty: () => true,
+      discard: () => undefined,
+      review: async () => undefined,
+    })
+    expect(modelTableDraftDirty()).toBe(true)
+    tryChooseModelSelection({ kind: 'type', typeKey: 'article' })
+    expect(chooseModelSelection).toHaveBeenCalledWith({ kind: 'type', typeKey: 'article' })
+    expect(modelTableLeaveRequest()).toBeNull()
+  })
+
+  it('blocks selection and discard clears the draft before navigating', async () => {
     const discard = vi.fn()
     registerModelTableDraft({
       dirty: () => true,
@@ -75,8 +103,31 @@ describe('model table draft guard', () => {
     tryChooseModelSelection({ kind: 'type', typeKey: 'article' })
     expect(chooseModelSelection).not.toHaveBeenCalledWith({ kind: 'type', typeKey: 'article' })
     expect(modelTableLeaveRequest()).toBeTruthy()
-    confirmModelTableLeaveDiscard()
+    await confirmModelTableLeaveDiscard()
     expect(discard).toHaveBeenCalled()
     expect(getModelSelection()).toEqual({ kind: 'type', typeKey: 'article' })
+  })
+
+  it('runs the pending navigation after async discard re-registers the table', async () => {
+    const action = vi.fn()
+    let dirty = true
+    const discard = vi.fn(async () => {
+      dirty = false
+      registerModelTableDraft({
+        dirty: () => dirty,
+        discard,
+        review: async () => undefined,
+      })
+    })
+    registerModelTableDraft({
+      dirty: () => dirty,
+      discard,
+      review: async () => undefined,
+    })
+    tryModelTableLeave(action)
+    await confirmModelTableLeaveDiscard()
+    expect(discard).toHaveBeenCalled()
+    expect(action).toHaveBeenCalled()
+    expect(modelTableLeaveRequest()).toBeNull()
   })
 })

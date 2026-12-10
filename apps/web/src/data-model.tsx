@@ -43,6 +43,10 @@ import {
 } from './type-header-table-steps'
 import { valueListLabel } from './value-list-table-steps'
 import { registerModelTableDraft, tryChooseModelSelection } from './model-table-draft'
+import {
+  modelTableDraftRemoteNotice,
+  shouldWarnModelTableDraftStorageEvent,
+} from './model-table-draft-cross-tab'
 import { buildAttributeCreateSteps, buildAttributeUpdateSteps } from './attribute-table-steps'
 import { MODEL_RELOADED_EVENT } from './model-reload-banner'
 import { stashModelPaneNotice, takeModelPaneNotice } from './model-pane-notice'
@@ -222,6 +226,9 @@ function AttributeMenu({
 
 function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftScope?: ModelTableDraftScope }) {
   const queryClient = useQueryClient()
+  const modelDraft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const modelDraftCountRef = useRef(0)
+  modelDraftCountRef.current = Number(modelDraft.data?.count ?? 0)
   const listed = useQuery({
     queryKey: ['attribute-definitions'],
     queryFn: () => api.post('/v1/operations/{name}', {
@@ -486,14 +493,16 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
   pendingDeleteRef.current = pendingDelete
   typeHeaderPatchRef.current = typeHeaderPatch
 
-  const tableDirty = () => (
+  const localTableDirty = () => (
     pendingDetachRef.current.size > 0
     || pendingDeleteRef.current.size > 0
     || Object.keys(draftRowsRef.current).length > 0
     || typeHeaderPatchDirty(typeHeaderPatchRef.current)
   )
 
-  const discardTableDraft = () => {
+  const tableDirty = () => localTableDirty() || modelDraftCountRef.current > 0
+
+  const discardTableDraft = async () => {
     draftRowsRef.current = {}
     draftPatchesRef.current = {}
     pendingDetachRef.current = new Set()
@@ -506,6 +515,14 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
     setMessage('')
     if (draftScope?.userId && draftScope.workspaceId && selectionKey) {
       clearStoredModelTableDraft(draftScope.userId, draftScope.workspaceId, selectionKey)
+    }
+    if (modelDraftCountRef.current > 0) {
+      try {
+        await api.delete('/v1/model/draft')
+        await queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+      } catch {
+        // Leave the bar up; the user can retry from the draft host.
+      }
     }
   }
   const discardTableDraftRef = useRef(discardTableDraft)
@@ -595,13 +612,14 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
 
   useEffect(() => {
     registerModelTableDraft({
-      dirty: tableDirty,
+      dirty: localTableDirty,
+      leaveDirty: tableDirty,
       discard: discardTableDraft,
       review: () => flushTableDraftRef.current(),
       flushToDraft: () => flushTableDraftRef.current(),
     })
     return () => registerModelTableDraft(null)
-  }, [draftRows, draftPatches, typeHeaderPatch, pendingDetach, pendingDelete, selection])
+  }, [draftRows, draftPatches, typeHeaderPatch, pendingDetach, pendingDelete, selection, modelDraft.data?.count])
 
   useEffect(() => {
     if (!draftScope?.userId || !draftScope.workspaceId || !selectionKey) return
@@ -630,11 +648,11 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
     const storageKey = storageKeyForSelection(draftScope.userId, draftScope.workspaceId, selection)
     if (!storageKey) return
     const onStorage = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage || event.key !== storageKey || !event.newValue) return
-      if (!tableDirty()) return
+      if (!shouldWarnModelTableDraftStorageEvent(event, storageKey, tableDirty())) return
+      const remote = modelTableDraftRemoteNotice(!event.newValue && Boolean(event.oldValue))
       setPaneNotice({
-        text: copy.modelTableDraftRemoteChanged,
-        action: {
+        text: remote.text,
+        action: remote.canLoadRemote ? {
           label: copy.loadRemoteDraft,
           onClick: () => {
             const stored = readModelTableDraftForKey(draftScope.userId, draftScope.workspaceId, selectionKey)
@@ -648,7 +666,7 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
             if (restored.trimmed) setPaneNotice({ text: copy.modelTableDraftRestoreTrimmed })
             else setPaneNotice(null)
           },
-        },
+        } : undefined,
       })
     }
     window.addEventListener('storage', onStorage)

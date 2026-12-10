@@ -1,5 +1,5 @@
 import { applyLayoutCommand, type LayoutDoc, type Node } from './layout'
-import { modelTableDraftDirty } from './model-table-draft'
+import { modelTableSelectionDirty } from './model-table-draft'
 
 type DockView = {
   id: string
@@ -50,7 +50,7 @@ export function layoutLeavesTypeAttributes(
   after: LayoutDoc,
   options?: LayoutLeavesTypeAttributesOptions,
 ): boolean {
-  if (!modelTableDraftDirty()) return false
+  if (!modelTableSelectionDirty()) return false
   const attributeViews = new Set(dockViews.filter(isTypeAttributesDockView).map((view) => view.id))
   if (attributeViews.size === 0) return false
   const beforeFocus = before.focus

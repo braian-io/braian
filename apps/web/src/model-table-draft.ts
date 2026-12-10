@@ -3,7 +3,9 @@ import type { ModelSelection } from './model-view'
 
 export type ModelTableDraftHandle = {
   dirty: () => boolean
-  discard: () => void
+  /** Server model drafts that should block leaving the table, but not type switches. */
+  leaveDirty?: () => boolean
+  discard: () => void | Promise<void>
   review: () => void | Promise<void>
   /** Stage local table edits into the model draft without opening review. */
   flushToDraft?: () => void | Promise<void>
@@ -30,11 +32,15 @@ export function registerModelTableDraft(handle: ModelTableDraftHandle | null) {
 }
 
 export function modelTableDraftDirty(): boolean {
+  return Boolean(active?.leaveDirty?.() ?? active?.dirty())
+}
+
+export function modelTableSelectionDirty(): boolean {
   return Boolean(active?.dirty())
 }
 
 export function tryModelTableLeave(action: () => void) {
-  if (!active?.dirty()) {
+  if (!modelTableDraftDirty()) {
     action()
     return
   }
@@ -58,10 +64,11 @@ export function cancelModelTableLeave() {
   notify()
 }
 
-export function confirmModelTableLeaveDiscard() {
+export async function confirmModelTableLeaveDiscard() {
   if (!leave || !active) return
-  active.discard()
   const action = leave.action
+  const discard = active.discard
+  await Promise.resolve(discard())
   leave = null
   notify()
   action()
@@ -70,8 +77,9 @@ export function confirmModelTableLeaveDiscard() {
 export async function confirmModelTableLeaveReview() {
   if (!leave || !active) return
   const action = leave.action
-  await Promise.resolve(active.review())
-  if (active?.dirty()) return
+  const review = active.review
+  await Promise.resolve(review())
+  if (modelTableDraftDirty()) return
   leave = null
   notify()
   action()
@@ -94,5 +102,9 @@ export async function flushModelTableDraftToStaged(): Promise<boolean> {
 }
 
 export function tryChooseModelSelection(next: ModelSelection) {
+  if (!modelTableSelectionDirty()) {
+    chooseModelSelection(next)
+    return
+  }
   tryModelTableLeave(() => chooseModelSelection(next))
 }

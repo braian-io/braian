@@ -474,13 +474,18 @@ function exitCode(error) {
   return 1
 }
 
-function runPlaywright(files, webUrl) {
+function runPlaywright(files, webUrl, db) {
   const extra = process.env.BRAIAN_E2E_PW_ARGS_JSON
     ? JSON.parse(process.env.BRAIAN_E2E_PW_ARGS_JSON)
     : []
   const timing = timingReportEnv(files)
   const args = ['--dir', 'apps/web', 'exec', 'playwright', 'test']
-  const env = { ...process.env, BRAIAN_WEB_URL: webUrl, BRAIAN_E2E_SHARED_SESSION: '1' }
+  const env = {
+    ...process.env,
+    BRAIAN_WEB_URL: webUrl,
+    BRAIAN_E2E_SHARED_SESSION: '1',
+    DATABASE_URL: withDatabase(source, db),
+  }
   if (timing) {
     mkdirSync(timing.dir, { recursive: true })
     env.PLAYWRIGHT_JSON_OUTPUT_FILE = timing.file
@@ -545,7 +550,7 @@ async function withApi(slot, files, alias) {
     await waitFor(`http://127.0.0.1:${slot.apiPort}/healthz`)
     await warmDefinitions(slot.apiPort)
     console.log(`e2e db=${slot.db} alias=${alias} api=${slot.apiPort} web=${slot.webPort} files=${files.join(' ')}`)
-    return await runPlaywright(files, `http://127.0.0.1:${slot.webPort}`)
+    return await runPlaywright(files, `http://127.0.0.1:${slot.webPort}`, slot.db)
   } finally {
     if (api.exitCode === null && !api.killed) api.kill('SIGTERM')
     await waitExit(api)

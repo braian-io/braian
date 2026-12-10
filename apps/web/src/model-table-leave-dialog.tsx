@@ -31,8 +31,12 @@ export function ModelTableLeaveDialog() {
             disabled={busy}
             autoFocus
             onClick={() => {
-              confirmModelTableLeaveDiscard()
-              setOpen(false)
+              setBusy(true)
+              void confirmModelTableLeaveDiscard()
+                .finally(() => {
+                  setBusy(false)
+                  setOpen(modelTableLeaveRequest() != null)
+                })
             }}
           >
             {copy.discard}
