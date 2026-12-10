@@ -110,9 +110,9 @@ test('opening a linked peer switches the workspace catalog in the header and URL
   const articleId = ((await article.json()) as { id: string }).id
 
   try {
+    await pickCatalog(page, /^Product$/)
     await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
     await expect.poll(() => urlParam(page, 'catalog')).toBe('product')
-
     const table = mainTable(page)
     await table.getByTestId('quick-filter').fill(productNumber)
     const row = table.getByTestId('object-row').filter({ hasText: productNumber }).first()

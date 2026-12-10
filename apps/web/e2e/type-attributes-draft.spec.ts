@@ -654,6 +654,14 @@ import { openSignedIn } from './session'
   })
 
   test.describe('cross-tab model draft discard (backlog 367)', () => {
+    async function mintAgentToken(page: Page, name: string) {
+      const response = await page.request.post('/v1/tokens', { data: { name, kind: 'agent' } })
+      expect(response.ok(), await response.text()).toBeTruthy()
+      const body = (await response.json()) as { token?: string }
+      expect(body.token).toBeTruthy()
+      return body.token!
+    }
+
     test('Discard in another tab shows the remote table draft notice', async ({ context, page }) => {
       test.setTimeout(180_000)
       const pageB = await context.newPage()
@@ -695,8 +703,9 @@ import { openSignedIn } from './session'
       try {
         await login(page)
         await login(pageB)
+        const agentToken = await mintAgentToken(page, `row367-agent-${stamp}`)
         const proposed = await page.request.post('/v1/operations/model.create_attribute', {
-          headers: { Authorization: 'Bearer token-bot' },
+          headers: { Authorization: `Bearer ${agentToken}` },
           data: { key, label: `Row 367 agent ${key}`, kind: 'text' },
         })
         expect(proposed.ok(), await proposed.text()).toBeTruthy()
