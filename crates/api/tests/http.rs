@@ -4851,7 +4851,10 @@ async fn a_person_saves_a_model_draft_and_an_agent_gets_a_proposal() {
     let (status, _, cleared) =
         call(&app, "DELETE", "/v1/model/draft", Some(HUMAN), &[], None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{cleared}");
-    let note_id = proposed["proposal_id"].as_str().or(proposed["id"].as_str()).expect("proposal id");
+    let note_id = proposed["proposal_id"]
+        .as_str()
+        .or(proposed["id"].as_str())
+        .expect("proposal id");
     let (status, _, closed) = call(
         &app,
         "GET",

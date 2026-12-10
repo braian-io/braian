@@ -404,6 +404,8 @@ export function Shell() {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null)
   const [group, setGroup] = useState<string | null>(null)
   const [objectId, setObjectId] = useState<string | null>(null)
+  /** Peer catalog sync runs once per opened object id, not when workspace catalog changes underneath. */
+  const peerCatalogSyncedObjectId = useRef<string | null>(null)
   /** One-shot object to keep when opening a draft switches the active list. */
   const detailHoldRef = useRef<string | null>(null)
   const [objectAllowDeleted, setObjectAllowDeleted] = useState(false)
@@ -829,7 +831,13 @@ export function Shell() {
   }, [doc?.focus, doc?.layout, navigate, search, urlReady, urlViews])
 
   useEffect(() => {
-    if (!objectId || !opened.isSuccess || opened.data?.id !== objectId) return
+    if (!objectId) {
+      peerCatalogSyncedObjectId.current = null
+      return
+    }
+    if (!opened.isSuccess || opened.data?.id !== objectId) return
+    if (peerCatalogSyncedObjectId.current === objectId) return
+    peerCatalogSyncedObjectId.current = objectId
     const key = typeof opened.data.catalog === 'string' ? opened.data.catalog.trim() : ''
     if (!key || key === shellCatalogKey) return
     const row = (catalogRows.data ?? []).find((item) => item.key === key)
