@@ -726,7 +726,9 @@ import { openSignedIn } from './session'
           if (!proposal.ok()) return ''
           return ((await proposal.json()) as { status?: string }).status ?? ''
         }, { timeout: 30_000 }).toBe('discarded')
-        await expect(page.getByTestId(`proposal-row-${proposalId}`)).toHaveCount(0, { timeout: 30_000 })
+        await expect(page.getByTestId('proposal')).toContainText('Select a proposal in the Proposals list.', {
+          timeout: 30_000,
+        })
 
         await openTypeAttributes(page, 'product')
         await expect(page.getByTestId('model-pane-notice')).toContainText(
