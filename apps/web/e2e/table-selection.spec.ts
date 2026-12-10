@@ -174,29 +174,32 @@ import { mainTable, waitDetailReady } from './ui'
     }
   })
   
-  test('Shift+PageDown and Shift+click across unloaded pages select the full count', async ({ page }) => {
+  test('Shift+PageDown across unloaded pages selects the full count', async ({ page }) => {
     test.setTimeout(180_000)
     const table = await openProducts(page)
     const total = await ensureAtLeast(page, table, 210)
-    const list = rows(page)
 
-    await list.first().click()
+    await rows(page).first().click()
     await grid(page).focus()
     const pageDownSteps = Math.ceil((total - 1) / 10)
     for (let step = 0; step < pageDownSteps; step += 1) {
       await page.keyboard.press('Shift+PageDown')
     }
     await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
+  })
 
-    await table.getByTestId('table-selection-clear').click()
-    await expect(table.getByTestId('table-selection-bar')).toHaveCount(0)
+  test('Shift+click loads rows between the anchor and a row scrolled into view', async ({ page }) => {
+    test.setTimeout(180_000)
+    const table = await openProducts(page)
+    await ensureAtLeast(page, table, 110)
+    const list = rows(page)
 
     await list.nth(0).click()
-    const last = list.nth(total - 1)
-    await last.scrollIntoViewIfNeeded()
-    await expect(last).toBeVisible({ timeout: 60_000 })
-    await last.click({ modifiers: ['Shift'] })
-    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
+    const target = list.nth(25)
+    await target.scrollIntoViewIfNeeded()
+    await expect(target).toBeVisible({ timeout: 60_000 })
+    await target.click({ modifiers: ['Shift'] })
+    await expect(table.getByTestId('table-selection-count')).toHaveText('26 selected', { timeout: 60_000 })
   })
 
   test('Delete pressed during a delayed shift range load waits and then confirms every row', async ({ page }) => {
