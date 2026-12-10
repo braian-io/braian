@@ -3891,6 +3891,18 @@ button.primary[aria-disabled='true'] {
   margin-top: 2px;
   font-size: var(--text-xs, 11px);
   line-height: 1.2;
+  white-space: normal;
+  overflow: visible;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.standard-grid-cell.truncate:has([data-testid='cell-save-state']) {
+  overflow: visible;
+  white-space: normal;
+}
+.standard-grid-cell.truncate .cell-save-note .cell-edit-error {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .cell-save-note[data-state='saved'] {
   color: var(--ok, #2e7d32);

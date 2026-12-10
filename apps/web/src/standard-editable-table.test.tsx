@@ -137,6 +137,26 @@ describe('standard editable table', () => {
     expect(container.querySelector('[data-column="name"]')?.querySelector('[data-testid="cell-save-state"]')).toBeNull()
   })
 
+  it('does not show a validation note on a new row before any save attempt', () => {
+    function Host() {
+      const [drafts, setDrafts] = useState<Record<string, Row>>({
+        'new-1': { id: 'new-1', name: '', kind: '' },
+      })
+      return (
+        <StandardEditableTable
+          columns={columns}
+          rows={[]}
+          draftRows={drafts}
+          onDraftRowsChange={setDrafts}
+          saveCell={() => Promise.resolve()}
+          editable
+        />
+      )
+    }
+    const { container } = render(<Host />)
+    expect(container.querySelector('[data-testid="cell-save-state"]')).toBeNull()
+  })
+
   it('shows Review and save when drafts exist and runs the save handler', () => {
     const onReview = vi.fn()
     render(

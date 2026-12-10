@@ -255,7 +255,7 @@ export function CatalogsTable() {
       <StandardEditableTable
         testId="catalogs-table-chrome"
         columns={columns}
-        rows={displayRows}
+        rows={rows}
         draftRows={draftRows}
         onDraftRowsChange={setDraftRows}
         onNewRow={() => { void runAction('new') }}

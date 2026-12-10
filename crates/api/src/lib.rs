@@ -332,7 +332,7 @@ fn catalog_prefix(path: &str) -> Option<(String, String)> {
     if key.is_empty()
         || !key
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
     {
         return None;
     }
