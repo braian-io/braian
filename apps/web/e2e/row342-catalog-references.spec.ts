@@ -257,8 +257,20 @@ test('deleting the referenced article cascades the link and trash restore brings
     await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0)
 
     await switchHeaderCatalog(page, /^Item$/)
+    const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{
+      id?: string
+      key?: string
+    }>
+    const itemCatalogId = catalogs.find((row) => row.key === 'item')?.id
+    expect(itemCatalogId).toBeTruthy()
     await expect.poll(async () => {
-      const res = await page.request.get('/v1/trash')
+      const ws = await page.request.get(`/v1/workspaces/${ctx.workspaceId}`)
+      if (!ws.ok()) return ''
+      const catalogId = ((await ws.json()) as { catalog?: { catalogId?: string } }).catalog?.catalogId
+      return catalogId === itemCatalogId ? 'ok' : catalogId ?? ''
+    }).toBe('ok')
+    await expect.poll(async () => {
+      const res = await page.request.get('/v1/catalogs/item/trash')
       if (!res.ok()) return 0
       const body = (await res.json()) as { items?: Array<{ id: string }> }
       return (body.items ?? []).some((item) => item.id === ctx.articleId) ? 1 : 0

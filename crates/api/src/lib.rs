@@ -300,6 +300,7 @@ pub fn data_route_needs_catalog(path: &str) -> bool {
         "/v1/exports",
         "/v1/bulk",
         "/v1/model",
+        "/v1/trash",
     ];
     PREFIXES.iter().any(|prefix| {
         path == *prefix
