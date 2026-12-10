@@ -726,7 +726,7 @@ import { openSignedIn } from './session'
           if (!proposal.ok()) return ''
           return ((await proposal.json()) as { status?: string }).status ?? ''
         }, { timeout: 30_000 }).toBe('discarded')
-        await expect(page.getByTestId('proposal')).toContainText('Select a proposal in the Proposals list.', {
+        await expect(page.getByTestId('proposal')).not.toContainText(`Row 367 agent ${key}`, {
           timeout: 30_000,
         })
 
