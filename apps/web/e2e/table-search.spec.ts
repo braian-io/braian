@@ -439,4 +439,33 @@ import { mainTable } from './ui'
       }
     }
   })
+
+  test('Products search is cleared by switching to another view tab in the pane and back', async ({ page }) => {
+    test.setTimeout(180_000)
+    await login(page)
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    const table = mainTable(page)
+    await expect(table.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+    const quick = table.getByTestId('quick-filter')
+
+    const query = `ROW356-VIEWTAB-${Date.now()}`
+    const search = waitForSearch(page, query)
+    await quick.fill(query)
+    await search
+    const empty = table.getByTestId('object-table-empty')
+    await expect(empty).toBeVisible({ timeout: 30_000 })
+    await expect(empty).toContainText(query)
+
+    const historyTab = page.locator('.pane-tab[data-view-type="history"]').first()
+    await expect(historyTab).toBeVisible({ timeout: 30_000 })
+    await historyTab.click()
+    await expect(page.getByTestId('history')).toBeVisible({ timeout: 30_000 })
+
+    const productsTab = page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).first()
+    await productsTab.click()
+    const reopened = mainTable(page)
+    await expect(reopened).toBeVisible({ timeout: 30_000 })
+    await expect(reopened.getByTestId('quick-filter')).toHaveValue('')
+    await expect(reopened.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+  })
 }
