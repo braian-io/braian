@@ -542,6 +542,14 @@ describe('table row selection', () => {
     expect(screen.getByTestId('row-count').textContent).toContain('150')
 
     fireEvent.click(rows()[0]!)
+    fireEvent.click(rows()[19]!, { shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('table-selection-count').textContent).toBe('20 selected'))
+    await waitFor(() => expect(readSelection('table')).toHaveLength(20))
+    expect(readSelection('table').map((row) => row.id)[19]).toBe('id-19')
+
+    fireEvent.click(screen.getByTestId('table-selection-clear'))
+    await waitFor(() => expect(screen.queryByTestId('table-selection-bar')).toBeNull())
+    fireEvent.click(rows()[0]!)
     fireEvent.keyDown(grid(), { key: 'End', shiftKey: true })
     await waitFor(() => expect(screen.getByTestId('table-selection-count').textContent).toBe('150 selected'))
     await waitFor(() => expect(readSelection('table')).toHaveLength(150))
