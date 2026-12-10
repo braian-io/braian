@@ -162,13 +162,16 @@ async function linkArticleFromDetail(page: Page, detailId: string, articleNumber
   const option = picker.getByRole('option').filter({ hasText: articleNumber }).first()
   await expect(option).toBeVisible()
   await option.click()
+  await page.keyboard.press('Enter')
   const created = page.waitForResponse(
-    (response) => response.url().includes('/links') && response.request().method() === 'POST' && response.ok(),
+    (response) =>
+      response.request().method() === 'POST' && /\/links$/.test(new URL(response.url()).pathname),
   )
   const dialog = page.getByTestId('link-create-dialog')
   await expect(dialog).toBeVisible()
   await dialog.getByTestId('link-create-confirm').click()
-  await created
+  const linkResponse = await created
+  expect(linkResponse.ok(), await linkResponse.text()).toBeTruthy()
   await expect(dialog).toBeHidden()
   await expect(detail.getByTestId('link-row').filter({ hasText: articleNumber })).toBeVisible()
 }

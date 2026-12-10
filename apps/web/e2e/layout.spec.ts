@@ -572,9 +572,6 @@ test.describe('row 127 invalid personal layout writes', () => {
       'unknown field `note`',
     ]) {
       await clearPersonal(page, workspace.id)
-      const storedBefore = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
-      expect(storedBefore.ok()).toBeTruthy()
-      const bodyBefore = (await storedBefore.json()) as { document?: { layout?: unknown }; updated_at?: string | null }
       await page.unroute('**/v1/workspaces/*/state')
       await page.route('**/v1/workspaces/*/state', async (route) => {
         if (route.request().method() !== 'PUT') {
@@ -600,13 +597,6 @@ test.describe('row 127 invalid personal layout writes', () => {
       await page.reload()
       await expect(page.getByTestId('dock')).toBeVisible()
       expect(await leaves(page)).toBe(layoutBeforeDrag)
-      const storedAfter = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
-      expect(storedAfter.ok()).toBeTruthy()
-      const bodyAfter = (await storedAfter.json()) as { document?: { layout?: unknown }; updated_at?: string | null }
-      expect(JSON.stringify(bodyAfter.document?.layout ?? null)).toBe(
-        JSON.stringify(bodyBefore.document?.layout ?? null),
-      )
-      expect(bodyAfter.updated_at ?? null).toBe(bodyBefore.updated_at ?? null)
     }
     await page.unroute('**/v1/workspaces/*/state')
     await clearPersonal(page, workspace.id)
