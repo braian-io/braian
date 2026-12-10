@@ -266,8 +266,7 @@ test('import rejects Product rows while the Item catalog is selected', async ({ 
   expect(problem.detail ?? '').toMatch(/catalog is bound to article/i)
   await expect(page.getByTestId('import-preview')).toHaveCount(0)
 
-  await page.getByTestId('import-screen').getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByTestId('import-screen')).toHaveCount(0)
+  await dismissImportIfOpen(page)
 
   const inItem = await page.request.get(`/v1/catalogs/${item.key}/objects?type=product&q=${productKey}`)
   expect(inItem.ok(), await inItem.text()).toBeTruthy()

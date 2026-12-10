@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
 import { waitDetailReady } from './ui'
 
@@ -126,17 +126,13 @@ async function setupWorkspace(page: Page, stamp: string) {
   }
 }
 
-function articlesAddLink(page: Page, detail: Locator) {
-  return detail
-    .getByTestId('link-section')
-    .filter({ has: page.locator('h3', { hasText: 'Articles' }) })
-    .getByTestId('add-link')
-}
-
 async function linkArticleFromDetail(page: Page, detailId: string, articleNumber: string) {
   const detail = page.locator(`[data-pane="${detailId}"]`).getByTestId('object-detail')
   await waitDetailReady(page, detail)
-  await articlesAddLink(page, detail).click()
+  await expect(detail.getByTestId('link-section').filter({ hasText: 'Articles' })).toBeVisible()
+  const add = detail.getByTestId('add-link').first()
+  await expect(add).toBeVisible()
+  await add.click()
   const picker = page.getByTestId('link-picker')
   await expect(picker).toBeVisible()
   const search = picker.getByTestId('link-search')
@@ -144,7 +140,6 @@ async function linkArticleFromDetail(page: Page, detailId: string, articleNumber
   const option = picker.getByRole('option').filter({ hasText: articleNumber }).first()
   await expect(option).toBeVisible()
   await option.click()
-  await page.keyboard.press('Enter')
   const created = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' && /\/links$/.test(new URL(response.url()).pathname),
