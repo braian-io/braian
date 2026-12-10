@@ -25,7 +25,7 @@ async function pickCatalog(page: Page, name: RegExp) {
   await selector.click()
   const menu = page.getByTestId('catalog-selector-menu')
   await expect(menu).toBeVisible()
-  await menu.getByRole('option', { name }).click()
+  await menu.getByRole('menuitem', { name }).click()
   await expect(selector).toContainText(name)
 }
 

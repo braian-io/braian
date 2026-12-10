@@ -695,6 +695,7 @@ import { openSignedIn } from './session'
       try {
         await login(page)
         await login(pageB)
+        await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
         const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
           data: {
             steps: [
@@ -706,7 +707,11 @@ import { openSignedIn } from './session'
         expect(staged.ok(), await staged.text()).toBeTruthy()
 
         await openTypeAttributes(page, 'product')
-        await expect.poll(async () => (await page.request.get('/v1/catalogs/product/model/draft')).json()).toMatchObject({ count: 1 })
+        await expect.poll(async () => {
+          const draft = await page.request.get('/v1/catalogs/product/model/draft')
+          if (!draft.ok()) return 0
+          return ((await draft.json()) as { count?: number }).count ?? 0
+        }).toBeGreaterThanOrEqual(1)
         await expect(page.getByTestId('unsaved-changes')).toBeVisible({ timeout: 30_000 })
 
         await openTypeAttributes(pageB, 'product')

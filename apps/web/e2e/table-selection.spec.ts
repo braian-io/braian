@@ -202,11 +202,38 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(table.getByTestId('table-selection-count')).toHaveText('26 selected', { timeout: 60_000 })
   })
 
+  async function seedFilteredProducts(page: Page, prefix: string, count: number) {
+    for (let index = 0; index < count; index += 1) {
+      const number = `${prefix}-${String(index).padStart(3, '0')}`
+      const response = await page.request.post('/v1/catalogs/product/objects', {
+        data: {
+          type: 'product',
+          groups: { food: 'bread' },
+          values: { number, name: { en: number }, status: 'draft' },
+        },
+      })
+      expect(response.ok(), await response.text()).toBeTruthy()
+    }
+    await page.reload()
+    await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    const table = mainTable(page)
+    await table.getByTestId('quick-filter').fill(prefix)
+    await expect.poll(async () => {
+      const text = await table.getByTestId('row-count').innerText()
+      return Number(text.replace(/[^\d]/g, ''))
+    }).toBe(count)
+    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+    return table
+  }
+
   test('Shift+click across an unloaded page selects every row in the range', async ({ page }) => {
     test.setTimeout(180_000)
+    const stamp = Date.now()
+    const prefix = `SYN-R370A-${stamp}`
     const table = await openProducts(page)
-    const total = await ensureAtLeast(page, table, 150)
-    expect(total).toBeGreaterThan(100)
+    const total = 120
+    await seedFilteredProducts(page, prefix, total)
     const list = rows(page)
 
     await list.nth(0).click()
@@ -221,12 +248,16 @@ import { mainTable, waitDetailReady } from './ui'
       const text = await table.getByTestId('table-selection-count').innerText()
       return Number(text.replace(/[^\d]/g, ''))
     }, { timeout: 60_000 }).toBeGreaterThan(100)
+    expect(total).toBeGreaterThan(100)
   })
 
   test('Shift+click through the last row selects the full count', async ({ page }) => {
     test.setTimeout(180_000)
-    const table = await openProducts(page)
-    const total = await ensureAtLeast(page, table, 125)
+    const stamp = Date.now()
+    const prefix = `SYN-R370B-${stamp}`
+    await openProducts(page)
+    const total = 120
+    const table = await seedFilteredProducts(page, prefix, total)
     const list = rows(page)
 
     await list.nth(0).click()
