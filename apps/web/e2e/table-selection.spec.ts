@@ -174,6 +174,61 @@ import { mainTable, waitDetailReady } from './ui'
     }
   })
   
+  test('Shift+PageDown and Shift+click across unloaded pages select the full count', async ({ page }) => {
+    test.setTimeout(180_000)
+    const table = await openProducts(page)
+    const total = await ensureAtLeast(page, table, 210)
+    const list = rows(page)
+
+    await list.first().click()
+    await grid(page).focus()
+    for (let step = 0; step < 11; step += 1) {
+      await page.keyboard.press('Shift+PageDown')
+    }
+    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
+
+    await table.getByTestId('table-selection-clear').click()
+    await expect(table.getByTestId('table-selection-bar')).toHaveCount(0)
+
+    await list.first().click()
+    await list.last().scrollIntoViewIfNeeded()
+    await expect(list.last()).toBeVisible({ timeout: 60_000 })
+    await list.last().click({ modifiers: ['Shift'] })
+    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
+  })
+
+  test('Delete pressed during a delayed shift range load waits and then confirms every row', async ({ page }) => {
+    test.setTimeout(180_000)
+    const table = await openProducts(page)
+    const total = await ensureAtLeast(page, table, 210)
+    let slowPage2 = true
+
+    await page.route('**/v1/catalogs/**/search**', async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue()
+        return
+      }
+      if (slowPage2 && searchPage(route.request().url()) >= 2) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000))
+      }
+      await route.continue()
+    })
+
+    try {
+      await rows(page).first().click()
+      await grid(page).focus()
+      await page.keyboard.press('Shift+End')
+      await page.keyboard.press('Delete')
+      await expect(page.getByTestId('delete-object-dialog')).toHaveCount(0)
+      await expect(page.getByTestId('delete-object-dialog')).toBeVisible({ timeout: 60_000 })
+      await expect(page.getByTestId('delete-object-counts')).toContainText(`${total} objects`)
+      await page.getByTestId('cancel-delete-object').click()
+      slowPage2 = false
+    } finally {
+      await page.unroute('**/v1/catalogs/**/search**').catch(() => undefined)
+    }
+  })
+
   test('shift range across unloaded pages selects the full count and Ask agent caps at 200', async ({ page }) => {
     test.setTimeout(180_000)
     const table = await openProducts(page)
@@ -424,6 +479,31 @@ import { mainTable, waitDetailReady } from './ui'
     }
   })
   
+  test('Ask agent after Select all matching sends the all-matching scope', async ({ page }) => {
+    test.setTimeout(180_000)
+    const table = await openProducts(page)
+    const total = await ensureAtLeast(page, table, PAGE_SIZE + 10)
+    expect(total).toBeGreaterThan(PAGE_SIZE)
+
+    await selectAllMatching(page, table)
+
+    const ask = await routeAskAgent(page)
+    try {
+      await table.getByTestId('table-selection-ask-agent').click()
+      await expect(page.getByTestId('agent-view').last()).toBeVisible({ timeout: 30_000 })
+      const captured = ask.captured()
+      expect(captured).toBeTruthy()
+      expect(captured!.context.selectionAllMatching).toBe(true)
+      expect(captured!.context.selectionTotal).toBe(total)
+      expect(captured!.context.selection).toHaveLength(Math.min(total, 200))
+      if (total > 200) {
+        expect(captured!.context.selection).toHaveLength(200)
+      }
+    } finally {
+      await ask.stop()
+    }
+  })
+
   test('Ctrl+A after Select all matching scopes Ask agent to loaded rows only', async ({ page }) => {
     test.setTimeout(180_000)
     const table = await openProducts(page)
