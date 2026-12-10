@@ -537,6 +537,7 @@ export function ModelDraftHost() {
         setError('')
         void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
+        void queryClient.invalidateQueries({ queryKey: ['proposal'] })
         void api.get('/v1/me').then((me) => {
           const body = me as { user_id?: string }
           const userId = body.user_id ?? ''

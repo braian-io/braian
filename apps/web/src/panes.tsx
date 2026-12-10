@@ -5876,6 +5876,12 @@ export function ProposalView({ session }: { session: PanesSession }) {
     const first = rows.find((row) => row.status === 'open') ?? rows[0]
     if (first) session.setProposalId(String(first.id))
   }, [list.data, session])
+  useEffect(() => {
+    if (!session.proposalId || proposal.isPending) return
+    const status = proposal.data?.status
+    if (status == null || status === 'open') return
+    session.setProposalId(null)
+  }, [proposal.data?.status, proposal.isPending, session, session.proposalId])
   const rows = (proposal.data?.rows as Json[]) ?? []
   const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
   const loaded = useQueries({

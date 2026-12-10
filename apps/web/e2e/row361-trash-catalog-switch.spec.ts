@@ -1,6 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, waitDetailReady } from './ui'
+import { waitDetailReady } from './ui'
+
+const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 
 function urlParam(page: Page, name: string) {
   return new URL(page.url()).searchParams.get(name)
@@ -22,6 +24,66 @@ async function waitForCatalogs(page: Page) {
       return Array.isArray(response) && response.some((row) => row.key === 'item')
     }, { timeout: 30_000 })
     .toBe(true)
+}
+
+async function setupPeerWorkspace(page: Page, stamp: string, productNumber: string, articleNumber: string) {
+  const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{ id?: string; key?: string }>
+  const productCatalog = catalogs.find((row) => row.key === 'product')
+  expect(productCatalog?.id).toBeTruthy()
+
+  const productsId = crypto.randomUUID()
+  const detailId = crypto.randomUUID()
+  const name = `Row361 peer ${stamp}`
+  const created = await page.request.post('/v1/workspaces', {
+    data: {
+      name,
+      locked: false,
+      share_token: `row361-peer-${stamp}`,
+      layout: {
+        type: 'split',
+        dir: 'horizontal',
+        ratios: [0.55, 0.45],
+        children: [
+          { type: 'tabs', views: [productsId], active: 0 },
+          { type: 'tabs', views: [detailId], active: 0 },
+        ],
+      },
+    },
+  })
+  expect(created.ok(), await created.text()).toBeTruthy()
+  const workspaceId = ((await created.json()) as { id: string }).id
+  for (const view of [
+    {
+      id: productsId,
+      type: 'object_table',
+      title: 'Peer products',
+      pane: 'left',
+      position: 0,
+      state: {
+        columns: ['number', 'name', 'status'],
+        sort: 'number',
+        object_type: PRODUCT_TYPE_ID,
+        type_key: 'product',
+        catalogOverride: { catalogId: productCatalog?.id },
+      },
+    },
+    {
+      id: detailId,
+      type: 'object_detail',
+      title: 'Detail',
+      pane: 'right',
+      position: 0,
+      state: {},
+    },
+  ]) {
+    const response = await page.request.post('/v1/views', { data: { ...view, workspace_id: workspaceId } })
+    expect(response.ok(), `${view.title} ${await response.text()}`).toBeTruthy()
+  }
+  return { workspaceId, name, productsId, detailId, productNumber, articleNumber }
+}
+
+function pane(page: Page, viewId: string): Locator {
+  return page.locator(`[data-pane="${viewId}"]`)
 }
 
 async function pickCatalog(page: Page, name: RegExp) {
@@ -109,18 +171,22 @@ test('opening a linked peer switches the workspace catalog in the header and URL
   expect(article.ok(), await article.text()).toBeTruthy()
   const articleId = ((await article.json()) as { id: string }).id
 
+  const ctx = await setupPeerWorkspace(page, stamp, productNumber, articleNumber)
   try {
+    await page.reload()
+    await page.locator('nav.tabs').getByRole('button', { name: new RegExp(ctx.name) }).click()
     await pickCatalog(page, /^Product$/)
-    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
     await expect.poll(() => urlParam(page, 'catalog')).toBe('product')
-    const table = mainTable(page)
-    await table.getByTestId('quick-filter').fill(productNumber)
-    const row = table.getByTestId('object-row').filter({ hasText: productNumber }).first()
+
+    const products = pane(page, ctx.productsId)
+    await expect(products.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
+    await products.getByTestId('quick-filter').first().fill(productNumber)
+    const row = products.getByTestId('object-row').filter({ hasText: productNumber }).first()
     await expect(row).toBeVisible({ timeout: 60_000 })
     await row.click()
-    await waitDetailReady(page)
 
-    const detail = page.getByTestId('object-detail')
+    const detail = pane(page, ctx.detailId).getByTestId('object-detail')
+    await waitDetailReady(page, detail)
     await expect(detail.getByTestId('link-section').filter({ hasText: 'Articles' })).toBeVisible()
     await detail.getByTestId('add-link').first().click()
     const picker = page.getByTestId('link-picker')
@@ -142,6 +208,7 @@ test('opening a linked peer switches the workspace catalog in the header and URL
     await expect.poll(() => urlParam(page, 'catalog')).toBe('item')
     await expect(page.getByTestId('catalog-selector')).toContainText(/^Item$/)
   } finally {
+    await page.request.delete(`/v1/workspaces/${ctx.workspaceId}`).catch(() => undefined)
     await page.request.delete(`/v1/objects/${productId}`).catch(() => undefined)
     await page.request.delete(`/v1/objects/${articleId}`).catch(() => undefined)
   }

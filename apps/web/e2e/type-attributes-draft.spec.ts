@@ -721,11 +721,12 @@ import { openSignedIn } from './session'
         await pageB.getByTestId('palette-input').fill('Discard draft')
         await pageB.getByTestId('command-palette').locator('[data-value="model:discard"]').click()
 
-        await expect(page.getByTestId('proposal')).toHaveCount(0, { timeout: 30_000 })
-        const proposal = await page.request.get(`/v1/proposals/${proposalId}`)
-        expect(proposal.ok()).toBeTruthy()
-        const body = (await proposal.json()) as { status?: string }
-        expect(body.status).toBe('discarded')
+        await expect.poll(async () => {
+          const proposal = await page.request.get(`/v1/proposals/${proposalId}`)
+          if (!proposal.ok()) return ''
+          return ((await proposal.json()) as { status?: string }).status ?? ''
+        }, { timeout: 30_000 }).toBe('discarded')
+        await expect(page.getByTestId(`proposal-row-${proposalId}`)).toHaveCount(0, { timeout: 30_000 })
 
         await openTypeAttributes(page, 'product')
         await expect(page.getByTestId('model-pane-notice')).toContainText(
