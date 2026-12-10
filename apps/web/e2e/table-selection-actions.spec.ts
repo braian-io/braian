@@ -285,6 +285,8 @@ import { mainTable, waitDetailReady } from './ui'
         const body = await response.json() as { values?: { energy?: unknown } }
         expect(body.values?.energy).toBeUndefined()
       }
+      await page.getByTestId('set-field-dialog').getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.getByTestId('set-field-dialog')).toHaveCount(0)
     } finally {
       await page.unroute('**/v1/objects/**').catch(() => undefined)
     }

@@ -191,10 +191,11 @@ import { mainTable, waitDetailReady } from './ui'
     await table.getByTestId('table-selection-clear').click()
     await expect(table.getByTestId('table-selection-bar')).toHaveCount(0)
 
-    await list.first().click()
-    await list.last().scrollIntoViewIfNeeded()
-    await expect(list.last()).toBeVisible({ timeout: 60_000 })
-    await list.last().click({ modifiers: ['Shift'] })
+    await list.nth(0).click()
+    const last = list.nth(total - 1)
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeVisible({ timeout: 60_000 })
+    await last.click({ modifiers: ['Shift'] })
     await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
   })
 
