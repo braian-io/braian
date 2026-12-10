@@ -88,6 +88,21 @@ async function mapColumn(page: Page, index: number, query: string) {
   await expect(picker).toBeHidden()
 }
 
+async function openImportMappingsTable(page: Page) {
+  const mappingsLoaded = page.waitForResponse(
+    (response) => response.url().includes('/v1/catalogs/product/import-mappings') && response.request().method() === 'GET',
+  )
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('command-palette')).toBeVisible()
+  await page.getByTestId('palette-input').fill('Import mappings')
+  await page.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
+  const response = await mappingsLoaded
+  expect(response.ok()).toBeTruthy()
+  const table = page.getByTestId('import-mappings')
+  await expect(table).toBeVisible()
+  return table
+}
+
 async function closeImport(page: Page) {
   await page.getByTestId('import-screen').getByRole('button', { name: 'Close' }).click()
   const confirm = page.getByTestId('import-confirm')
@@ -246,20 +261,21 @@ test.describe('import mappings backlog 366', () => {
       const deniedDelete = await otherPage.request.delete(`/v1/catalogs/product/import-mappings/${mappingId}`)
       expect(deniedDelete.status()).toBe(403)
 
-      await otherPage.keyboard.press('Control+k')
-      await expect(otherPage.getByTestId('command-palette')).toBeVisible()
-      await otherPage.getByTestId('palette-input').fill('Import mappings')
-      await otherPage.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
-      await otherPage.locator('.pane-tab').filter({ hasText: 'Import mappings' }).first().click()
-      const table = otherPage.getByTestId('import-mappings')
-      await expect(table).toBeVisible({ timeout: 60_000 })
-      const row = table.locator('.standard-grid-row').filter({ hasText: name })
+      await otherPage.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+      await openImportMappingsTable(otherPage)
+      const listedForOther = (await (await otherPage.request.get('/v1/catalogs/product/import-mappings')).json()) as {
+        mappings?: Array<{ id?: string; can_edit?: boolean }>
+      }
+      const otherRow = listedForOther.mappings?.find((row) => row.id === mappingId)
+      expect(otherRow?.can_edit).toBe(false)
+
+      const row = otherPage.getByTestId(`import-mapping-${mappingId}`)
       await expect(row).toBeVisible()
       await expect(row.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0)
       await row.locator('[data-column="name"]').dblclick()
       await expect(otherPage.getByTestId('standard-cell-editor')).toHaveCount(0)
     } finally {
-      await otherContext.close()
+      await otherContext.close().catch(() => undefined)
       await page.keyboard.press('Control+k')
       await page.getByTestId('palette-input').fill('Import mappings')
       await page.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
