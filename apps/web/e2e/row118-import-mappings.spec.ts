@@ -247,6 +247,7 @@ test.describe('import mappings backlog 366', () => {
     expect(mappingId).toBeTruthy()
 
     await closeImport(page)
+    const workspaceName = (await page.locator('nav.tabs .tab.active').innerText()).trim().split('\n')[0]
 
     const otherContext = await browser.newContext({
       baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
@@ -261,7 +262,7 @@ test.describe('import mappings backlog 366', () => {
       const deniedDelete = await otherPage.request.delete(`/v1/catalogs/product/import-mappings/${mappingId}`)
       expect(deniedDelete.status()).toBe(403)
 
-      await otherPage.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+      await otherPage.locator('nav.tabs').getByRole('button', { name: workspaceName }).click()
       await openImportMappingsTable(otherPage)
       const listedForOther = (await (await otherPage.request.get('/v1/catalogs/product/import-mappings')).json()) as {
         mappings?: Array<{ id?: string; can_edit?: boolean }>
@@ -269,20 +270,17 @@ test.describe('import mappings backlog 366', () => {
       const otherRow = listedForOther.mappings?.find((row) => row.id === mappingId)
       expect(otherRow?.can_edit).toBe(false)
 
-      const row = otherPage.getByTestId(`import-mapping-${mappingId}`)
+      const row = otherPage.getByTestId('import-mappings').locator('.standard-grid-row').filter({ hasText: name })
       await expect(row).toBeVisible()
       await expect(row.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0)
       await row.locator('[data-column="name"]').dblclick()
       await expect(otherPage.getByTestId('standard-cell-editor')).toHaveCount(0)
     } finally {
       await otherContext.close().catch(() => undefined)
-      await page.keyboard.press('Control+k')
-      await page.getByTestId('palette-input').fill('Import mappings')
-      await page.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
-      const row = page.getByTestId('import-mappings').locator('.standard-grid-row').filter({ hasText: name })
-      if (await row.count()) {
-        await row.getByRole('button', { name: `Delete ${name}` }).click()
-        await page.getByTestId('confirm-delete-mapping').click()
+      try {
+        await page.request.delete(`/v1/catalogs/product/import-mappings/${mappingId}`)
+      } catch {
+        // The isolated database is dropped after this file.
       }
     }
   })
