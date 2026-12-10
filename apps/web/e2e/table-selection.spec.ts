@@ -26,6 +26,31 @@ import { mainTable, waitDetailReady } from './ui'
   function grid(page: Page) {
     return products(page).locator('.grid').first()
   }
+
+  async function scrollGridToRowIndex(table: ReturnType<typeof products>, index: number) {
+    const scrollGrid = table.locator('.grid').first()
+    await scrollGrid.evaluate((gridEl, targetIndex) => {
+      const head = gridEl.querySelector<HTMLElement>('.head')
+      const headHeight = head?.offsetHeight ?? 0
+      const viewport = Math.max(1, gridEl.clientHeight - headHeight)
+      gridEl.scrollTop = Math.max(0, targetIndex * 28 - viewport / 2)
+    }, index)
+  }
+
+  async function rowAtIndex(table: ReturnType<typeof products>, index: number) {
+    const row = table.locator(`[data-testid="object-row"][data-index="${index}"]`)
+    await expect
+      .poll(
+        async () => {
+          await scrollGridToRowIndex(table, index)
+          return row.count()
+        },
+        { timeout: 120_000 },
+      )
+      .toBeGreaterThan(0)
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    return row
+  }
   
   async function openProducts(page: Page) {
     await login(page)
@@ -194,9 +219,7 @@ import { mainTable, waitDetailReady } from './ui'
     await ensureAtLeast(page, table, 210)
 
     await table.locator('[data-testid="object-row"][data-index="0"]').click()
-    const target = table.locator('[data-testid="object-row"][data-index="100"]')
-    await target.scrollIntoViewIfNeeded()
-    await expect(target).toBeVisible({ timeout: 120_000 })
+    const target = await rowAtIndex(table, 100)
     await target.click({ modifiers: ['Shift'] })
     await expect(table.getByTestId('table-selection-count')).toHaveText('101 selected', { timeout: 120_000 })
   })
@@ -207,10 +230,7 @@ import { mainTable, waitDetailReady } from './ui'
     const total = await ensureAtLeast(page, table, 210)
 
     await table.locator('[data-testid="object-row"][data-index="0"]').click()
-    const lastIndex = total - 1
-    const lastRow = table.locator(`[data-testid="object-row"][data-index="${lastIndex}"]`)
-    await lastRow.scrollIntoViewIfNeeded()
-    await expect(lastRow).toBeVisible({ timeout: 120_000 })
+    const lastRow = await rowAtIndex(table, total - 1)
     await lastRow.click({ modifiers: ['Shift'] })
     await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 120_000 })
   })
