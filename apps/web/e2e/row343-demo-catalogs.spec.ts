@@ -63,7 +63,18 @@ test('product, item and supplier catalogs keep cross-catalog links', async ({ pa
 
 test('graph link articles picker lists items from the Item catalog', async ({ page }) => {
   test.setTimeout(180_000)
+  const stamp = Date.now().toString().slice(-6)
+  const articleNumber = `R343-A-${stamp}`
   await login(page)
+  const article = await page.request.post('/v1/catalogs/item/objects', {
+    data: {
+      type: 'article',
+      groups: { food: 'cheese' },
+      values: { number: articleNumber, name: { en: articleNumber }, status: 'draft' },
+    },
+  })
+  expect(article.ok(), await article.text()).toBeTruthy()
+  const articleId = ((await article.json()) as { id: string }).id
   await openDemoWorkspace(page, 'Products')
   const pane = page.locator('section.pane').filter({
     has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }),
@@ -92,10 +103,11 @@ test('graph link articles picker lists items from the Item catalog', async ({ pa
   await expect(picker).toBeVisible()
   await expect(picker.getByTestId('link-picker-relation')).toHaveText('Articles · From this object')
   const search = picker.getByTestId('link-search')
-  await search.fill('ART-CHED-400')
-  await expect(picker.getByRole('option').filter({ hasText: 'ART-CHED-400' })).toBeVisible()
+  await search.fill(articleNumber)
+  await expect(picker.getByRole('option').filter({ hasText: articleNumber })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(picker).toHaveCount(0)
+  await page.request.delete(`/v1/objects/${articleId}`)
 })
 
 test('item group chips filter the articles table', async ({ page }) => {

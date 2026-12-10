@@ -108,9 +108,10 @@ async function chooseRejectedType(page: Page, typeKey: string) {
   const type = page.getByTestId('import-type')
   await expect(type).toBeVisible()
   expect(await type.inputValue()).not.toBe(typeKey)
-  const remap = page.waitForResponse((response) => response.url().includes('/remap') && response.status() === 422)
   await type.selectOption(typeKey)
-  await remap
+  await expect(page.getByTestId('import-mapping-error')).toContainText(/catalog is bound to article/i, {
+    timeout: 60_000,
+  })
 }
 
 async function dismissImportIfOpen(page: Page) {
@@ -235,7 +236,7 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   const beforeSave = await page.request.get(`/v1/catalogs/${product.key}/objects?type=product&q=${productKey}`)
   expect(beforeSave.ok(), await beforeSave.text()).toBeTruthy()
   expect(await beforeSave.text()).not.toContain(productKey)
-  await closeFinishedImport(page)
+  await dismissImportIfOpen(page)
 })
 
 test('import rejects Product rows while the Item catalog is selected', async ({ page }) => {

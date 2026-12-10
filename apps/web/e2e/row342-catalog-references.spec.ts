@@ -175,9 +175,17 @@ async function linkArticleFromDetail(page: Page, detailId: string, articleNumber
 }
 
 async function openRefsWorkspace(page: Page, name: string) {
-  const tab = page.locator('nav.tabs').getByRole('button', { name, exact: true })
-  await expect(tab).toBeVisible({ timeout: 30_000 })
-  await tab.click()
+  await page.keyboard.press('Control+K')
+  const palette = page.getByTestId('command-palette')
+  await expect(palette).toBeVisible()
+  await page.getByTestId('palette-input').fill('Open workspace')
+  await palette.getByRole('option', { name: /^Open workspace/ }).first().click()
+  await page.getByTestId('palette-input').fill(name)
+  const hit = palette.locator('.hit').filter({ hasText: name }).first()
+  await expect(hit).toBeVisible({ timeout: 60_000 })
+  await hit.click()
+  await expect(palette).toHaveCount(0)
+  await expect(page.getByTestId('dock')).toBeVisible()
 }
 
 test('a peer view and detail follow a link into another catalog', async ({ page }) => {

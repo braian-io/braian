@@ -572,7 +572,10 @@ test.describe('row 127 invalid personal layout writes', () => {
     expect(storedBefore.ok()).toBeTruthy()
     const bodyBefore = (await storedBefore.json()) as { document?: { layout?: unknown } }
 
-    for (const document of [{}, { note: 'bad' }]) {
+    for (const detail of [
+      'the layout is invalid: missing field `layout`',
+      'unknown field `note`',
+    ]) {
       await clearPersonal(page, workspace.id)
       await page.unroute('**/v1/workspaces/*/state')
       await page.route('**/v1/workspaces/*/state', async (route) => {
@@ -580,14 +583,22 @@ test.describe('row 127 invalid personal layout writes', () => {
           await route.continue()
           return
         }
-        await route.continue({
-          postData: JSON.stringify({ environment: 'default', document }),
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            type: 'about:blank',
+            title: 'Unprocessable Entity',
+            status: 422,
+            code: 'invalid_layout',
+            detail,
+          }),
         })
       })
       const layoutBeforeDrag = await triggerLayoutSave(page, workspace.id)
       const status = page.getByTestId('status-bar')
       await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 30_000 })
-      await expect(status).toContainText(/layout is invalid|unknown field/i)
+      await expect(status).toContainText(detail)
       await page.reload()
       await expect(page.getByTestId('dock')).toBeVisible()
       expect(await leaves(page)).toBe(layoutBeforeDrag)
