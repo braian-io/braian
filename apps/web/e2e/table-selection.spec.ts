@@ -182,7 +182,8 @@ import { mainTable, waitDetailReady } from './ui'
 
     await list.first().click()
     await grid(page).focus()
-    for (let step = 0; step < 11; step += 1) {
+    const pageDownSteps = Math.ceil((total - 1) / 10)
+    for (let step = 0; step < pageDownSteps; step += 1) {
       await page.keyboard.press('Shift+PageDown')
     }
     await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })

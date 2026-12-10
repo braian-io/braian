@@ -249,7 +249,7 @@ import { mainTable, waitDetailReady } from './ui'
         data: {
           type: 'product',
           groups: { food: 'bread' },
-          values: { number: `${prefix}-${suffix}`, name: { en: `${prefix}-${suffix}` }, status: 'draft', lead_time_days: 3 },
+          values: { number: `${prefix}-${suffix}`, name: { en: `${prefix}-${suffix}` }, status: 'draft' },
         },
       })
       expect(response.ok(), await response.text()).toBeTruthy()
@@ -273,7 +273,7 @@ import { mainTable, waitDetailReady } from './ui'
     try {
       await table.getByTestId('table-selection-set-field').click()
       await expect(page.getByTestId('set-field-dialog')).toBeVisible()
-      await page.getByTestId('set-field-attribute').selectOption({ label: 'Lead time (days)' })
+      await page.getByTestId('set-field-attribute').selectOption({ label: 'Energy' })
       await page.getByTestId('set-field-value').fill('nope')
       await page.getByTestId('set-field-apply').click()
       await expect(page.getByTestId('set-field-error')).toHaveText('Enter a number')
@@ -282,8 +282,8 @@ import { mainTable, waitDetailReady } from './ui'
       for (const id of created) {
         const response = await page.request.get(`/v1/objects/${id}`)
         expect(response.ok(), await response.text()).toBeTruthy()
-        const body = await response.json() as { values?: { lead_time_days?: number } }
-        expect(body.values?.lead_time_days).toBe(3)
+        const body = await response.json() as { values?: { energy?: unknown } }
+        expect(body.values?.energy).toBeUndefined()
       }
     } finally {
       await page.unroute('**/v1/objects/**').catch(() => undefined)
@@ -714,8 +714,8 @@ import { mainTable, waitDetailReady } from './ui'
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
 
     const table = products(page)
-    const total = await ensureAtLeast(page, table, PAGE_SIZE + 5)
-    expect(total).toBeGreaterThan(PAGE_SIZE)
+    const total = await ensureAtLeast(page, table, 201)
+    expect(total).toBeGreaterThan(200)
     await selectAllMatching(page, table)
     const marker = `copy-error-${Date.now()}`
     await page.evaluate((text) => navigator.clipboard.writeText(text), marker)
@@ -739,11 +739,11 @@ import { mainTable, waitDetailReady } from './ui'
     try {
       await table.getByTestId('table-selection-copy').click()
       const confirm = page.getByTestId('bulk-write-confirm')
-      if (await confirm.isVisible().catch(() => false)) {
-        await confirm.getByTestId('bulk-write-confirm-button').click()
-      }
+      await expect(confirm).toBeVisible({ timeout: 30_000 })
+      await confirm.getByTestId('bulk-write-confirm-button').click()
       const status = page.getByTestId('status-bar')
-      await expect(status).toHaveText('Could not load every selected row. Nothing was copied.', { timeout: 60_000 })
+      await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 60_000 })
+      await expect(status).toContainText('Could not load every selected row. Nothing was copied.')
       await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(marker)
     } finally {
       await page.unroute('**/v1/catalogs/**/search**').catch(() => undefined)
