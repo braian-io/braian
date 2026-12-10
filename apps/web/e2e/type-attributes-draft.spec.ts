@@ -708,12 +708,12 @@ import { openSignedIn } from './session'
       await review.getByRole('button', { name: 'Cancel' }).click()
       await expect(page.getByTestId('unsaved-changes')).toBeVisible()
 
-      await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
+      await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
       const leave = page.getByTestId('model-table-leave-dialog')
       await expect(leave).toBeVisible()
       await leave.getByTestId('model-table-leave-discard').click()
       await expect(leave).toHaveCount(0)
-      await expect(page.locator('nav.tabs .tab.active', { hasText: /^Items/ })).toBeVisible()
+      await expect(page.locator('nav.tabs .tab.active', { hasText: /^Products/ })).toBeVisible()
 
       const draft = await page.request.get('/v1/catalogs/product/model/draft')
       const body = draft.ok() ? (await draft.json()) as { count?: number } : { count: 0 }
