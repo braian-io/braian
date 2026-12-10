@@ -329,6 +329,7 @@ import { mainTable, waitDetailReady } from './ui'
     }
   
     await page.locator(`#object-row-${created[0]}`).click()
+    await page.locator('[data-view-type="object_detail"]').first().click()
     await waitDetailReady(page)
     await page.getByRole('button', { name: 'History' }).click()
     const history = page.getByTestId('history')
