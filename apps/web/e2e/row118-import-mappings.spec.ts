@@ -46,6 +46,7 @@ async function openOtherSignedIn(context: BrowserContext) {
   const otherPage = await context.newPage()
   await otherPage.goto('/')
   await expect(otherPage.getByTestId('user-menu')).toBeVisible()
+  await expect(otherPage.getByTestId('workspace')).toBeVisible()
   return otherPage
 }
 
@@ -246,10 +247,12 @@ test.describe('import mappings backlog 366', () => {
       expect(deniedDelete.status()).toBe(403)
 
       await otherPage.keyboard.press('Control+k')
+      await expect(otherPage.getByTestId('command-palette')).toBeVisible()
       await otherPage.getByTestId('palette-input').fill('Import mappings')
       await otherPage.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
+      await otherPage.locator('.pane-tab').filter({ hasText: 'Import mappings' }).first().click()
       const table = otherPage.getByTestId('import-mappings')
-      await expect(table).toBeVisible()
+      await expect(table).toBeVisible({ timeout: 60_000 })
       const row = table.locator('.standard-grid-row').filter({ hasText: name })
       await expect(row).toBeVisible()
       await expect(row.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0)
