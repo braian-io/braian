@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
@@ -13,22 +13,22 @@ function ensureOtherEditorUser() {
   if (!url) return
   const demo = demoCredentials()
   const email = demo.email.replace(/'/g, "''")
-  const sql = `
-WITH demo AS (
-  SELECT password_hash FROM users WHERE email = '${email}' LIMIT 1
-),
-ins AS (
-  INSERT INTO principals (id, kind, name)
-  SELECT gen_random_uuid(), 'human', 'E2E Import Other'
-  WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = '${OTHER_EDITOR.email}')
-  RETURNING id
-)
-INSERT INTO users (id, principal_id, email, password_hash, role, display_name)
-SELECT gen_random_uuid(), ins.id, '${OTHER_EDITOR.email}', demo.password_hash, 'editor', 'E2E Import Other'
-FROM demo, ins
-ON CONFLICT (email) DO NOTHING;
-`
-  execSync(`psql ${JSON.stringify(url)} -v ON_ERROR_STOP=1 -c ${JSON.stringify(sql)}`, { stdio: 'pipe' })
+  const sql = [
+    'WITH demo AS (',
+    `SELECT password_hash FROM users WHERE email = '${email}' LIMIT 1`,
+    '),',
+    'ins AS (',
+    'INSERT INTO principals (id, kind, name)',
+    "SELECT gen_random_uuid(), 'human', 'E2E Import Other'",
+    `WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = '${OTHER_EDITOR.email}')`,
+    'RETURNING id',
+    ')',
+    'INSERT INTO users (id, principal_id, email, password_hash, role, display_name)',
+    `SELECT gen_random_uuid(), ins.id, '${OTHER_EDITOR.email}', demo.password_hash, 'editor', 'E2E Import Other'`,
+    'FROM demo, ins',
+    'ON CONFLICT (email) DO NOTHING',
+  ].join(' ')
+  execFileSync('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-c', sql, url], { stdio: 'pipe' })
 }
 
 const csv = {
