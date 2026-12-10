@@ -143,6 +143,57 @@ async fn save_source(app: &axum::Router, key: &str) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+async fn commit_catalog(app: &axum::Router, step: &Value) -> (StatusCode, Value) {
+    let (status, defs) = call(app, "GET", "/v1/definitions", Some(HUMAN), None).await;
+    assert_eq!(status, StatusCode::OK, "{defs}");
+    let base = defs["model_revision"].as_u64().unwrap_or(0);
+    let body = json!({ "base_revision": base, "steps": [step] }).to_string();
+    call(app, "POST", "/v1/model/commit", Some(HUMAN), Some(&body)).await
+}
+
+#[tokio::test]
+async fn catalog_key_with_underscore_is_reachable_on_scoped_data_routes() {
+    let (_db, app) = app().await;
+    let key = "test_a";
+    let (status, saved) = commit_catalog(
+        &app,
+        &catalog_step(key, None, "Test underscore", Some("item")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["applied"], true);
+    let (status, listed) = call(&app, "GET", "/v1/catalogs", Some(HUMAN), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert!(
+        listed.as_array().unwrap().iter().any(|row| row["key"] == key),
+        "{listed}"
+    );
+    let (status, defs) = call(
+        &app,
+        "GET",
+        &format!("/v1/catalogs/{key}/definitions"),
+        Some(HUMAN),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{defs}");
+    let (status, created) = call(
+        &app,
+        "POST",
+        &format!("/v1/catalogs/{key}/objects"),
+        Some(HUMAN),
+        Some(
+            r#"{
+                "type": "item",
+                "groups": { "assortment": "root" },
+                "values": { "sku": "SKU-USCORE", "name": { "sv": "Underscore" } }
+            }"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+}
+
 #[tokio::test]
 async fn master_key_change_is_rejected_on_the_draft_and_on_accept() {
     let (_db, app) = app().await;

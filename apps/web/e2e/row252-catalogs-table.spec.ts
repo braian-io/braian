@@ -108,6 +108,17 @@ test('catalogs table creates, renames and deletes a source catalog', async ({ pa
   }
 })
 
+test('new catalog row shows no validation until a cell is edited', async ({ page }) => {
+  await login(page)
+  const table = await openCatalogsTable(page)
+  await table.getByTestId('table-add-row').click()
+  const draftRow = table.locator('[data-row-id^="catalog-new-"]').last()
+  await expect(draftRow).toBeVisible()
+  await expect(draftRow.locator('[data-column="name"]').getByTestId('cell-save-state')).toHaveCount(0)
+  await expect(draftRow.locator('[data-column="key"]').getByTestId('cell-save-state')).toHaveCount(0)
+  await expect(draftRow.locator('[data-column="type"]').getByTestId('cell-save-state')).toHaveCount(0)
+})
+
 test('catalogs table blocks a new catalog without a type', async ({ page }) => {
   const suffix = Date.now().toString(36)
   const key = `e2enotype${suffix}`
@@ -131,8 +142,64 @@ test('catalogs table blocks a new catalog without a type', async ({ page }) => {
 
   const typeCell = draftRow.locator('[data-column="type"]')
   await expect(typeCell.getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
-  await expect(typeCell.getByTestId('cell-save-state')).toContainText('Choose an object type for this catalog.')
+  const typeError = typeCell.getByTestId('cell-save-state').getByRole('alert')
+  await expect(typeError).toHaveText('Choose an object type for this catalog.')
+  await expect(typeError).toHaveAttribute('title', 'Choose an object type for this catalog.')
+  await expect(typeCell.getByTestId('cell-save-retry')).toBeVisible()
+  const errorBox = await typeError.boundingBox()
+  const retryBox = await typeCell.getByTestId('cell-save-retry').boundingBox()
+  expect(errorBox).toBeTruthy()
+  expect(retryBox).toBeTruthy()
+  if (errorBox && retryBox) {
+    expect(errorBox.x + errorBox.width).toBeLessThanOrEqual(retryBox.x + 2)
+  }
 
   const catalogs = (await (await page.request.get('/v1/catalogs')).json()) as Array<{ key?: string }>
   expect(catalogs.some((entry) => entry.key === key)).toBe(false)
+})
+
+test('catalog created in the table works for definitions, search and objects', async ({ page }) => {
+  test.setTimeout(180_000)
+  const suffix = Date.now().toString(36)
+  const key = `test_a_${suffix}`
+  const name = `E2E underscore ${suffix}`
+
+  await login(page)
+  const table = await openCatalogsTable(page)
+
+  try {
+    await table.getByTestId('table-add-row').click()
+    const draftRow = table.locator('[data-row-id^="catalog-new-"]').last()
+    await fillCell(page, table, draftRow, 'key', key)
+    await editCell(page, table, draftRow, 'type', 'product')
+    let row = table.locator(`[data-testid="catalog-row"][data-key="${key}"]`)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    await row.click()
+    await command(page, 'Rename catalog')
+    await editCell(page, table, row, 'name', name)
+
+    const objectNumber = `R372OBJ-${suffix}`
+    const defs = await page.request.get(`/v1/catalogs/${key}/definitions`)
+    expect(defs.ok(), await defs.text()).toBeTruthy()
+    const created = await page.request.post(`/v1/catalogs/${key}/objects`, {
+      data: {
+        type: 'product',
+        groups: { food: 'bread' },
+        values: { number: objectNumber, name: { en: name }, status: 'draft' },
+      },
+    })
+    expect(created.ok(), await created.text()).toBeTruthy()
+    const searchAfter = await page.request.get(`/v1/catalogs/${key}/search?q=${encodeURIComponent(objectNumber)}`)
+    expect(searchAfter.ok(), await searchAfter.text()).toBeTruthy()
+
+    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+    const selector = page.getByTestId('catalog-selector')
+    await selector.click()
+    await page.getByTestId('catalog-selector-menu').getByRole('menuitem', { name }).click()
+    const products = page.getByTestId('object-table').first()
+    await products.getByTestId('quick-filter').first().fill(objectNumber)
+    await expect(products.getByTestId('object-row').filter({ hasText: objectNumber })).toBeVisible({ timeout: 60_000 })
+  } finally {
+    await deleteCatalog(page, key).catch(() => undefined)
+  }
 })
