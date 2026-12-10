@@ -165,7 +165,7 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
     await mapColumn(page, 0, 'number')
     await mapColumn(page, 1, 'name')
-    await mapColumn(page, 2, 'Colour')
+    await mapColumn(page, 2, 'color')
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
