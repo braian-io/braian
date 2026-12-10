@@ -62,14 +62,12 @@ async function setupWorkspace(page: Page, stamp: string) {
   expect(article.ok(), await article.text()).toBeTruthy()
   const articleId = (await article.json()).id as string
 
-  const workspaceId = crypto.randomUUID()
   const productsId = crypto.randomUUID()
   const articlesId = crypto.randomUUID()
   const detailId = crypto.randomUUID()
   const name = `Catalog refs ${stamp}`
   const created = await page.request.post('/v1/workspaces', {
     data: {
-      id: workspaceId,
       name,
       locked: false,
       share_token: `refs-${stamp}`,
@@ -86,6 +84,7 @@ async function setupWorkspace(page: Page, stamp: string) {
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
+  const workspaceId = ((await created.json()) as { id: string }).id
   const views = [
     {
       id: productsId,
@@ -175,16 +174,10 @@ async function linkArticleFromDetail(page: Page, detailId: string, articleNumber
 }
 
 async function openRefsWorkspace(page: Page, name: string) {
-  await page.keyboard.press('Control+K')
-  const palette = page.getByTestId('command-palette')
-  await expect(palette).toBeVisible()
-  await page.getByTestId('palette-input').fill('Open workspace')
-  await palette.getByRole('option', { name: /^Open workspace/ }).first().click()
-  await page.getByTestId('palette-input').fill(name)
-  const hit = palette.locator('.hit').filter({ hasText: name }).first()
-  await expect(hit).toBeVisible({ timeout: 60_000 })
-  await hit.click()
-  await expect(palette).toHaveCount(0)
+  const tab = page.locator('nav.tabs button.tab', { hasText: name })
+  await expect(tab).toBeVisible({ timeout: 60_000 })
+  await tab.click()
+  await expect(tab).toHaveClass(/active/)
   await expect(page.getByTestId('dock')).toBeVisible()
 }
 

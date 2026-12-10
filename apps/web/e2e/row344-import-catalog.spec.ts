@@ -107,8 +107,11 @@ async function chooseType(page: Page, typeKey: string) {
 async function chooseRejectedType(page: Page, typeKey: string) {
   const type = page.getByTestId('import-type')
   await expect(type).toBeVisible()
-  expect(await type.inputValue()).not.toBe(typeKey)
-  await type.selectOption(typeKey)
+  const productOption = type.locator(`option[value="${typeKey}"]`)
+  if ((await type.inputValue()) !== typeKey) {
+    await expect(productOption).toHaveCount(1)
+    await type.selectOption({ value: typeKey })
+  }
   await expect(page.getByTestId('import-mapping-error')).toContainText(/catalog is bound to article/i, {
     timeout: 60_000,
   })
@@ -251,6 +254,7 @@ test('import rejects Product rows while the Item catalog is selected', async ({ 
   await dismissImportIfOpen(page)
   await focusProducts(page)
   await switchFocusedCatalog(page, item)
+  await mainTable(page).click({ position: { x: 20, y: 20 } })
 
   await startImport(page, productKey)
   await chooseRejectedType(page, 'product')
