@@ -330,9 +330,9 @@ fn catalog_prefix(path: &str) -> Option<(String, String)> {
     let rest = path.strip_prefix("/v1/catalogs/")?;
     let (key, tail) = rest.split_once('/')?;
     if key.is_empty()
-        || !key.chars().all(|ch| {
-            ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'
-        })
+        || !key
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
     {
         return None;
     }

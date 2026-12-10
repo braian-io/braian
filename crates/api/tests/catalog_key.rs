@@ -165,7 +165,11 @@ async fn catalog_key_with_underscore_is_reachable_on_scoped_data_routes() {
     let (status, listed) = call(&app, "GET", "/v1/catalogs", Some(HUMAN), None).await;
     assert_eq!(status, StatusCode::OK, "{listed}");
     assert!(
-        listed.as_array().unwrap().iter().any(|row| row["key"] == key),
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["key"] == key),
         "{listed}"
     );
     let (status, defs) = call(

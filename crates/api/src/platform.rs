@@ -2414,13 +2414,11 @@ fn compact_ui_context(context: &Value) -> Value {
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    let selection_total = context
-        .get("selectionTotal")
-        .and_then(|value| {
-            value
-                .as_u64()
-                .or_else(|| value.as_i64().and_then(|n| u64::try_from(n).ok()))
-        });
+    let selection_total = context.get("selectionTotal").and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_i64().and_then(|n| u64::try_from(n).ok()))
+    });
     let selection_all_matching = context
         .get("selectionAllMatching")
         .and_then(Value::as_bool)
@@ -2613,7 +2611,9 @@ fn format_selection(items: &[Value], snapshot: &Value) -> String {
         filter
     };
     if all_matching {
-        let mut parts = vec![format!("All {total} rows matching the current table scope are selected.")];
+        let mut parts = vec![format!(
+            "All {total} rows matching the current table scope are selected."
+        )];
         if !q.is_empty() {
             parts.push(format!("Search: {q}."));
         }
@@ -9968,11 +9968,11 @@ mod tests {
         assert_eq!(snapshot["selectionTotal"], 404);
         assert_eq!(snapshot["q"], "tents");
         assert_eq!(snapshot["filterExpression"], "status:=active");
-        assert_eq!(snapshot["selection"].as_array().unwrap().len(), AGENT_SELECTION_CAP);
-        let reply = format_selection(
-            snapshot["selection"].as_array().unwrap(),
-            &snapshot,
+        assert_eq!(
+            snapshot["selection"].as_array().unwrap().len(),
+            AGENT_SELECTION_CAP
         );
+        let reply = format_selection(snapshot["selection"].as_array().unwrap(), &snapshot);
         assert!(reply.contains("404"), "{reply}");
         assert!(reply.contains("status:=active"), "{reply}");
         assert!(reply.contains("tents"), "{reply}");
