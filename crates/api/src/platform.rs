@@ -2308,6 +2308,9 @@ fn clip(text: &str, max: usize) -> String {
     clipped
 }
 
+/// Matches `AGENT_SELECTION_CAP` in the web UI context.
+const AGENT_SELECTION_CAP: usize = 200;
+
 fn empty_ui_context() -> Value {
     json!({
         "workspace": null,
@@ -2315,6 +2318,8 @@ fn empty_ui_context() -> Value {
         "focused": null,
         "selection": [],
         "filter": "",
+        "q": "",
+        "filterExpression": "",
         "sort": "",
         "columns": [],
         "language": "",
@@ -2404,11 +2409,20 @@ fn compact_ui_context(context: &Value) -> Value {
         .map(|items| {
             items
                 .iter()
-                .take(24)
+                .take(AGENT_SELECTION_CAP)
                 .filter_map(compact_selected)
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    let selection_total = context.get("selectionTotal").and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_i64().and_then(|n| u64::try_from(n).ok()))
+    });
+    let selection_all_matching = context
+        .get("selectionAllMatching")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let columns = context
         .get("columns")
         .and_then(Value::as_array)
@@ -2425,17 +2439,26 @@ fn compact_ui_context(context: &Value) -> Value {
     } else {
         "en"
     };
-    json!({
+    let mut snapshot = json!({
         "workspace": workspace,
         "panes": panes,
         "focused": focused,
         "selection": selection,
         "filter": field_text(context, "filter", 200),
+        "q": field_text(context, "q", 200),
+        "filterExpression": field_text(context, "filterExpression", 400),
         "sort": field_text(context, "sort", 120),
         "columns": columns,
         "language": field_text(context, "language", 16),
         "uiLocale": ui_locale,
-    })
+    });
+    if let Some(total) = selection_total.filter(|total| *total > 0) {
+        snapshot["selectionTotal"] = json!(total);
+    }
+    if selection_all_matching {
+        snapshot["selectionAllMatching"] = json!(true);
+    }
+    snapshot
 }
 
 fn latest_user_text(messages: &[Value]) -> String {
@@ -2463,7 +2486,7 @@ To add or remove products in a manual selection, call assortment_add_members or 
 Answer in the same language as the person's latest message, whatever it is. Never refuse or stall because of language. \
 For a clear edit, such as renaming the selected object, call propose_change immediately with the fields to change. Put a display name in values.name as a language map in the data language from the snapshot, unless the person names another language. Do not change number, key, or id unless the person asked to change that identifier. Proposals are already approved in the UI, so never ask whether you should create one or wait for permission. \
 Call ask_person only when a real decision is missing, such as which of several ambiguous fields to use. Do not guess and do not use it to confirm an obvious action. \
-The UI snapshot is the current screen: workspace, open panes with their types, focused pane, selected objects (id, key, name, type, version), active filter and sort, the open table's columns (id, header, hidden), the data language (`language`), and the UI language (`uiLocale`, en or sv). Call ui_set_language with {{\"locale\": \"sv\"}} or {{\"locale\": \"en\"}} to change the UI language. Do not translate product values when the UI language changes. \
+The UI snapshot is the current screen: workspace, open panes with their types, focused pane, selected objects (id, key, name, type, version), active filter and sort, the quick search (`q`), the structured filter (`filterExpression`, else `filter`), `selectionTotal` and `selectionAllMatching` when the person chose Select all matching (the `selection` array is only a sample, capped at 200 rows), the open table's columns (id, header, hidden), the data language (`language`), and the UI language (`uiLocale`, en or sv). Call ui_set_language with {{\"locale\": \"sv\"}} or {{\"locale\": \"en\"}} to change the UI language. Do not translate product values when the UI language changes. \
 To hide or show a column, call ui_hide_column or ui_show_column with {{\"column\": id}}. \
 To move a column, call ui_move_column with {{\"column\": id, \"direction\": \"left\" or \"right\", \"viewId\": focused pane id}}. \
 Answer questions about the selection, the open views, or the workspace from that snapshot. Do not call search or list_objects for those questions, and do not ask for a screenshot. \
@@ -2567,7 +2590,53 @@ fn object_label(item: &Value) -> String {
     }
 }
 
-fn format_selection(items: &[Value]) -> String {
+fn format_selection(items: &[Value], snapshot: &Value) -> String {
+    let all_matching = snapshot
+        .get("selectionAllMatching")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let total = snapshot
+        .get("selectionTotal")
+        .and_then(|value| {
+            value
+                .as_u64()
+                .or_else(|| value.as_i64().and_then(|n| u64::try_from(n).ok()))
+        })
+        .unwrap_or(items.len() as u64);
+    let q = field_text(snapshot, "q", 200);
+    let filter = field_text(snapshot, "filterExpression", 400);
+    let filter = if filter.is_empty() {
+        field_text(snapshot, "filter", 200)
+    } else {
+        filter
+    };
+    if all_matching {
+        let mut parts = vec![format!(
+            "All {total} rows matching the current table scope are selected."
+        )];
+        if !q.is_empty() {
+            parts.push(format!("Search: {q}."));
+        }
+        if !filter.is_empty() {
+            parts.push(format!("Filter: {filter}."));
+        }
+        if !items.is_empty() {
+            let sample = items
+                .iter()
+                .take(3)
+                .map(object_label)
+                .filter(|label| !label.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            if !sample.is_empty() {
+                parts.push(format!(
+                    "Sample of {} ids in the snapshot: {sample}.",
+                    items.len()
+                ));
+            }
+        }
+        return parts.join(" ");
+    }
     if items.is_empty() {
         return "Nothing is selected.".to_owned();
     }
@@ -2579,6 +2648,9 @@ fn format_selection(items: &[Value]) -> String {
     let joined = labels.join(", ");
     if items.len() == 1 {
         return format!("{joined} is selected.");
+    }
+    if total > items.len() as u64 {
+        return format!("Selected {total} rows. Snapshot shows: {joined}.");
     }
     format!("Selected: {joined}.")
 }
@@ -2593,7 +2665,8 @@ fn selection_reply(messages: &[Value], context: &Value) -> Option<String> {
         return None;
     }
     let snapshot = compact_ui_context(context);
-    Some(format_selection(&selection_items(&snapshot)))
+    let items = selection_items(&snapshot);
+    Some(format_selection(&items, &snapshot))
 }
 
 fn context_tool_result(name: &str, args: &Value, injected: Option<&Value>) -> Option<Value> {
@@ -9869,6 +9942,40 @@ mod tests {
         assert_eq!(screen["columns"][1]["id"], "status");
         assert_eq!(screen["columns"][1]["hidden"], true);
         assert_eq!(compact_ui_context(&Value::Null)["columns"], json!([]));
+    }
+
+    #[test]
+    fn compact_ui_context_keeps_all_matching_scope_and_caps_selection_sample() {
+        let mut selection = Vec::new();
+        for index in 0..250 {
+            selection.push(json!({
+                "id": format!("id-{index}"),
+                "key": format!("K-{index}"),
+                "name": format!("Row {index}"),
+                "type": "product",
+            }));
+        }
+        let context = json!({
+            "selection": selection,
+            "selectionAllMatching": true,
+            "selectionTotal": 404,
+            "q": "tents",
+            "filterExpression": "status:=active",
+            "filter": "legacy",
+        });
+        let snapshot = compact_ui_context(&context);
+        assert_eq!(snapshot["selectionAllMatching"], true);
+        assert_eq!(snapshot["selectionTotal"], 404);
+        assert_eq!(snapshot["q"], "tents");
+        assert_eq!(snapshot["filterExpression"], "status:=active");
+        assert_eq!(
+            snapshot["selection"].as_array().unwrap().len(),
+            AGENT_SELECTION_CAP
+        );
+        let reply = format_selection(snapshot["selection"].as_array().unwrap(), &snapshot);
+        assert!(reply.contains("404"), "{reply}");
+        assert!(reply.contains("status:=active"), "{reply}");
+        assert!(reply.contains("tents"), "{reply}");
     }
 
     #[test]

@@ -772,12 +772,15 @@ export function StandardEditableTable<T extends { id: string }>({
       const saveNote = directSave ?? orderSave
       const rowHasSaveNote = columns.some((item) => cellSave[cellKey(row.id, item.id)])
         || cellSave[cellKey(row.id, 'order')] !== undefined
+      const baseRow = rows.find((item) => item.id === row.id)
+      const draftRow = draftRows[row.id]
       const restoredUnsaved = !saveNote
         && !rowHasSaveNote
         && autosave
         && columns[0]?.id === column.id
-        && Boolean(draftRows[row.id])
-        && rows.some((item) => item.id === row.id)
+        && Boolean(draftRow)
+        && baseRow !== undefined
+        && !sameRow(baseRow, draftRow)
       const retrySave = () => {
         if (orderSave?.state === 'error' && onReorder) {
           noteSave(row.id, 'order', 'saving')
@@ -952,7 +955,13 @@ export function StandardEditableTable<T extends { id: string }>({
           ) : null}
           {saveNote?.state === 'error' || restoredUnsaved ? (
             <span className="cell-save-note" data-testid="cell-save-state" data-state="error">
-              <span className="cell-edit-error" role="alert">{saveNote?.message || copy.validation}</span>
+              <span
+                className="cell-edit-error"
+                role="alert"
+                title={saveNote?.message || copy.validation}
+              >
+                {saveNote?.message || copy.validation}
+              </span>
               <Button type="button" variant="ghost" data-testid="cell-save-retry" onClick={(event) => { event.stopPropagation(); retrySave() }}>
                 {copy.agentRetry}
               </Button>
