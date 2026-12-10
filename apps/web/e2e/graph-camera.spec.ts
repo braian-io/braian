@@ -1026,6 +1026,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
   async function expectMenuHugs(page: Page, nodeId: string, expected: string[]) {
     const marker = await nodeMarker(page, nodeId)
+    await waitCameraStill(page)
     await page.mouse.click(marker.x, marker.y, { button: 'right' })
     const entries = await menuEntries(page)
     expect(entries, `${nodeId} right-click menu`).toEqual(expected)
@@ -1238,6 +1239,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await page.getByRole('button', { name: 'Open full size', exact: true }).click()
     await expect(page.getByTestId('graph-full')).toBeVisible()
     await waitGraph(page)
+    await waitCameraStill(page)
     const fullStage = (await page.getByTestId('graph-stage').boundingBox())!
     const paneStage = fullStage
     expect(paneStage.width).toBeGreaterThan(800)
@@ -1656,6 +1658,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
   async function expectMenuHugs(page: Page, nodeId: string, expected: string[], label: string) {
     const marker = await nodeMarker(page, nodeId)
+    await waitCameraStill(page)
     await page.mouse.click(marker.x, marker.y, { button: 'right' })
     const entries = await menuEntries(page)
     expect(entries, `${label} right-click menu`).toEqual(expected)

@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { e2eStorageState, openSignedIn } from './session'
-import { mainTable } from './ui'
+import { mainTable, paneWithTab } from './ui'
 
 {
   // Former e2e/row229-search-isolation.spec.ts
@@ -433,6 +433,92 @@ import { mainTable } from './ui'
         if (!id) continue
         try {
           await page.request.delete(`/v1/workspaces/${id}`)
+        } catch {
+          // The page or context may already be gone; the run is isolated anyway.
+        }
+      }
+    }
+  })
+
+  test('Products search is cleared by switching to another view tab in the pane and back', async ({ page }) => {
+    test.setTimeout(180_000)
+    await login(page)
+    let workspaceId = ''
+    try {
+      const id = crypto.randomUUID()
+      const productsViewId = crypto.randomUUID()
+      const historyViewId = crypto.randomUUID()
+      const suffix = id.slice(0, 8)
+      const name = `Row356 viewtab ${suffix}`
+      workspaceId = id
+      const created = await page.request.post('/v1/workspaces', {
+        data: {
+          id,
+          name,
+          locked: false,
+          share_token: `row356-viewtab-${suffix}`,
+          layout: { type: 'tabs', views: [productsViewId, historyViewId], active: 0 },
+        },
+      })
+      expect(created.ok(), `create workspace ${created.status()}`).toBeTruthy()
+      const productsView = await page.request.post('/v1/views', {
+        data: {
+          id: productsViewId,
+          workspace_id: id,
+          type: 'object_table',
+          title: 'Products',
+          pane: 'main',
+          position: 0,
+          state: {
+            columns: ['number', 'name', 'status'],
+            sort: 'number',
+            object_type: PRODUCT_TYPE_ID,
+            type_key: 'product',
+          },
+        },
+      })
+      expect(productsView.ok(), `create Products view ${productsView.status()}`).toBeTruthy()
+      const historyView = await page.request.post('/v1/views', {
+        data: {
+          id: historyViewId,
+          workspace_id: id,
+          type: 'history',
+          title: 'History',
+          pane: 'main',
+          position: 1,
+          state: {},
+        },
+      })
+      expect(historyView.ok(), `create History view ${historyView.status()}`).toBeTruthy()
+
+      await reloadDock(page)
+      const table = await openWorkspaceTab(page, name)
+      const pane = paneWithTab(page, 'Products')
+      const quick = table.getByTestId('quick-filter')
+
+      const query = `ROW356-VIEWTAB-${Date.now()}`
+      const search = waitForSearch(page, query)
+      await quick.fill(query)
+      await search
+      const empty = table.getByTestId('object-table-empty')
+      await expect(empty).toBeVisible({ timeout: 30_000 })
+      await expect(empty).toContainText(query)
+
+      const historyTab = pane.locator('.pane-tab[data-view-type="history"]')
+      await expect(historyTab).toBeVisible({ timeout: 30_000 })
+      await historyTab.click()
+      await expect(pane.getByTestId('history')).toBeVisible({ timeout: 30_000 })
+
+      const productsTab = pane.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' })
+      await productsTab.click()
+      const reopened = pane.getByTestId('object-table')
+      await expect(reopened).toBeVisible({ timeout: 30_000 })
+      await expect(reopened.getByTestId('quick-filter')).toHaveValue('')
+      await expect(reopened.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+    } finally {
+      if (workspaceId) {
+        try {
+          await page.request.delete(`/v1/workspaces/${workspaceId}`)
         } catch {
           // The page or context may already be gone; the run is isolated anyway.
         }

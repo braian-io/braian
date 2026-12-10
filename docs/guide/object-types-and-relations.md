@@ -43,6 +43,19 @@ attributes. The same group and class attributes also appear in `Select fields`
 on an object table for any type that is allowed to use the structure, including
 attributes on nested groups.
 
+### Placing objects in groups
+
+An object can belong to more than one group in the same structure at the same time.
+In the Products workspace, drag a row onto a group in the structure tree to place it.
+**Add** (the default drop) keeps every group the object was already in and adds the
+new one. Hold **Shift** while dropping to **Move**: the object ends up only in the
+target group and is removed from the others.
+
+The selection bar and row menu offer **Add to group…** with the same rule: **Add**
+keeps existing groups; use the tree with **Shift** when you mean replace, not add.
+Choosing a group and confirming applies the change immediately. **Cancel** on the
+confirmation dialog leaves membership unchanged.
+
 ## Object types
 
 An object type is either an entity type or a link type. This section covers entity

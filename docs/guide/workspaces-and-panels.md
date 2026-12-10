@@ -255,21 +255,28 @@ that field. An invalid value (required, type, length, or a number that is not a 
 stays in the field, is not written, and shows the message there. Blur the field again
 to retry a save that failed on the server. Undo a saved edit from History with Restore.
 
-An object table still collects cell edits and shows one Save/Discard bar in that table.
+Your own inline edits in an object table commit the same way. Double-click a cell,
+press `Enter` to finish, or press `Tab` to save and move to the next editable cell.
+There is no Save/Discard bar for those edits; the cell shows `Saving…`, then `Saved`,
+or an error with retry. `Escape` cancels the open editor without writing. Undo a
+committed cell edit from History with Restore.
+
+Agent changes and imports arrive as proposals (Pending) that you preview and approve.
 A proposal is a draft too (Pending, then Discard or Save). Its bar is in Detail while
 Detail is open on that object, and in the table otherwise. Detail does not show a Save
-bar for an ordinary field edit.
+bar for an ordinary field edit. A manual edit you make while a proposal is open saves
+directly to the object; it does not join the proposal draft.
 
-A table Save that fails on the server or in transport is shown as an error. It is not a
+A proposal Save that fails on the server or in transport is shown as an error. It is not a
 field-validation error, so the draft stays valid and Save is still available: fix the
 cause and press Save again. The previous error clears when a new save starts, when a
 save succeeds, or when you switch to another object. Real field-validation errors
 still block that Save until the value is corrected.
 
-While a table save request is in flight, Save reads `Saving…` and both Save and Discard
+While a proposal save request is in flight, Save reads `Saving…` and both Save and Discard
 are disabled in that pane. A second click cannot run another save, so it never reports
 `Saved` when nothing was saved. When the request finishes, the bar returns to Save
-and Discard, or disappears if the draft is gone. A Detail field shows the same
+and Discard, or disappears if the draft is gone. A Detail field or table cell shows the same
 `Saving…` state on the field while its own request is in flight.
 
 ## Review proposals
