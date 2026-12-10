@@ -57,7 +57,8 @@ async function openImport(page: Page) {
 
 async function mapColumn(page: Page, index: number, query: string) {
   const button = page.getByTestId(`import-target-${index}`)
-  if ((await button.innerText()).trim() !== 'Choose a field') return
+  const label = (await button.innerText()).trim()
+  if (label !== 'Choose a field' && new RegExp(query, 'i').test(label)) return
   await button.click()
   const picker = page.getByTestId('import-field-mode')
   await expect(picker).toBeVisible()
@@ -155,7 +156,7 @@ test.describe('import mappings backlog 366', () => {
     const csvB = {
       name: `row118b-${stamp}.csv`,
       mimeType: 'text/csv',
-      buffer: Buffer.from('sku,title,status\nR118-B,Desk,draft\n'),
+      buffer: Buffer.from('number,name,status\nR118-B,Desk,draft\n'),
     }
 
     await login(page)
@@ -165,9 +166,12 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvA)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
+    const importType = page.getByTestId('import-type')
+    if ((await importType.inputValue()) === '') await importType.selectOption('product')
     await mapColumn(page, 0, 'number')
     await mapColumn(page, 1, 'name')
     await mapColumn(page, 2, 'description')
+    await expect(page.getByTestId('import-save-mapping')).toBeEnabled()
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
@@ -181,9 +185,11 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-screen')).toBeVisible()
     await page.getByTestId('import-file').setInputFiles(csvB)
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-    await mapColumn(page, 0, 'sku')
-    await mapColumn(page, 1, 'title')
+    if ((await importType.inputValue()) === '') await importType.selectOption('product')
+    await mapColumn(page, 0, 'number')
+    await mapColumn(page, 1, 'name')
     await mapColumn(page, 2, 'status')
+    await expect(page.getByTestId('import-save-mapping')).toBeEnabled()
     await page.getByTestId('import-save-mapping').click()
     const saveB = page.getByTestId('import-save-mapping-dialog')
     await saveB.getByTestId('import-save-mapping-name').fill(nameB)
