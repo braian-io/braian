@@ -8,6 +8,7 @@ import {
   modelTableLeaveRequest,
   registerModelTableDraft,
   tryChooseModelSelection,
+  tryModelTableLeave,
 } from './model-table-draft'
 import { chooseModelSelection, getModelSelection } from './model-selection'
 
@@ -63,6 +64,19 @@ describe('model table draft guard', () => {
     await expect(flushModelTableDraftToStaged()).resolves.toBe(true)
     expect(flush).toHaveBeenCalled()
     expect(review).not.toHaveBeenCalled()
+  })
+
+  it('blocks leaving the table when only leaveDirty is set', () => {
+    const action = vi.fn()
+    registerModelTableDraft({
+      dirty: () => false,
+      leaveDirty: () => true,
+      discard: () => undefined,
+      review: async () => undefined,
+    })
+    tryModelTableLeave(action)
+    expect(action).not.toHaveBeenCalled()
+    expect(modelTableLeaveRequest()).toBeTruthy()
   })
 
   it('switches type when only leaveDirty is set', () => {

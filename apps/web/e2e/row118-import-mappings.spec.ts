@@ -60,7 +60,8 @@ async function mapColumn(page: Page, index: number, query: string) {
   const picker = page.getByTestId('import-field-mode')
   await expect(picker).toBeVisible()
   await picker.getByTestId('import-field-mode-input').fill(query)
-  await picker.getByRole('option', { name: new RegExp(query, 'i') }).first().click()
+  const row = picker.locator('[data-testid^="import-field-row-"]').filter({ hasText: new RegExp(query, 'i') })
+  await row.first().click()
   await expect(picker).toBeHidden()
 }
 
@@ -163,7 +164,7 @@ test.describe('import mappings backlog 366', () => {
     await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
     await mapColumn(page, 0, 'number')
     await mapColumn(page, 1, 'name')
-    await mapColumn(page, 2, 'color')
+    await mapColumn(page, 2, 'Colour')
     await page.getByTestId('import-save-mapping').click()
     const saveA = page.getByTestId('import-save-mapping-dialog')
     await saveA.getByTestId('import-save-mapping-name').fill(nameA)
@@ -188,12 +189,12 @@ test.describe('import mappings backlog 366', () => {
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameA })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameA}.`)
-    await expect(page.locator('.import-aria')).toMatch(/Colou?r/i)
+    await expect(page.locator('.import-aria')).toContainText(/Colou?r/i)
 
     await page.getByTestId('import-saved-mapping').selectOption({ label: nameB })
     await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameB}.`)
     await expect(page.locator('.import-aria')).toContainText('Weight')
-    await expect(page.locator('.import-aria')).not.toMatch(/Colou?r/i)
+    await expect(page.locator('.import-aria')).not.toContainText(/Colou?r/i)
 
     await closeImport(page)
   })

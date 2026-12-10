@@ -40,7 +40,7 @@ export function modelTableSelectionDirty(): boolean {
 }
 
 export function tryModelTableLeave(action: () => void) {
-  if (!active?.dirty()) {
+  if (!modelTableDraftDirty()) {
     action()
     return
   }
@@ -77,7 +77,7 @@ export async function confirmModelTableLeaveReview() {
   if (!leave || !active) return
   const action = leave.action
   await Promise.resolve(active.review())
-  if (active?.dirty()) return
+  if (modelTableDraftDirty()) return
   leave = null
   notify()
   action()
