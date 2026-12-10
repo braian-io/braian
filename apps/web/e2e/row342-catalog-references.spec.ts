@@ -243,16 +243,22 @@ test('deleting the referenced article cascades the link and trash restore brings
     await waitDetailReady(page, detailAfter)
     await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0)
 
+    await expect.poll(async () => {
+      const res = await page.request.get('/v1/trash')
+      if (!res.ok()) return 0
+      const body = (await res.json()) as { items?: Array<{ id: string }> }
+      return (body.items ?? []).some((item) => item.id === ctx.articleId) ? 1 : 0
+    }).toBe(1)
+
     await page.getByTestId('user-menu').click()
     await page.getByTestId('user-menu-trash').click()
     const trash = page.getByTestId('trash-table-chrome')
     await expect(trash).toBeVisible()
-    const trashRow = trash.locator('[data-testid="trash-row"]').filter({
-      has: page.getByRole('gridcell', { name: ctx.articleNumber, exact: true }),
-    })
-    await expect(trashRow).toBeVisible()
-    await trashRow.click()
-    await page.getByTestId('trash-detail-restore').click()
+    await trash.getByTestId('quick-filter').fill(ctx.articleNumber)
+    const trashRow = trash.locator('[data-testid="trash-row"]').filter({ hasText: ctx.articleNumber }).first()
+    await expect(trashRow).toBeVisible({ timeout: 60_000 })
+    await trashRow.click({ button: 'right' })
+    await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Restore' }).click()
     await expect(trashRow).toHaveCount(0)
 
     await expect.poll(async () => (await page.request.get(`/v1/objects/${ctx.articleId}`)).status()).toBe(200)
