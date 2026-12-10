@@ -704,11 +704,10 @@ import { openSignedIn } from './session'
           },
         })
         expect(staged.ok(), await staged.text()).toBeTruthy()
-        const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
-        expect(saved.ok(), await saved.text()).toBeTruthy()
 
-        const tableA = await openTypeAttributes(page, 'product')
-        await expect(page.getByTestId('unsaved-changes')).toBeVisible()
+        await openTypeAttributes(page, 'product')
+        await expect.poll(async () => (await page.request.get('/v1/catalogs/product/model/draft')).json()).toMatchObject({ count: 1 })
+        await expect(page.getByTestId('unsaved-changes')).toBeVisible({ timeout: 30_000 })
 
         await openTypeAttributes(pageB, 'product')
         await pageB.keyboard.press('Control+k')
@@ -726,7 +725,8 @@ import { openSignedIn } from './session'
         const draft = await page.request.get('/v1/catalogs/product/model/draft')
         const body = draft.ok() ? (await draft.json()) as { count?: number } : { count: 0 }
         expect(body.count ?? 0).toBe(0)
-        await tableA.getByTestId('quick-filter').fill(key)
+        const tableAgain = await openTypeAttributes(page, 'product')
+        await tableAgain.getByTestId('quick-filter').fill(key)
         await expect(page.locator(`[data-key="${key}"]`)).toHaveCount(0)
       } finally {
         await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)

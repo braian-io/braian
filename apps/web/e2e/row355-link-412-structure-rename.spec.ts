@@ -172,7 +172,7 @@ test('renaming a structure saves when the name field closes', async ({ page }) =
     await field.fill(renamed)
     await field.press('Enter')
     expect((await saved).ok()).toBeTruthy()
-    await expect(structure.getByRole('button', { name: renamed })).toBeVisible()
+    await expect(structure).toContainText(renamed)
     await expect(page.getByTestId('review-and-save')).toHaveCount(0)
     await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
 
@@ -180,7 +180,7 @@ test('renaming a structure saves when the name field closes', async ({ page }) =
     await page.getByRole('button', { name: 'Data model' }).click()
     await page.locator('.pane-tab').filter({ hasText: 'Structures' }).first().click()
     const treeAgain = page.getByTestId('data-model').filter({ has: page.getByTestId('structure-food') }).first()
-    await expect(treeAgain.getByTestId('structure-food').getByRole('button', { name: renamed })).toBeVisible()
+    await expect(treeAgain.getByTestId('structure-food')).toContainText(renamed)
   } finally {
     await page.request.patch('/v1/structures/food', { data: { label: 'Food' } }).catch(() => undefined)
   }

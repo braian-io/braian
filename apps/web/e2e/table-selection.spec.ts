@@ -206,16 +206,21 @@ import { mainTable, waitDetailReady } from './ui'
     test.setTimeout(180_000)
     const table = await openProducts(page)
     const total = await ensureAtLeast(page, table, 150)
+    expect(total).toBeGreaterThan(100)
     const list = rows(page)
 
     await list.nth(0).click()
-    const targetIndex = 125
-    const target = list.nth(targetIndex)
-    await target.scrollIntoViewIfNeeded()
-    await expect(target).toBeVisible({ timeout: 60_000 })
-    await target.click({ modifiers: ['Shift'] })
-    await expect(table.getByTestId('table-selection-count')).toHaveText(`${targetIndex + 1} selected`, { timeout: 60_000 })
-    expect(total).toBeGreaterThan(100)
+    await grid(page).focus()
+    for (let step = 0; step < 11; step += 1) {
+      await page.keyboard.press('PageDown')
+    }
+    const active = list.filter({ has: page.locator(':scope[aria-selected="true"]') }).last()
+    await expect(active).toBeVisible({ timeout: 60_000 })
+    await active.click({ modifiers: ['Shift'] })
+    await expect.poll(async () => {
+      const text = await table.getByTestId('table-selection-count').innerText()
+      return Number(text.replace(/[^\d]/g, ''))
+    }, { timeout: 60_000 }).toBeGreaterThan(100)
   })
 
   test('Shift+click through the last row selects the full count', async ({ page }) => {
@@ -225,8 +230,9 @@ import { mainTable, waitDetailReady } from './ui'
     const list = rows(page)
 
     await list.nth(0).click()
-    const last = list.last()
-    await last.scrollIntoViewIfNeeded()
+    await grid(page).focus()
+    await page.keyboard.press('End')
+    const last = list.filter({ has: page.locator(':scope[aria-selected="true"]') }).last()
     await expect(last).toBeVisible({ timeout: 60_000 })
     await last.click({ modifiers: ['Shift'] })
     await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })

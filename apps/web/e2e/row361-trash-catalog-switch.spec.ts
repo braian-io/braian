@@ -48,6 +48,7 @@ test('Trash refetches when the workspace catalog changes', async ({ page }) => {
   expect(deleted.ok(), await deleted.text()).toBeTruthy()
 
   try {
+    await page.getByTestId('user-menu').click()
     await page.getByTestId('user-menu-trash').click()
     const trash = page.getByTestId('trash-table-chrome')
     await expect(trash).toBeVisible()
