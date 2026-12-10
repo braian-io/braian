@@ -247,7 +247,11 @@ test.describe('import mappings backlog 366', () => {
     expect(mappingId).toBeTruthy()
 
     await closeImport(page)
-    const workspaceName = (await page.locator('nav.tabs .tab.active').innerText()).trim().split('\n')[0]
+    const workspaceName = (await page.locator('nav.tabs .tab.active').innerText())
+      .trim()
+      .split('\n')[0]
+      .replace(/\d+$/, '')
+      .trim()
 
     const otherContext = await browser.newContext({
       baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
