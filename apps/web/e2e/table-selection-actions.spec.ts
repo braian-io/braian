@@ -384,7 +384,8 @@ import { mainTable, waitDetailReady } from './ui'
   
     const historyRow = page.locator(`#object-row-${created[0]}`)
     await historyRow.scrollIntoViewIfNeeded()
-    await historyRow.click()
+    await historyRow.click({ button: 'right' })
+    await page.getByTestId('context-menu').locator('[data-command="object:open"]').click()
     await waitDetailReady(page)
     await page.getByRole('button', { name: 'History' }).click()
     const history = page.getByTestId('history')
