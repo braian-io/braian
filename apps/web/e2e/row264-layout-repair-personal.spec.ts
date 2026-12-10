@@ -1,15 +1,11 @@
 import { expect, test, type Browser, type Page, type Response } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { e2eStorageState, openSignedIn } from './session'
 
 async function login(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('braian.theme', JSON.stringify('dark'))
   })
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('dock')).toBeVisible()
 }
 
@@ -101,7 +97,10 @@ test.describe('row 264 layout repair stays personal', () => {
     const contexts: Array<Awaited<ReturnType<Browser['newContext']>>> = []
 
   try {
-    const seed = await browser.newContext()
+    const seed = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
     contexts.push(seed)
     const seedPage = await seed.newPage()
     await login(seedPage)
@@ -110,8 +109,14 @@ test.describe('row 264 layout repair stays personal', () => {
     workspaceId = seeded.workspaceId
     const sharedBefore = await sharedLayout(seedPage, workspaceId)
 
-    const sessionB = await browser.newContext()
-    const sessionA = await browser.newContext()
+    const sessionB = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
+    const sessionA = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
     contexts.push(sessionB, sessionA)
     const pageB = await sessionB.newPage()
     const pageA = await sessionA.newPage()
@@ -197,7 +202,10 @@ test.describe('row 264 layout repair stays personal', () => {
     }
     if (workspaceId) {
       try {
-        const dispose = await browser.newContext()
+        const dispose = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
         const page = await dispose.newPage()
         await login(page)
         await page.request.delete(`/v1/workspaces/${workspaceId}`)

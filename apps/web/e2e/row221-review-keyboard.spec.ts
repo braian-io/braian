@@ -1,16 +1,12 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 
 const PRODUCT_TYPE = 'product'
 const ACCEPTED = 'Proposal already accepted'
 const STALE = 'This proposal is stale and cannot be saved.'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

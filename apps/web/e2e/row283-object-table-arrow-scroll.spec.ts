@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { mainTable } from './ui'
 
 type RowInView = {
@@ -12,11 +12,7 @@ type RowInView = {
 }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
 }
 

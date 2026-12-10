@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { mainTable, setTheme } from './ui'
 
 const PRODUCT_TYPE = 'product'
@@ -32,11 +32,7 @@ const PROPOSED_H = `Lifecycle H proposed ${stamp}`
 const shots = process.env.BRAIAN_SHOTS_DIR
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

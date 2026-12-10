@@ -1,14 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
 import { mainTable } from './ui'
+import { openSignedIn } from './session'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
   await page.setViewportSize({ width: 1280, height: 720 })
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   const filter = mainTable(page).getByTestId('quick-filter').first()
   if ((await filter.inputValue()) !== '') await filter.fill('')
   await expect(mainTable(page).getByTestId('object-row').nth(20)).toBeVisible()

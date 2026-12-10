@@ -1,6 +1,6 @@
 import { mainTable, setTheme } from './ui'
+import { openSignedIn } from './session'
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
 
 type Workspace = {
   id: string
@@ -8,11 +8,7 @@ type Workspace = {
 }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('dock')).toBeVisible()
   await expect(page.locator('.pane-tab', { hasText: 'Products' })).toBeVisible()
 }

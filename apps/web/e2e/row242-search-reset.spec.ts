@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { demoCredentials } from './demo'
 import { mainTable } from './ui'
 
 const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'row242-shots')
@@ -21,11 +21,7 @@ type WorkspaceDetail = {
 }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { SEED_CHEESE_PRODUCT_NAMES, SEED_JUICE_PRODUCT_NAME, SEED_MILK_PRODUCT_NAMES } from './seed-product-names'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
@@ -9,11 +9,7 @@ const PRODUCTS_TREE_ID = '018f2000-0000-7000-8000-000000000301'
 const PRODUCTS_TABLE_ID = '018f2000-0000-7000-8000-000000000302'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
 }
 

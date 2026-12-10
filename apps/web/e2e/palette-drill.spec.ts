@@ -1,14 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { e2eStorageState, openSignedIn } from './session'
 
 const baseURL = process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   // The layout is restored from the server and shared by every test in this
   // file. An earlier test can leave an agent tab focused, which hides the
@@ -333,6 +329,7 @@ test.describe('palette drill-in, recent order, and global commands', () => {
     await saved
 
     const context = await browser.newContext({
+      storageState: e2eStorageState(),
       baseURL,
       viewport: { width: 1440, height: 900 },
       locale: 'sv-SE',

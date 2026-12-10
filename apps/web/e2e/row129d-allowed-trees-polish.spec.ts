@@ -1,9 +1,9 @@
 import { expect, test, type APIResponse, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { saveAttributeTableDraft } from './allowed-trees-table-draft'
-import { demoCredentials } from './demo'
 
 const shots = process.env.BRAIAN_ROW129D_SHOTS
   ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'row129d-allowed-trees')
@@ -13,11 +13,7 @@ type DraftStep = { op?: string; type_key?: string; structures?: string[]; key?: 
 type Draft = { count?: number; steps?: DraftStep[] }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

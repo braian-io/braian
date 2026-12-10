@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { saveAttributeTableDraft } from './allowed-trees-table-draft'
-import { demoCredentials } from './demo'
 import { mainTable } from './ui'
 
 type Workspace = {
@@ -13,11 +13,7 @@ type Workspace = {
 }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(mainTable(page).getByTestId('object-row').first()).toBeVisible()
 }
 

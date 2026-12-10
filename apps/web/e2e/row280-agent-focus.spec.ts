@@ -1,14 +1,10 @@
 // Agent focus returns to the opener on close, and to a pane when there is no left pane.
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { mainTable } from './ui'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
 }

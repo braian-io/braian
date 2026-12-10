@@ -3,6 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { demoCredentials } from './demo'
 
+// UI login smoke. The other specs reuse the storageState cookie from globalSetup.
+test.use({ storageState: { cookies: [], origins: [] } })
+
 const shots = '/opt/cursor/artifacts/screenshots'
 mkdirSync(shots, { recursive: true })
 

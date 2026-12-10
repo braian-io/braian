@@ -1,16 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
-import { demoCredentials } from './demo'
 import { mainTable, setTheme } from './ui'
 
 const shots = process.env.BRAIAN_CREATE_SHOTS
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

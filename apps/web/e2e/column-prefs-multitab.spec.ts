@@ -1,13 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { e2eStorageState, openSignedIn } from './session'
 import { focusMainTable, mainTable, paneWithTab } from './ui'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
@@ -112,7 +108,10 @@ async function toggleBrand(page: Page) {
 
 test.describe('column prefs multitab', () => {
   test('Brand hide in tab 2 survives tab-1 hide flush and reload', async ({ browser }) => {
-    const context = await browser.newContext()
+    const context = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
     const page1 = await context.newPage()
     const page2 = await context.newPage()
 

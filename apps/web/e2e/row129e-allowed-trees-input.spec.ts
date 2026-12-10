@@ -1,16 +1,12 @@
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { saveAttributeTableDraft } from './allowed-trees-table-draft'
-import { demoCredentials } from './demo'
 
 type DraftStep = { op?: string; type_key?: string; structures?: string[]; key?: string }
 type Draft = { count?: number; steps?: DraftStep[] }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
