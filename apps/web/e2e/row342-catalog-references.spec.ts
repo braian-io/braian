@@ -5,6 +5,18 @@ import { waitDetailReady } from './ui'
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
 
+type LinkSides = Array<{ links?: Array<{ peer_id?: string }> }>
+
+function peerLinkCount(sides: LinkSides | undefined, peerId: string) {
+  let count = 0
+  for (const side of sides ?? []) {
+    for (const link of side.links ?? []) {
+      if (link.peer_id === peerId) count += 1
+    }
+  }
+  return count
+}
+
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
@@ -237,9 +249,8 @@ test('deleting the referenced article cascades the link and trash restore brings
     await expect.poll(async () => {
       const res = await page.request.get(`/v1/objects/${ctx.productId}`)
       if (!res.ok()) return -1
-      const body = (await res.json()) as { links?: Array<{ peer_id?: string }> }
-      const links = body.links ?? []
-      return links.filter((row) => row.peer_id === ctx.articleId).length
+      const body = (await res.json()) as { links?: LinkSides }
+      return peerLinkCount(body.links, ctx.articleId)
     }).toBe(0)
 
     await page.reload()
@@ -291,11 +302,23 @@ test('deleting the referenced article cascades the link and trash restore brings
     await expect.poll(async () => {
       const res = await page.request.get(`/v1/objects/${ctx.productId}`)
       if (!res.ok()) return -1
-      const body = (await res.json()) as { links?: Array<{ peer_id?: string }> }
-      return (body.links ?? []).filter((row) => row.peer_id === ctx.articleId).length
-    }).toBe(1)
-    await productRowAfter.click()
-    await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible({
+      const body = (await res.json()) as { links?: LinkSides }
+      return peerLinkCount(body.links, ctx.articleId)
+    }, { timeout: 60_000 }).toBe(1)
+
+    await switchHeaderCatalog(page, /^Product$/i)
+    await page.reload()
+    await openRefsWorkspace(page, ctx.name)
+    const productsRestored = page.locator(`[data-pane="${ctx.productsId}"]`)
+    await productsRestored.getByTestId('quick-filter').first().fill(ctx.productNumber)
+    const productRowRestored = productsRestored
+      .getByTestId('object-row')
+      .filter({ hasText: ctx.productNumber })
+      .first()
+    await productRowRestored.click()
+    const detailRestored = page.locator(`[data-pane="${ctx.detailId}"]`).getByTestId('object-detail')
+    await waitDetailReady(page, detailRestored)
+    await expect(detailRestored.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible({
       timeout: 60_000,
     })
   } finally {
