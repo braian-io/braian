@@ -153,6 +153,19 @@ async function linkArticleFromDetail(page: Page, detailId: string, articleNumber
   await expect(detail.getByTestId('link-row').filter({ hasText: articleNumber })).toBeVisible()
 }
 
+async function switchHeaderCatalog(page: Page, name: RegExp) {
+  await expect.poll(async () => {
+    const rows = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{ key?: string }>
+    return Array.isArray(rows) && rows.some((row) => row.key === 'item')
+  }).toBe(true)
+  const selector = page.getByTestId('catalog-selector')
+  await selector.click()
+  const menu = page.getByTestId('catalog-selector-menu')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem', { name }).click()
+  await expect(selector).toContainText(name)
+}
+
 async function openRefsWorkspace(page: Page, name: string) {
   const tab = page.locator('nav.tabs button.tab', { hasText: name })
   await expect(tab).toBeVisible({ timeout: 60_000 })
@@ -243,6 +256,7 @@ test('deleting the referenced article cascades the link and trash restore brings
     await waitDetailReady(page, detailAfter)
     await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0)
 
+    await switchHeaderCatalog(page, /^Item$/)
     await expect.poll(async () => {
       const res = await page.request.get('/v1/trash')
       if (!res.ok()) return 0
