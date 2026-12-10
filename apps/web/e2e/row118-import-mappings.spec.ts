@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { MASTER_CATALOG_ID } from './catalog-products-fixture'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
 
@@ -86,6 +87,43 @@ async function mapColumn(page: Page, index: number, query: string) {
   await expect(row.first()).toBeVisible()
   await row.first().click()
   await expect(picker).toBeHidden()
+}
+
+async function pinImportMappingsToProductCatalog(page: Page) {
+  const workspaces = (await (await page.request.get('/v1/workspaces')).json()) as {
+    workspaces?: Array<{ id: string }>
+  }
+  const workspaceId = workspaces.workspaces?.[0]?.id
+  expect(workspaceId).toBeTruthy()
+  await openImportMappingsTable(page)
+  const detail = (await (await page.request.get(`/v1/workspaces/${workspaceId}`)).json()) as {
+    views?: Array<{
+      id: string
+      type: string
+      title?: string
+      pane?: string
+      position?: number
+      state?: Record<string, unknown>
+    }>
+  }
+  const view = detail.views?.find((item) => item.type === 'import_mappings')
+  expect(view?.id).toBeTruthy()
+  const saved = await page.request.post('/v1/views', {
+    data: {
+      id: view!.id,
+      workspace_id: workspaceId,
+      type: 'import_mappings',
+      title: view!.title ?? 'Import mappings',
+      pane: view!.pane ?? 'main',
+      position: view!.position ?? 0,
+      state: { ...(view!.state ?? {}), catalogOverride: { catalogId: MASTER_CATALOG_ID } },
+    },
+  })
+  expect(saved.ok(), await saved.text()).toBeTruthy()
+  await page.reload()
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.locator('.pane-tab').filter({ hasText: 'Import mappings' }).first().click()
+  await expect(page.getByTestId('import-mappings')).toBeVisible()
 }
 
 async function openImportMappingsTable(page: Page) {
@@ -247,11 +285,6 @@ test.describe('import mappings backlog 366', () => {
     expect(mappingId).toBeTruthy()
 
     await closeImport(page)
-    const workspaceName = (await page.locator('nav.tabs .tab.active').innerText())
-      .trim()
-      .split('\n')[0]
-      .replace(/\d+$/, '')
-      .trim()
 
     const otherContext = await browser.newContext({
       baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
@@ -266,8 +299,7 @@ test.describe('import mappings backlog 366', () => {
       const deniedDelete = await otherPage.request.delete(`/v1/catalogs/product/import-mappings/${mappingId}`)
       expect(deniedDelete.status()).toBe(403)
 
-      await otherPage.locator('nav.tabs').getByRole('button', { name: workspaceName }).click()
-      await openImportMappingsTable(otherPage)
+      await pinImportMappingsToProductCatalog(otherPage)
       const listedForOther = (await (await otherPage.request.get('/v1/catalogs/product/import-mappings')).json()) as {
         mappings?: Array<{ id?: string; can_edit?: boolean }>
       }
