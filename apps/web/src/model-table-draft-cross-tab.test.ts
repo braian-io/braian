@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import {
+  modelDraftDiscardSignalKey,
   modelTableDraftRemoteNotice,
+  shouldWarnModelDraftDiscardSignal,
   shouldWarnModelTableDraftStorageEvent,
 } from './model-table-draft-cross-tab'
 import { copy } from './i18n'
@@ -25,6 +27,13 @@ describe('model table draft cross-tab storage', () => {
     expect(shouldWarnModelTableDraftStorageEvent(event({ key: 'target', newValue: '{}' }), 'target', true)).toBe(true)
     expect(shouldWarnModelTableDraftStorageEvent(event({ key: 'target', oldValue: '{}' }), 'target', true)).toBe(true)
     expect(shouldWarnModelTableDraftStorageEvent(event({ key: 'target' }), 'target', true)).toBe(false)
+  })
+
+  it('warns when another tab signals a server draft discard', () => {
+    const signalKey = modelDraftDiscardSignalKey('user', 'workspace')
+    expect(shouldWarnModelDraftDiscardSignal(event({ key: signalKey, newValue: '1' }), signalKey, true)).toBe(true)
+    expect(shouldWarnModelDraftDiscardSignal(event({ key: signalKey, newValue: '1' }), signalKey, false)).toBe(false)
+    expect(shouldWarnModelDraftDiscardSignal(event({ key: 'other', newValue: '1' }), signalKey, true)).toBe(false)
   })
 
   it('offers load only when the remote tab updated the draft', () => {

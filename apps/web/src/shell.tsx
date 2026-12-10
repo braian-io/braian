@@ -1279,6 +1279,7 @@ export function Shell() {
           void queryClient.invalidateQueries({ queryKey: ['workspaces'] })
           void queryClient.invalidateQueries({ queryKey: ['objects'] })
           void queryClient.invalidateQueries({ queryKey: ['definitions'] })
+          void queryClient.invalidateQueries({ queryKey: ['trash'] })
         }).catch((reason: unknown) => {
           reportWriteError(reason)
         })
@@ -3284,7 +3285,7 @@ export function Shell() {
             agentViews={agentViews}
             renderView={(item) => {
               const full = viewRows(surface.views).find((view) => view.id === item.id)
-              return full ? <ViewBody view={full} session={session} workspace={surface} /> : <p>{copy.empty}</p>
+              return full ? <ViewBody view={full} session={session} workspace={surface} catalogKey={shellCatalogKey} /> : <p>{copy.empty}</p>
             }}
             onAddView={(target) => {
               placeOverride.current = { target, zone: 'center' }
@@ -3514,7 +3515,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   )
 }
 
-function ViewBody({ view, session, workspace }: { view: View; session: Session; workspace: Workspace }) {
+function ViewBody({ view, session, workspace, catalogKey }: { view: View; session: Session; workspace: Workspace; catalogKey: string }) {
   if (view.type === 'structure_tree') return <StructureTree session={session} view={view} />
   if (view.type === 'assortment_list') return <AssortmentList session={session} />
   if (view.type === 'object_table') {
@@ -3542,7 +3543,7 @@ function ViewBody({ view, session, workspace }: { view: View; session: Session; 
     return <AgentView runId={String(view.state.run_id ?? '')} title={prompt || view.title} push={session.push} />
   }
   if (view.type === 'agents') return <AgentsTable />
-  if (view.type === 'trash') return <TrashTable onOpenObject={(id) => session.openTrashObject(id)} />
+  if (view.type === 'trash') return <TrashTable catalogKey={catalogKey} onOpenObject={(id) => session.openTrashObject(id)} />
   if (view.type === 'proposal') return <ProposalView session={session} />
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
   if (view.type === 'import_mappings') return <ImportMappingsView view={view} workspace={workspace} />

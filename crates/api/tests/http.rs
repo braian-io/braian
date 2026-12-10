@@ -1417,6 +1417,31 @@ async fn personal_layout_put_rejects_a_stale_version_and_keeps_the_newer_documen
             .contains("the layout is invalid"),
         "{rejected}"
     );
+    for document in [
+        json!({}),
+        json!({
+            "id": id,
+            "title": "Layout bench",
+            "focus": "v1",
+            "layout": { "type": "tabs", "views": ["v1"], "active": 0 },
+            "note": "surprise",
+        }),
+    ] {
+        let (status, _, bad) = call(
+            &app,
+            "PUT",
+            &format!("/v1/workspaces/{id}/state"),
+            None,
+            &[("cookie", &cookie), ("content-type", "application/json")],
+            Some(
+                &serde_json::to_string(&json!({ "environment": "default", "document": document }))
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(bad["code"], "invalid_layout", "{bad}");
+    }
     let (status, _, loaded) = call(
         &app,
         "GET",

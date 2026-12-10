@@ -686,6 +686,53 @@ import { openSignedIn } from './session'
         await pageB.close()
       }
     })
+
+    test('Discard of a server-only draft in another tab shows the notice and reload drops it', async ({ context, page }) => {
+      test.setTimeout(180_000)
+      const stamp = Date.now().toString().slice(-6)
+      const key = `row367srv_${stamp}`
+      const pageB = await context.newPage()
+      try {
+        await login(page)
+        await login(pageB)
+        const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
+          data: {
+            steps: [
+              { op: 'create_attribute', key, label: `Row 367 ${key}`, kind: 'text' },
+              { op: 'attach_attribute', attribute: key, type_key: 'product' },
+            ],
+          },
+        })
+        expect(staged.ok(), await staged.text()).toBeTruthy()
+        const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
+        expect(saved.ok(), await saved.text()).toBeTruthy()
+
+        const tableA = await openTypeAttributes(page, 'product')
+        await expect(page.getByTestId('unsaved-changes')).toBeVisible()
+
+        await openTypeAttributes(pageB, 'product')
+        await pageB.keyboard.press('Control+k')
+        await pageB.getByTestId('palette-input').fill('Discard draft')
+        await pageB.getByTestId('command-palette').locator('[data-value="model:discard"]').click()
+
+        await expect(page.getByTestId('model-pane-notice')).toContainText(
+          'This table draft was changed in another tab.',
+          { timeout: 30_000 },
+        )
+
+        await page.reload()
+        await openTypeAttributes(page, 'product')
+        await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
+        const draft = await page.request.get('/v1/catalogs/product/model/draft')
+        const body = draft.ok() ? (await draft.json()) as { count?: number } : { count: 0 }
+        expect(body.count ?? 0).toBe(0)
+        await tableA.getByTestId('quick-filter').fill(key)
+        await expect(page.locator(`[data-key="${key}"]`)).toHaveCount(0)
+      } finally {
+        await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
+        await pageB.close()
+      }
+    })
   })
 
   test.describe('leave dialog after staged delete (backlog 368)', () => {
