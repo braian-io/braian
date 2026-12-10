@@ -395,7 +395,7 @@ pub async fn patch_link(
         )
         .await;
     }
-    let receipt = state
+    let receipt = match state
         .store
         .write_batch(
             &identity.actor,
@@ -409,7 +409,22 @@ pub async fn patch_link(
             }],
         )
         .await
-        .map_err(store_status)?;
+    {
+        Ok(receipt) => receipt,
+        Err(Error::Conflict {
+            current_version,
+            conflicts,
+        }) => {
+            let mut problem = conflict_problem(&state, &cached, current_version, conflicts).await;
+            problem.status = StatusCode::PRECONDITION_FAILED.as_u16();
+            problem.title = StatusCode::PRECONDITION_FAILED
+                .canonical_reason()
+                .unwrap_or("Precondition Failed")
+                .to_owned();
+            return Err(problem);
+        }
+        Err(error) => return Err(store_status(error)),
+    };
     let mut object = stored.object;
     braian_model::apply_object_patch(&mut object, &patch);
     let stored = StoredObject {

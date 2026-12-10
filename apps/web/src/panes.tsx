@@ -163,6 +163,11 @@ import {
   tableCopyNeedsConfirm,
 } from './table-copy-resolve'
 import { collectMatchingIds, documentFromSearchHit } from './table-list-pages'
+import {
+  ensureObjectOpenCommandRunner,
+  REQUEST_OBJECT_TABLE_OPEN,
+  type ObjectTableOpenRequest,
+} from './object-table-open'
 import { buildTableCopyTsv, ensureTableCopyCommandRunner, REQUEST_TABLE_COPY, type TableCopyRequest } from './table-copy-tsv'
 import { StandardTableChrome } from './standard-table'
 import { StandardEditableTable, type StandardColumn } from './standard-editable-table'
@@ -368,9 +373,9 @@ export function ObjectTable({
       run(ids)
     })()
   }
-  const failRangeSelection = (error: unknown) => {
-    const message = reportWriteError(error) ?? copy.selectionRangeLoadFailed
-    setRangeSelectionError(message)
+  const failRangeSelection = (error?: unknown) => {
+    if (error !== undefined) console.error('selection range load failed', error)
+    setRangeSelectionError(copy.selectionRangeLoadFailed)
     anchorIndex.current = -1
     committedRange.current = null
     selectedRef.current = []
@@ -1503,7 +1508,9 @@ export function ObjectTable({
       if (target && target !== view.id) return
       const id = String(args.id)
       session.setObjectId(id)
+      setSelectAllOffer(false)
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       selectedRef.current = [id]
       committedRange.current = null
       setSelected([id])
@@ -1512,7 +1519,9 @@ export function ObjectTable({
       if (index >= 0) setActive(index)
     }
     if (event.name === 'ui.select_rows' && Array.isArray(args.ids)) {
+      setSelectAllOffer(false)
       cancelPendingRange()
+      publishSelectionScope(view.id, null)
       const ids = args.ids.map(String)
       selectedRef.current = ids
       committedRange.current = null
@@ -1672,7 +1681,7 @@ export function ObjectTable({
     rangeWait.current = loadRangeRows(start, end, gen).then((rows) => {
       if (selectAllGen.current !== gen) return 'cancelled' as const
       if (!rows) {
-        failRangeSelection(new Error(copy.selectionRangeLoadFailed))
+        failRangeSelection()
         return 'failed' as const
       }
       setRangeSelectionError('')
@@ -1764,15 +1773,20 @@ export function ObjectTable({
     if (scope?.allMatching && ids.includes(row.id)) {
       const query = listQueryRef.current
       setLinkDragMatchingIdsResolver(async () => {
-        const { ids: collected, complete } = await collectMatchingIds({
-          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
-          idFromHit: (hit) => {
-            const doc = documentFromSearchHit(hit)
-            return doc ? String(doc.id ?? '') : ''
-          },
-        })
-        if (!complete) throw new Error(copy.copyTableTextIncomplete)
-        return collected
+        try {
+          const { ids: collected, complete } = await collectMatchingIds({
+            loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+            idFromHit: (hit) => {
+              const doc = documentFromSearchHit(hit)
+              return doc ? String(doc.id ?? '') : ''
+            },
+          })
+          if (!complete) throw new Error(copy.copyTableTextIncomplete)
+          return collected
+        } catch (reason: unknown) {
+          console.error('link drag all-matching resolve failed', reason)
+          throw new Error(copy.copyTableTextIncomplete)
+        }
       })
     } else {
       setLinkDragMatchingIdsResolver(null)
@@ -2012,11 +2026,18 @@ export function ObjectTable({
       const doc = documentFromSearchHit(hit)
       return doc ? String(doc.id ?? '') : ''
     }
-    const { ids } = await collectMatchingIds({
-      loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
-      idFromHit,
-      shouldAbort: () => selectAllGen.current !== gen,
-    })
+    let ids: string[]
+    try {
+      ;({ ids } = await collectMatchingIds({
+        loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+        idFromHit,
+        shouldAbort: () => selectAllGen.current !== gen,
+      }))
+    } catch (reason: unknown) {
+      if (selectAllGen.current !== gen) return
+      failRangeSelection(reason)
+      return
+    }
     if (selectAllGen.current !== gen) return
     if (ids.length === 0) return
     publishSelectionScope(view.id, { allMatching: true, total: ids.length })
@@ -2040,6 +2061,7 @@ export function ObjectTable({
   }, [selectionRowsForAgent, view.id])
 
   useEffect(() => {
+    ensureObjectOpenCommandRunner()
     ensureTableCopyCommandRunner()
     ensureAskAgentCommandRunner()
     const onCopy = (event: Event) => {
@@ -2064,18 +2086,37 @@ export function ObjectTable({
       else withSelection(openAddToGroup)
     }
     window.addEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
-    const stops = [
-      registerCommandRunner('object:open', (target) => {
-        if (!target.objectId) return
-        const id = String(target.objectId)
-        const index = locateRef.current(id)
-        if (index >= 0) {
+    const onObjectOpen = (event: Event) => {
+      const detail = (event as CustomEvent<ObjectTableOpenRequest>).detail
+      if (!detail?.objectId) return
+      const id = detail.objectId
+      const forThisView = detail.viewId ? detail.viewId === view.id : false
+      if (detail.viewId && !forThisView) return
+      const index = locateRef.current(id)
+      if (!forThisView && index < 0) return
+      if (index >= 0) {
+        const row = rowAt(index)
+        if (row) {
           anchorIndex.current = index
           setActive(index)
-          setSelected([id])
+          setSelectAllOffer(false)
+          cancelPendingRange()
+          commitOne(row)
+          session.setObjectId(id)
+          return
         }
-        session.setObjectId(id)
-      }),
+      }
+      if (!forThisView) return
+      setSelectAllOffer(false)
+      cancelPendingRange()
+      publishSelectionScope(view.id, null)
+      selectedRef.current = [id]
+      committedRange.current = null
+      setSelected([id])
+      session.setObjectId(id)
+    }
+    window.addEventListener(REQUEST_OBJECT_TABLE_OPEN, onObjectOpen)
+    const stops = [
       registerCommandRunner('object:right', () => {
         dispatchUi('ui.place', { title: 'Detail', zone: 'right' })
       }),
@@ -2112,6 +2153,7 @@ export function ObjectTable({
       window.removeEventListener(REQUEST_TABLE_COPY, onCopy)
       window.removeEventListener(REQUEST_SET_FIELD, onSetField)
       window.removeEventListener(REQUEST_ADD_TO_GROUP, onAddToGroup)
+      window.removeEventListener(REQUEST_OBJECT_TABLE_OPEN, onObjectOpen)
       stops.forEach((stop) => stop())
     }
   })
@@ -2376,7 +2418,8 @@ export function ObjectTable({
           },
         })
       } catch (reason: unknown) {
-        reportWriteError(reason)
+        console.error('table copy rows resolve failed', reason)
+        reportWriteError(new Error(copy.copyTableTextIncomplete))
         return
       }
       let pathData = pathValues.data as PathValuesResponse | undefined
@@ -2409,12 +2452,30 @@ export function ObjectTable({
       })
       void navigator.clipboard?.writeText(text)
     }
+    const resolveChosen = async (chosen: string[]) => {
+      const scope = readSelectionScope(view.id)
+      if (!scope?.allMatching || chosen.length === 0) return chosen
+      const query = listQueryRef.current
+      try {
+        const { ids: collected, complete } = await collectMatchingIds({
+          loadPage: (page) => loadPage(query.q, query.filter, query.sort, '', page),
+          idFromHit: (hit) => {
+            const doc = documentFromSearchHit(hit)
+            return doc ? String(doc.id ?? '') : ''
+          },
+        })
+        if (complete && collected.length > 0) return collected
+      } catch (reason: unknown) {
+        console.error('table copy all-matching resolve failed', reason)
+      }
+      return chosen
+    }
     if (ids && ids.length > 0) {
-      void write(ids, options?.confirmed === true)
+      void resolveChosen(ids).then((chosen) => write(chosen, options?.confirmed === true))
       return
     }
     withSelection((chosen) => {
-      void write(chosen, options?.confirmed === true)
+      void resolveChosen(chosen).then((resolved) => write(resolved, options?.confirmed === true))
     })
   }
 

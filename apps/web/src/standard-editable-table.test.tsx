@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { StandardEditableTable, type StandardColumn } from './standard-editable-table'
+import { SaveCellFieldError, StandardEditableTable, type StandardColumn } from './standard-editable-table'
 import { copy } from './i18n'
 
 afterEach(() => cleanup())
@@ -70,6 +70,35 @@ describe('standard editable table', () => {
     await waitFor(() => expect(saveCell).toHaveBeenCalled())
     expect(screen.queryByTestId('review-and-save')).toBeNull()
     await waitFor(() => expect(screen.getByTestId('cell-save-state').getAttribute('data-state')).toBe('saved'))
+  })
+
+  it('clears saving on the edited cell when the error targets another column', async () => {
+    function Host() {
+      const [drafts, setDrafts] = useState<Record<string, Row>>({})
+      return (
+        <StandardEditableTable
+          columns={columns}
+          rows={[{ id: '1', name: 'Colour', kind: '' }]}
+          draftRows={drafts}
+          onDraftRowsChange={setDrafts}
+          saveCell={() =>
+            Promise.reject(new SaveCellFieldError(copy.catalogTypeRequired, 'kind'))
+          }
+          editable
+        />
+      )
+    }
+    const { container } = render(<Host />)
+    const nameCell = container.querySelector('[data-row-id="1"] [data-column="name"]') as HTMLElement
+    fireEvent.doubleClick(nameCell)
+    const editor = screen.getByTestId('standard-cell-editor') as HTMLInputElement
+    fireEvent.change(editor, { target: { value: 'Shade' } })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await waitFor(() => expect(within(nameCell).queryByTestId('cell-save-state')).toBeNull())
+    const kindCell = container.querySelector('[data-row-id="1"] [data-column="kind"]') as HTMLElement
+    const typeState = within(kindCell).getByTestId('cell-save-state')
+    expect(typeState.getAttribute('data-state')).toBe('error')
+    expect(typeState.textContent).toContain(copy.catalogTypeRequired)
   })
 
   it('shows a failed save on the edited cell only', async () => {
