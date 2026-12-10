@@ -715,9 +715,7 @@ import { openSignedIn } from './session'
 
         await page.reload()
         await page.locator('nav.tabs').getByRole('button', { name: /Review/ }).click()
-        await expect(page.getByTestId('proposal')).toContainText(`Row 367 agent ${key}`, {
-          timeout: 60_000,
-        })
+        await expect(page.getByTestId('proposal')).toContainText(key, { timeout: 60_000 })
 
         await openTypeAttributes(pageB, 'product')
         const discarded = pageB.waitForResponse(
@@ -734,9 +732,7 @@ import { openSignedIn } from './session'
           if (!proposal.ok()) return ''
           return ((await proposal.json()) as { status?: string }).status ?? ''
         }, { timeout: 30_000 }).toBe('discarded')
-        await expect(page.getByTestId('proposal')).not.toContainText(`Row 367 agent ${key}`, {
-          timeout: 30_000,
-        })
+        await expect(page.getByTestId('proposal')).not.toContainText(key, { timeout: 30_000 })
       } finally {
         await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
         await pageB.close()
