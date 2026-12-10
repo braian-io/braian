@@ -23,6 +23,7 @@ jobs:
           bash scripts/ci-aggregate.test.sh
           bash scripts/ci-hurl.test.sh
           bash scripts/ci-dirty-rust.test.sh
+          bash scripts/ci-dirty-web.test.sh
           bash scripts/ci-guard-bins.test.sh
           bash -n scripts/e2e-weights-pr.sh
           node --test scripts/e2e-calibrate.test.mjs
@@ -591,6 +592,8 @@ jobs:
           diff -u "$root/apps/web/src/api/schema.d.ts" /tmp/schema.d.ts
           pnpm --dir apps/web exec tsc --noEmit
           pnpm --dir apps/web exec vitest run
+          pnpm --dir apps/web build
+          bash scripts/ci-dirty-web.sh
           pnpm --dir apps/landing exec tsc --noEmit
           pnpm --dir apps/landing build
 
