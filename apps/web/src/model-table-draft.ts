@@ -66,8 +66,9 @@ export function cancelModelTableLeave() {
 
 export async function confirmModelTableLeaveDiscard() {
   if (!leave || !active) return
-  await Promise.resolve(active.discard())
   const action = leave.action
+  const discard = active.discard
+  await Promise.resolve(discard())
   leave = null
   notify()
   action()
@@ -76,7 +77,8 @@ export async function confirmModelTableLeaveDiscard() {
 export async function confirmModelTableLeaveReview() {
   if (!leave || !active) return
   const action = leave.action
-  await Promise.resolve(active.review())
+  const review = active.review
+  await Promise.resolve(review())
   if (modelTableDraftDirty()) return
   leave = null
   notify()

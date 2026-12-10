@@ -107,4 +107,27 @@ describe('model table draft guard', () => {
     expect(discard).toHaveBeenCalled()
     expect(getModelSelection()).toEqual({ kind: 'type', typeKey: 'article' })
   })
+
+  it('runs the pending navigation after async discard re-registers the table', async () => {
+    const action = vi.fn()
+    let dirty = true
+    const discard = vi.fn(async () => {
+      dirty = false
+      registerModelTableDraft({
+        dirty: () => dirty,
+        discard,
+        review: async () => undefined,
+      })
+    })
+    registerModelTableDraft({
+      dirty: () => dirty,
+      discard,
+      review: async () => undefined,
+    })
+    tryModelTableLeave(action)
+    await confirmModelTableLeaveDiscard()
+    expect(discard).toHaveBeenCalled()
+    expect(action).toHaveBeenCalled()
+    expect(modelTableLeaveRequest()).toBeNull()
+  })
 })
