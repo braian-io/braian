@@ -221,11 +221,27 @@ test('deleting the referenced article cascades the link and trash restore brings
     const deleted = await page.request.delete(`/v1/objects/${ctx.articleId}`)
     expect(deleted.ok(), await deleted.text()).toBeTruthy()
 
-    await productRow.click()
-    await waitDetailReady(page, detail)
-    await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0, {
-      timeout: 60_000,
-    })
+    await expect.poll(async () => {
+      const res = await page.request.get(`/v1/objects/${ctx.productId}`)
+      if (!res.ok()) return -1
+      const body = (await res.json()) as { links?: Array<{ peer_id?: string }> }
+      const links = body.links ?? []
+      return links.filter((row) => row.peer_id === ctx.articleId).length
+    }).toBe(0)
+
+    await page.reload()
+    await openRefsWorkspace(page, ctx.name)
+    const productsAfter = page.locator(`[data-pane="${ctx.productsId}"]`)
+    await expect(productsAfter.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
+    await productsAfter.getByTestId('quick-filter').first().fill(ctx.productNumber)
+    const productRowAfter = productsAfter
+      .getByTestId('object-row')
+      .filter({ hasText: ctx.productNumber })
+      .first()
+    await productRowAfter.click()
+    const detailAfter = page.locator(`[data-pane="${ctx.detailId}"]`).getByTestId('object-detail')
+    await waitDetailReady(page, detailAfter)
+    await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0)
 
     await page.getByTestId('user-menu').click()
     await page.getByTestId('user-menu-trash').click()
@@ -240,8 +256,14 @@ test('deleting the referenced article cascades the link and trash restore brings
     await expect(trashRow).toHaveCount(0)
 
     await expect.poll(async () => (await page.request.get(`/v1/objects/${ctx.articleId}`)).status()).toBe(200)
-    await productRow.click()
-    await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible({
+    await expect.poll(async () => {
+      const res = await page.request.get(`/v1/objects/${ctx.productId}`)
+      if (!res.ok()) return -1
+      const body = (await res.json()) as { links?: Array<{ peer_id?: string }> }
+      return (body.links ?? []).filter((row) => row.peer_id === ctx.articleId).length
+    }).toBe(1)
+    await productRowAfter.click()
+    await expect(detailAfter.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible({
       timeout: 60_000,
     })
   } finally {
