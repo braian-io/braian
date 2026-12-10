@@ -1,12 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { e2eStorageState, openSignedIn } from './session'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
@@ -56,8 +52,14 @@ test.describe('model reload banner (row 309)', () => {
     let contextB: Awaited<ReturnType<Browser['newContext']>> | null = null
     let searchableBefore = true
     try {
-      contextA = await browser.newContext()
-      contextB = await browser.newContext()
+      contextA = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
+      contextB = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
       const pageA = await contextA.newPage()
       const pageB = await contextB.newPage()
       await login(pageA)
@@ -97,7 +99,10 @@ test.describe('model reload banner (row 309)', () => {
       await expect(searchableAfter).toBeChecked({ checked: !before })
     } finally {
       try {
-        const cleanup = await browser.newContext()
+        const cleanup = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
         const page = await cleanup.newPage()
         await login(page)
         await page.request.delete('/v1/catalogs/product/model/draft').catch(() => {})

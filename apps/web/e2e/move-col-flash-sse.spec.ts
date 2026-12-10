@@ -1,13 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { e2eStorageState, openSignedIn } from './session'
 import { focusMainTable, mainTable } from './ui'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
@@ -158,8 +154,14 @@ test.describe('move column, pathValues flash, live row sweep', () => {
   })
 
   test('live Description and Version from another tab update in one sweep', async ({ browser }) => {
-    const contextA = await browser.newContext()
-    const contextB = await browser.newContext()
+    const contextA = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
+    const contextB = await browser.newContext({
+      storageState: e2eStorageState(),
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
     const pageA = await contextA.newPage()
     const pageB = await contextB.newPage()
     await login(pageA)

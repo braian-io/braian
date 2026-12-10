@@ -1,16 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { PRODUCTS_VIEW_ID } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
 const RUN_COMPOSE_CAP = '018f3000-0000-7000-8000-0000000000ad'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
 }

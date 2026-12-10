@@ -1,15 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { focusMainTable, mainTable } from './ui'
 
 type MeasureValue = { value?: unknown; unit?: unknown }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

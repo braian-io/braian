@@ -3,7 +3,7 @@
 // and History from the address. A proposal shows one Discard/Save bar, in Detail
 // while Detail is open on that object.
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { agentSessionView, mainTable, resetProductsLayout } from './ui'
 
 const PRODUCT_TYPE = 'product'
@@ -21,11 +21,7 @@ type ViewRow = {
 type PaneTab = { type: string; label: string }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

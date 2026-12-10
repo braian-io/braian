@@ -1,15 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 
 type Box = { x: number; y: number; width: number; height: number }
-import { demoCredentials } from './demo'
 import { mainTable, setTheme, waitDetailReady } from './ui'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

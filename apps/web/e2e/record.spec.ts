@@ -1,16 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { mainTable } from './ui'
 
 async function login(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('braian.theme', JSON.stringify('dark'))
   })
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(mainTable(page)).toBeVisible()
 }
 

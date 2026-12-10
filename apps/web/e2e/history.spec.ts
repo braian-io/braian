@@ -1,17 +1,13 @@
 import { mainTable, setTheme } from './ui'
+import { openSignedIn } from './session'
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { demoCredentials } from './demo'
 
 const shots = '/opt/cursor/artifacts/history'
 mkdirSync(shots, { recursive: true })
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(mainTable(page)).toBeVisible()
   const filter = mainTable(page).getByTestId('quick-filter').first()
   if ((await filter.inputValue()) !== '') await filter.fill('')

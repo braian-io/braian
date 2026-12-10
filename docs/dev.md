@@ -255,6 +255,14 @@ lägger på 5 s för databasåterställning och API-start, lägger den längsta 
 först, och varje registrerad spec körs exakt en gång. Shardsen delar inte
 filer. En spec som saknas i filen får 4 s per `test(`-anrop plus de 5 s
 omstarten (mätt ~5 s mellan specs i CI). Varje shard har egen Postgres, Typesense, seed, API och webbserver.
+`scripts/e2e.mjs` droppar databasen före varje spec-fil, så en sessionsrad
+överlever inte reseed. Playwrights globalSetup gör ett `POST /v1/login` per
+process och återanvänder kakan via storageState. `login()` i en spec navigerar
+när kakan finns, gör ett pekarklick på en tillfällig knapp (samma fokusläge
+som ett klick på Sign in, knappen tas bort igen) och rensar sparade
+kolumnlayouter först (det gjorde `POST /v1/login` vid varje UI-inloggning när
+`BRAIAN_E2E=1`). `smoke.spec.ts` och utloggningstestet skickar fortfarande
+inloggningsformuläret.
 `load` ligger utanför e2e-kritiska vägen.
 
 CI skriver en Playwright-JSON per spec (`stats.duration`, inklusive fixturer i

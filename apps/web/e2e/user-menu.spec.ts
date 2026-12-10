@@ -1,13 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { setTheme } from './ui'
 
-async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+async function login(page: Page, form = false) {
+  await openSignedIn(page, form ? { form: true } : undefined)
   await expect(page.getByTestId('user-menu')).toBeVisible()
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
@@ -98,7 +95,7 @@ test('the status bar is empty when normal and shows offline while disconnected',
 })
 
 test('Ctrl+K Sign out returns to the login form', async ({ page }) => {
-  await login(page)
+  await login(page, true)
   const loggedOut = page.waitForResponse(
     (res) => res.url().includes('/v1/logout') && res.request().method() === 'POST' && res.ok(),
   )

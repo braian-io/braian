@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
-import { demoCredentials } from './demo'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
@@ -9,11 +9,7 @@ const REPS = 20
 const shots = process.env.BRAIAN_COLUMN_TARGET_SHOTS
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
 }
 

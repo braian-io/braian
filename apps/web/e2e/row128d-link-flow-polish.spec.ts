@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { demoCredentials } from './demo'
 import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 const shots = process.env.BRAIAN_ROW128D_SHOTS
@@ -17,11 +17,7 @@ type Box = { x: number; y: number; width: number; height: number }
 type Rect = { left: number; top: number; right: number; bottom: number }
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(mainTable(page)).toBeVisible()
 }
 

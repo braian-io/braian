@@ -1,18 +1,14 @@
 import { expect, test, type APIResponse, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { demoCredentials } from './demo'
 
 const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'row129-allowed-trees')
 mkdirSync(shots, { recursive: true })
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 

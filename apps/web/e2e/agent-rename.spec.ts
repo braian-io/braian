@@ -5,15 +5,11 @@
 // crates/api/tests/agent_runs.rs (`named_product_rename_proposes_the_display_name_and_leaves_the_key`
 // and `rename_fails_safely_when_the_product_is_ambiguous_missing_or_read_only`).
 import { expect, test, type Page } from '@playwright/test'
-import { demoCredentials } from './demo'
+import { openSignedIn } from './session'
 import { agentSessionView, mainTable } from './ui'
 
 async function login(page: Page) {
-  const demo = demoCredentials()
-  await page.goto('/')
-  await page.getByTestId('email').fill(demo.email)
-  await page.getByTestId('password').fill(demo.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await openSignedIn(page)
   await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   const products = page.locator('.pane-tab[data-view-type="object_table"]').filter({ hasText: /^Products/ }).first()

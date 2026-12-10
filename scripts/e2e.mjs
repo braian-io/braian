@@ -505,7 +505,7 @@ function runPlaywright(files, webUrl) {
     : []
   const timing = timingReportEnv(files)
   const args = ['--dir', 'apps/web', 'exec', 'playwright', 'test']
-  const env = { ...process.env, BRAIAN_WEB_URL: webUrl }
+  const env = { ...process.env, BRAIAN_WEB_URL: webUrl, BRAIAN_E2E_SHARED_SESSION: '1' }
   if (timing) {
     mkdirSync(timing.dir, { recursive: true })
     env.PLAYWRIGHT_JSON_OUTPUT_FILE = timing.file
