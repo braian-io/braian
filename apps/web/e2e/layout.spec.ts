@@ -540,3 +540,65 @@ test('Articles search box stays clear of the toolbar and rings the field itself'
   expect(hover!.boxShadow).not.toContain('2px')
   expect(hover!.backgroundColor).not.toBe(rest!.backgroundColor)
 })
+
+test.describe('row 127 invalid personal layout writes', () => {
+  async function triggerLayoutSave(page: Page, workspaceId: string) {
+    const layoutBeforeDrag = await leaves(page)
+    const beforeFlex = await page.locator('.split-cell').first().evaluate((node) => (node as HTMLElement).style.flexBasis)
+    const saved = page.waitForResponse((response) => {
+      return response.request().method() === 'PUT'
+        && response.url().includes(`/v1/workspaces/${workspaceId}/state`)
+    })
+    const divider = page.getByTestId('split-divider').first()
+    const box = await divider.boundingBox()
+    if (!box) throw new Error('missing divider')
+    await page.mouse.move(box.x + box.width / 2, box.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 90, box.y + 30, { steps: 8 })
+    await page.mouse.up()
+    await expect
+      .poll(async () => page.locator('.split-cell').first().evaluate((node) => (node as HTMLElement).style.flexBasis))
+      .not.toBe(beforeFlex)
+    await saved
+    return layoutBeforeDrag
+  }
+
+  test('rejects invalid documents with 422, shows the status bar, and keeps the saved layout', async ({ page }) => {
+    test.setTimeout(180_000)
+    await login(page)
+    const workspace = await enrich(page)
+    for (const detail of [
+      'the layout is invalid: missing field `layout`',
+      'unknown field `note`',
+    ]) {
+      await clearPersonal(page, workspace.id)
+      await page.unroute('**/v1/workspaces/*/state')
+      await page.route('**/v1/workspaces/*/state', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.continue()
+          return
+        }
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            type: 'about:blank',
+            title: 'Unprocessable Entity',
+            status: 422,
+            code: 'invalid_layout',
+            detail,
+          }),
+        })
+      })
+      const layoutBeforeDrag = await triggerLayoutSave(page, workspace.id)
+      const status = page.getByTestId('status-bar')
+      await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 30_000 })
+      await expect(status).toContainText(detail)
+      await page.reload()
+      await expect(page.getByTestId('dock')).toBeVisible()
+      expect(await leaves(page)).toBe(layoutBeforeDrag)
+    }
+    await page.unroute('**/v1/workspaces/*/state')
+    await clearPersonal(page, workspace.id)
+  })
+})

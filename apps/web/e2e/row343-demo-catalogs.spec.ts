@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab, waitDetailReady } from './ui'
+import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
@@ -59,4 +59,132 @@ test('product, item and supplier catalogs keep cross-catalog links', async ({ pa
   await expect(itemDetail.getByTestId('link-row').filter({ hasText: 'SUP-NORTH' })).toBeVisible()
   const peerProducts = paneWithTab(page, 'Products').getByTestId('object-table').first()
   await expect(peerProducts.getByTestId('object-row').filter({ hasText: 'PROD-OAT' })).toBeVisible()
+})
+
+test('graph link articles picker lists items from the Item catalog', async ({ page }) => {
+  test.setTimeout(180_000)
+  const stamp = Date.now().toString().slice(-6)
+  const articleNumber = `R343-A-${stamp}`
+  await login(page)
+  const article = await page.request.post('/v1/catalogs/item/objects', {
+    data: {
+      type: 'article',
+      groups: { food: 'cheese' },
+      values: { number: articleNumber, name: { en: articleNumber }, status: 'draft' },
+    },
+  })
+  expect(article.ok(), await article.text()).toBeTruthy()
+  const articleId = ((await article.json()) as { id: string }).id
+  await openDemoWorkspace(page, 'Products')
+  const pane = page.locator('section.pane').filter({
+    has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }),
+  })
+  await pane.getByTestId('quick-filter').fill('PROD-CHEDDAR')
+  const productRow = pane.getByTestId('object-row').filter({ hasText: 'PROD-CHEDDAR' }).first()
+  await expect(productRow).toBeVisible()
+  const objectId = (await productRow.getAttribute('id'))?.replace(/^object-row-/, '') ?? ''
+  expect(objectId).not.toBe('')
+  await productRow.click()
+  await page.locator('.pane-tab', { hasText: 'Graph' }).first().click()
+  const canvas = page.locator('canvas[data-testid=graph]')
+  await expect(canvas).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 60_000 })
+  const node = page.getByTestId('graph-nodes').locator(`[data-node-id="object:${objectId}"]`)
+  await expect(node).toHaveCount(1)
+  await expect(node).toHaveAttribute('data-x', /^-?\d+$/, { timeout: 30_000 })
+  await expect(node).toHaveAttribute('data-y', /^-?\d+$/, { timeout: 30_000 })
+  const x = Number(await node.getAttribute('data-x'))
+  const y = Number(await node.getAttribute('data-y'))
+  await page.mouse.click(x, y, { button: 'right' })
+  const menu = page.getByTestId('context-menu')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem', { name: 'Link Articles…', exact: true }).click()
+  const picker = page.getByTestId('link-picker')
+  await expect(picker).toBeVisible()
+  await expect(picker.getByTestId('link-picker-relation')).toHaveText('Articles · From this object')
+  const search = picker.getByTestId('link-search')
+  await search.fill(articleNumber)
+  await expect(picker.getByRole('option').filter({ hasText: articleNumber })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+  await page.request.delete(`/v1/objects/${articleId}`)
+})
+
+test('item group chips filter the articles table', async ({ page }) => {
+  test.setTimeout(180_000)
+  await login(page)
+  await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
+  const items = mainTable(page, 'Articles')
+  await expect(items.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+  const before = await items.getByTestId('object-row').count()
+  expect(before).toBeGreaterThan(0)
+  const cheese = items.getByTestId('assortment').filter({ hasText: 'Cheese' })
+  await cheese.click()
+  await expect(cheese).toHaveClass(/\bon\b/, { timeout: 30_000 })
+  await expect
+    .poll(async () => items.getByTestId('object-row').count(), { timeout: 30_000 })
+    .toBeLessThan(before)
+  await cheese.click()
+  await expect(cheese).not.toHaveClass(/\bon\b/)
+  await expect.poll(async () => items.getByTestId('object-row').count(), { timeout: 30_000 }).toBe(before)
+})
+
+test('a second product catalog can be created and removed', async ({ page }) => {
+  test.setTimeout(180_000)
+  const suffix = Date.now().toString(36)
+  const key = `r343p${suffix}`
+  const name = `Row343 product ${suffix}`
+  await login(page)
+  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
+  const table = page.getByTestId('catalogs-table-chrome')
+  await expect(table).toBeVisible()
+  try {
+    await table.getByTestId('table-add-row').click()
+    const draftRow = table.locator('[data-row-id^="catalog-new-"]').last()
+    await expect(draftRow).toBeVisible()
+    await draftRow.locator('[data-column="key"]').dblclick()
+    const editor = table.getByTestId('standard-cell-editor')
+    await editor.fill(key)
+    await page.keyboard.press('Enter')
+    await draftRow.locator('[data-column="type"]').dblclick()
+    await editor.fill('product')
+    const saved = page.waitForResponse(
+      (response) => response.url().includes('/model/commit') && response.request().method() === 'POST' && response.ok(),
+    )
+    await page.keyboard.press('Enter')
+    expect((await saved).ok()).toBeTruthy()
+    let row = table.locator(`[data-testid="catalog-row"][data-key="${key}"]`)
+    await expect(row).toBeVisible()
+    await row.click()
+    await page.keyboard.press('Control+K')
+    await page.getByTestId('palette-input').fill('Rename catalog')
+    await page.keyboard.press('Enter')
+    await row.locator('[data-column="name"]').dblclick()
+    await editor.fill(name)
+    const renamed = page.waitForResponse(
+      (response) => response.url().includes('/model/commit') && response.request().method() === 'POST' && response.ok(),
+    )
+    await page.keyboard.press('Enter')
+    expect((await renamed).ok()).toBeTruthy()
+    await expect.poll(async () => {
+      const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{ key?: string }>
+      return catalogs.some((item) => item.key === key)
+    }).toBe(true)
+    await page.getByTestId('catalog-selector').click()
+    await expect(page.getByTestId('catalog-selector-menu').getByRole('menuitem', { name })).toBeVisible()
+    await page.keyboard.press('Escape')
+    row = table.locator(`[data-testid="catalog-row"][data-key="${key}"]`)
+    await row.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Delete catalog' }).click()
+    const reviewDialog = page.getByTestId('review-dialog')
+    await expect(reviewDialog).toBeVisible({ timeout: 60_000 })
+    await reviewDialog.getByTestId('confirm-review').click()
+    await expect(reviewDialog).toHaveCount(0, { timeout: 60_000 })
+    await expect(row).toHaveCount(0)
+  } finally {
+    await page.request.post('/v1/catalogs/product/model/draft/steps', {
+      data: { steps: [{ op: 'delete_catalog', key }] },
+    }).catch(() => undefined)
+    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => undefined)
+  }
 })
