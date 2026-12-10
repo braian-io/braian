@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
+import { waitDetailReady } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
@@ -9,10 +10,7 @@ async function login(page: Page) {
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
-test('a peer view and detail follow a link into another catalog', async ({ page }) => {
-  test.setTimeout(180_000)
-  await login(page)
-  const stamp = Date.now().toString().slice(-6)
+async function setupWorkspace(page: Page, stamp: string) {
   const productKey = `ref-p-${stamp}`
   const articleKey = `ref-a-${stamp}`
   const productNumber = `RP-${stamp}`
@@ -63,11 +61,6 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
   })
   expect(article.ok(), await article.text()).toBeTruthy()
   const articleId = (await article.json()).id as string
-
-  const link = await page.request.post(`/v1/catalogs/${productKey}/links`, {
-    data: { type: 'product_articles', from_id: productId, to_id: articleId },
-  })
-  expect(link.ok(), await link.text()).toBeTruthy()
 
   const workspaceId = crypto.randomUUID()
   const productsId = crypto.randomUUID()
@@ -137,28 +130,128 @@ test('a peer view and detail follow a link into another catalog', async ({ page 
     expect(response.ok(), `${view.title} ${response.status()} ${await response.text()}`).toBeTruthy()
   }
 
+  return {
+    workspaceId,
+    productKey,
+    articleKey,
+    productNumber,
+    articleNumber,
+    productId,
+    articleId,
+    productsId,
+    articlesId,
+    detailId,
+    name,
+  }
+}
+
+async function linkArticleFromDetail(page: Page, articleNumber: string) {
+  const detail = page.getByTestId('object-detail')
+  await waitDetailReady(page, detail)
+  const section = detail.getByTestId('link-section').filter({ hasText: 'Articles' }).first()
+  await section.getByTestId('add-link').click()
+  const picker = page.getByTestId('link-picker')
+  await expect(picker).toBeVisible()
+  const search = picker.getByTestId('link-search')
+  await search.fill(articleNumber)
+  const option = picker.getByRole('option').filter({ hasText: articleNumber }).first()
+  await expect(option).toBeVisible()
+  await option.click()
+  const created = page.waitForResponse(
+    (response) => response.url().includes('/links') && response.request().method() === 'POST' && response.ok(),
+  )
+  const dialog = page.getByTestId('link-create-dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByTestId('link-create-confirm').click()
+  await expect(dialog).toBeHidden()
+  await created
+  await expect(detail.getByTestId('link-row').filter({ hasText: articleNumber })).toBeVisible()
+}
+
+test('a peer view and detail follow a link into another catalog', async ({ page }) => {
+  test.setTimeout(180_000)
+  await login(page)
+  const stamp = Date.now().toString().slice(-6)
+  const ctx = await setupWorkspace(page, stamp)
+
   await page.reload()
   await page.locator('nav.tabs').getByRole('button', { name: /Catalog refs/ }).click()
-  const products = page.locator(`[data-pane="${productsId}"]`)
-  const articles = page.locator(`[data-pane="${articlesId}"]`)
+  const products = page.locator(`[data-pane="${ctx.productsId}"]`)
+  const articles = page.locator(`[data-pane="${ctx.articlesId}"]`)
   await expect(products.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
-  await products.getByTestId('quick-filter').first().fill(productNumber)
-  const productRow = products.getByTestId('object-row').filter({ hasText: productNumber }).first()
+  await products.getByTestId('quick-filter').first().fill(ctx.productNumber)
+  const productRow = products.getByTestId('object-row').filter({ hasText: ctx.productNumber }).first()
   await expect(productRow).toBeVisible({ timeout: 30_000 })
   await productRow.click()
 
-  await expect(articles.getByTestId('object-row').filter({ hasText: articleNumber }).first()).toBeVisible({
+  await linkArticleFromDetail(page, ctx.articleNumber)
+
+  await expect(articles.getByTestId('object-row').filter({ hasText: ctx.articleNumber }).first()).toBeVisible({
     timeout: 30_000,
   })
-  const detail = page.locator(`[data-pane="${detailId}"]`)
+  const detail = page.locator(`[data-pane="${ctx.detailId}"]`)
   await expect(detail.getByTestId('object-detail')).toBeVisible({ timeout: 30_000 })
-  await expect(detail.locator('.detail-id')).toHaveText(productNumber)
+  await expect(detail.locator('.detail-id')).toHaveText(ctx.productNumber)
   await detail.getByTestId('link-open-peer').click()
-  await expect(detail.locator('.detail-id')).toHaveText(articleNumber, { timeout: 30_000 })
+  await expect(detail.locator('.detail-id')).toHaveText(ctx.articleNumber, { timeout: 30_000 })
   const opened = await page.evaluate(async (id) => {
     const res = await fetch(`/v1/objects/${id}`, { credentials: 'include' })
     return res.ok ? ((await res.json()) as { catalog?: string; type?: string }) : { catalog: '' }
-  }, articleId)
-  expect(opened.catalog).toBe(articleKey)
+  }, ctx.articleId)
+  expect(opened.catalog).toBe(ctx.articleKey)
   expect(opened.type).toBe('article')
+
+  await page.request.delete(`/v1/workspaces/${ctx.workspaceId}`)
+})
+
+test('deleting the referenced article cascades the link and trash restore brings both back', async ({ page }) => {
+  test.setTimeout(240_000)
+  await login(page)
+  const stamp = Date.now().toString().slice(-6)
+  const ctx = await setupWorkspace(page, stamp)
+
+  try {
+    await page.reload()
+    await page.locator('nav.tabs').getByRole('button', { name: /Catalog refs/ }).click()
+    const products = page.locator(`[data-pane="${ctx.productsId}"]`)
+    await expect(products.getByTestId('object-table').first()).toBeVisible({ timeout: 60_000 })
+    await products.getByTestId('quick-filter').first().fill(ctx.productNumber)
+    const productRow = products.getByTestId('object-row').filter({ hasText: ctx.productNumber }).first()
+    await expect(productRow).toBeVisible({ timeout: 30_000 })
+    await productRow.click()
+
+    await linkArticleFromDetail(page, ctx.articleNumber)
+
+    const detail = page.getByTestId('object-detail')
+    await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible()
+
+    const deleted = await page.request.delete(`/v1/objects/${ctx.articleId}`)
+    expect(deleted.ok(), await deleted.text()).toBeTruthy()
+
+    await productRow.click()
+    await waitDetailReady(page, detail)
+    await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toHaveCount(0, {
+      timeout: 60_000,
+    })
+
+    await page.getByTestId('user-menu').click()
+    await page.getByTestId('user-menu-trash').click()
+    const trash = page.getByTestId('trash-table-chrome')
+    await expect(trash).toBeVisible()
+    const trashRow = trash.locator('[data-testid="trash-row"]').filter({
+      has: page.getByRole('gridcell', { name: ctx.articleNumber, exact: true }),
+    })
+    await expect(trashRow).toBeVisible()
+    await trashRow.click()
+    await page.getByTestId('trash-detail-restore').click()
+    await expect(trashRow).toHaveCount(0)
+
+    await expect.poll(async () => (await page.request.get(`/v1/objects/${ctx.articleId}`)).status()).toBe(200)
+    await productRow.click()
+    await expect(detail.getByTestId('link-row').filter({ hasText: ctx.articleNumber })).toBeVisible({
+      timeout: 60_000,
+    })
+  } finally {
+    await page.request.delete(`/v1/workspaces/${ctx.workspaceId}`)
+  }
 })

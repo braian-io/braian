@@ -215,3 +215,32 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   expect(beforeSave.ok(), await beforeSave.text()).toBeTruthy()
   expect(await beforeSave.text()).not.toContain(productKey)
 })
+
+test('import rejects Product rows while the Item catalog is selected', async ({ page }) => {
+  test.setTimeout(180_000)
+  const stamp = Date.now().toString().slice(-6)
+  const productKey = `R344-BAD-${stamp}`
+
+  await login(page)
+  const { item } = await ensureItemCatalog(page)
+  await page.reload()
+  await expect(page.getByTestId('workspace')).toBeVisible()
+  await focusProducts(page)
+  await switchFocusedCatalog(page, item)
+
+  await startImport(page, productKey)
+  const remapFailed = page.waitForResponse(
+    (response) => response.url().includes('/remap') && response.status() === 422,
+  )
+  await page.getByTestId('import-type').selectOption('product')
+  await remapFailed
+  await expect(page.getByTestId('import-mapping-error')).toContainText(/bound to article/i)
+  await expect(page.getByTestId('import-preview')).toHaveCount(0)
+
+  await page.getByTestId('import-screen').getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByTestId('import-screen')).toHaveCount(0)
+
+  const inItem = await page.request.get(`/v1/catalogs/${item.key}/objects?type=product&q=${productKey}`)
+  expect(inItem.ok(), await inItem.text()).toBeTruthy()
+  expect(await inItem.text()).not.toContain(productKey)
+})

@@ -540,3 +540,58 @@ test('Articles search box stays clear of the toolbar and rings the field itself'
   expect(hover!.boxShadow).not.toContain('2px')
   expect(hover!.backgroundColor).not.toBe(rest!.backgroundColor)
 })
+
+test.describe('row 127 invalid personal layout writes', () => {
+  async function triggerLayoutSave(page: Page) {
+    const before = await leaves(page)
+    const divider = page.getByTestId('split-divider').first()
+    const box = await divider.boundingBox()
+    if (!box) throw new Error('missing divider')
+    await page.mouse.move(box.x + box.width / 2, box.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 90, box.y + 30, { steps: 8 })
+    await page.mouse.up()
+    await expect.poll(() => leaves(page), { timeout: 15_000 }).not.toBe(before)
+    return before
+  }
+
+  test('rejects invalid documents with 422, shows the status bar, and keeps the saved layout', async ({ page }) => {
+    test.setTimeout(180_000)
+    await login(page)
+    const workspace = await enrich(page)
+    await clearPersonal(page, workspace.id)
+    const storedBefore = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
+    expect(storedBefore.ok()).toBeTruthy()
+    const bodyBefore = (await storedBefore.json()) as { document?: { layout?: unknown } }
+
+    for (const document of [{}, { note: 'bad' }]) {
+      await clearPersonal(page, workspace.id)
+      await page.unroute('**/v1/workspaces/*/state')
+      await page.route('**/v1/workspaces/*/state', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.continue()
+          return
+        }
+        await route.continue({
+          postData: JSON.stringify({ environment: 'default', document }),
+        })
+      })
+      const layoutBeforeDrag = await leaves(page)
+      await triggerLayoutSave(page)
+      const status = page.getByTestId('status-bar')
+      await expect(status).toHaveAttribute('data-kind', 'error', { timeout: 30_000 })
+      await expect(status).toContainText(/layout is invalid|unknown field/i)
+      await page.reload()
+      await expect(page.getByTestId('dock')).toBeVisible()
+      expect(await leaves(page)).toBe(layoutBeforeDrag)
+      const storedAfter = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
+      expect(storedAfter.ok()).toBeTruthy()
+      const bodyAfter = (await storedAfter.json()) as { document?: { layout?: unknown } }
+      expect(JSON.stringify(bodyAfter.document?.layout ?? null)).toBe(
+        JSON.stringify(bodyBefore.document?.layout ?? null),
+      )
+    }
+    await page.unroute('**/v1/workspaces/*/state')
+    await clearPersonal(page, workspace.id)
+  })
+})
