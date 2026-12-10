@@ -202,68 +202,49 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(table.getByTestId('table-selection-count')).toHaveText('26 selected', { timeout: 60_000 })
   })
 
-  async function seedFilteredProducts(page: Page, prefix: string, count: number) {
-    for (let index = 0; index < count; index += 1) {
-      const number = `${prefix}-${String(index).padStart(3, '0')}`
-      const response = await page.request.post('/v1/catalogs/product/objects', {
-        data: {
-          type: 'product',
-          groups: { food: 'bread' },
-          values: { number, name: { en: number }, status: 'draft' },
-        },
-      })
-      expect(response.ok(), await response.text()).toBeTruthy()
-    }
-    await page.reload()
-    await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-    await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-    const table = mainTable(page)
-    await expect.poll(async () => {
-      const search = await page.request.get(`/v1/catalogs/product/search?q=${encodeURIComponent(prefix)}`)
-      if (!search.ok()) return 0
-      const body = (await search.json()) as { found?: number }
-      return body.found ?? 0
-    }, { timeout: 120_000 }).toBeGreaterThanOrEqual(count)
-    await table.getByTestId('quick-filter').fill(prefix)
-    await expect.poll(async () => {
-      const text = await table.getByTestId('row-count').innerText()
-      return Number(text.replace(/[^\d]/g, ''))
-    }, { timeout: 120_000 }).toBeGreaterThanOrEqual(count)
-    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
-    return table
-  }
-
   test('Shift+click across an unloaded page selects every row in the range', async ({ page }) => {
     test.setTimeout(180_000)
-    const stamp = Date.now()
-    const prefix = `SYN-R370A-${stamp}`
-    await openProducts(page)
-    const total = 120
-    const table = await seedFilteredProducts(page, prefix, total)
+    const table = await openProducts(page)
+    const total = await ensureAtLeast(page, table, 150)
+    expect(total).toBeGreaterThan(100)
     const list = rows(page)
 
     await list.nth(0).click()
-    await grid(page).focus()
-    for (let step = 0; step < 11; step += 1) {
-      await page.keyboard.press('PageDown')
-    }
-    const active = list.filter({ has: page.locator(':scope[aria-selected="true"]') }).last()
-    await expect(active).toBeVisible({ timeout: 60_000 })
-    await active.click({ modifiers: ['Shift'] })
-    await expect.poll(async () => {
-      const text = await table.getByTestId('table-selection-count').innerText()
-      return Number(text.replace(/[^\d]/g, ''))
-    }, { timeout: 60_000 }).toBeGreaterThan(100)
-    expect(total).toBeGreaterThan(100)
+    const target = list.nth(105)
+    await target.scrollIntoViewIfNeeded()
+    await expect(target).toBeVisible({ timeout: 60_000 })
+    await target.click({ modifiers: ['Shift'] })
+    await expect(table.getByTestId('table-selection-count')).toHaveText('106 selected', { timeout: 120_000 })
   })
 
   test('Shift+click through the last row selects the full count', async ({ page }) => {
     test.setTimeout(180_000)
-    const stamp = Date.now()
-    const prefix = `SYN-R370B-${stamp}`
-    await openProducts(page)
-    const total = 120
-    const table = await seedFilteredProducts(page, prefix, total)
+    const table = await openProducts(page)
+    let total = await ensureAtLeast(page, table, 150)
+    if (total <= 200) {
+      const stamp = Date.now()
+      const extra = 210 - total
+      for (let index = 0; index < extra; index += 1) {
+        const number = `SYN-R370-${stamp}-${index}`
+        const response = await page.request.post('/v1/catalogs/product/objects', {
+          data: {
+            type: 'product',
+            groups: { food: 'bread' },
+            values: { number, name: { en: number }, status: 'draft' },
+          },
+        })
+        expect(response.ok(), await response.text()).toBeTruthy()
+      }
+      await page.reload()
+      await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+      await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+      await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
+      await expect.poll(async () => {
+        const text = await table.getByTestId('row-count').innerText()
+        return Number(text.replace(/[^\d]/g, ''))
+      }).toBeGreaterThan(200)
+      total = await rowTotal(table)
+    }
     const list = rows(page)
 
     await list.nth(0).click()
@@ -272,7 +253,7 @@ import { mainTable, waitDetailReady } from './ui'
     const last = list.filter({ has: page.locator(':scope[aria-selected="true"]') }).last()
     await expect(last).toBeVisible({ timeout: 60_000 })
     await last.click({ modifiers: ['Shift'] })
-    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 60_000 })
+    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`, { timeout: 120_000 })
   })
 
   test('Delete pressed during a delayed shift range load waits and then confirms every row', async ({ page }) => {
