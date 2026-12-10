@@ -29,7 +29,9 @@ import {
 } from './model-stage'
 import { describeModelSteps } from './model-step-text'
 import { registerModelDefinitions } from './model-selection'
+import { readActiveWorkspaceId } from './active-workspace'
 import { flushModelTableDraftToStaged } from './model-table-draft'
+import { clearModelTableDraftsForWorkspace } from './model-table-draft-storage'
 import { StateNote } from './states'
 import { beginOwnModelSave, endOwnModelSave } from './model-revision-watch'
 import { commitModelOperation } from './model-commit'
@@ -529,9 +531,18 @@ export function ModelDraftHost() {
     const discard = () => {
       clearStagedStructures()
       releaseStructuresLock()
+      discardModelTableDraft()
       void api.delete('/v1/model/draft').then(() => {
         setError('')
         void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+        void api.get('/v1/me').then((me) => {
+          const body = me as { user_id?: string }
+          const userId = body.user_id ?? ''
+          const workspaceId = readActiveWorkspaceId(userId) ?? ''
+          if (userId && workspaceId) clearModelTableDraftsForWorkspace(userId, workspaceId)
+        }).catch(() => {
+          // Cross-tab notice is best-effort when workspace is unknown.
+        })
       }).catch((reason: unknown) => {
         const message = writeErrorMessage(reason)
         if (message) setError(message)

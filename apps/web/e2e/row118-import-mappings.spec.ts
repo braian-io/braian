@@ -1,5 +1,35 @@
-import { expect, test, type Page } from '@playwright/test'
+import { execSync } from 'node:child_process'
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
+
+const OTHER_EDITOR = {
+  email: 'e2e-import-other@braian.local',
+  password: demoCredentials().password,
+}
+
+function ensureOtherEditorUser() {
+  const url = process.env.DATABASE_URL
+  if (!url) return
+  const demo = demoCredentials()
+  const email = demo.email.replace(/'/g, "''")
+  const sql = `
+WITH demo AS (
+  SELECT password_hash FROM users WHERE email = '${email}' LIMIT 1
+),
+ins AS (
+  INSERT INTO principals (id, kind, name)
+  SELECT gen_random_uuid(), 'human', 'E2E Import Other'
+  WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = '${OTHER_EDITOR.email}')
+  RETURNING id
+)
+INSERT INTO users (id, principal_id, email, password_hash, role, display_name)
+SELECT gen_random_uuid(), ins.id, '${OTHER_EDITOR.email}', demo.password_hash, 'editor', 'E2E Import Other'
+FROM demo, ins
+ON CONFLICT (email) DO NOTHING;
+`
+  execSync(`psql ${JSON.stringify(url)} -v ON_ERROR_STOP=1 -c ${JSON.stringify(sql)}`, { stdio: 'pipe' })
+}
 
 const csv = {
   name: 'row118-items.csv',
@@ -96,4 +126,136 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   await confirm.getByTestId('confirm-delete-mapping').click()
   await expect(confirm).toBeHidden()
   await expect(table.locator('.standard-grid-row').filter({ hasText: renamed })).toHaveCount(0)
+})
+
+test.describe('import mappings backlog 366', () => {
+  test.beforeAll(() => {
+    ensureOtherEditorUser()
+  })
+
+  test('switching saved mapping B replaces mapping A columns completely', async ({ page }) => {
+    test.setTimeout(180_000)
+    const stamp = Date.now().toString().slice(-6)
+    const nameA = `Row 118A ${stamp}`
+    const nameB = `Row 118B ${stamp}`
+    const csvA = {
+      name: `row118a-${stamp}.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from('number,name,color\nR118-A,Chair,red\n'),
+    }
+    const csvB = {
+      name: `row118b-${stamp}.csv`,
+      mimeType: 'text/csv',
+      buffer: Buffer.from('sku,title,weight\nR118-B,Desk,12\n'),
+    }
+
+    await login(page)
+    await page.keyboard.press('Control+k')
+    await page.getByTestId('palette-input').fill('Import file')
+    await page.getByTestId('command-palette').locator('[data-value="import:file"]').click()
+    await expect(page.getByTestId('import-screen')).toBeVisible()
+    await page.getByTestId('import-file').setInputFiles(csvA)
+    await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
+    await page.getByTestId('import-target-0').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Article number' }).click()
+    await page.getByTestId('import-target-1').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Name' }).click()
+    await page.getByTestId('import-target-2').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Colour' }).click()
+    await page.getByTestId('import-save-mapping').click()
+    const saveA = page.getByTestId('import-save-mapping-dialog')
+    await saveA.getByTestId('import-save-mapping-name').fill(nameA)
+    await saveA.getByTestId('import-save-mapping-submit').click()
+    await expect(page.getByTestId('import-saved-mapping').locator('option:checked')).toHaveText(nameA)
+
+    await closeImport(page)
+    await page.keyboard.press('Control+k')
+    await page.getByTestId('palette-input').fill('Import file')
+    await page.getByTestId('command-palette').locator('[data-value="import:file"]').click()
+    await expect(page.getByTestId('import-screen')).toBeVisible()
+    await page.getByTestId('import-file').setInputFiles(csvB)
+    await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
+    await page.getByTestId('import-target-0').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Article number' }).click()
+    await page.getByTestId('import-target-1').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Name' }).click()
+    await page.getByTestId('import-target-2').click()
+    await page.getByTestId('import-field-mode').getByRole('button', { name: 'Weight' }).click()
+    await page.getByTestId('import-save-mapping').click()
+    const saveB = page.getByTestId('import-save-mapping-dialog')
+    await saveB.getByTestId('import-save-mapping-name').fill(nameB)
+    await saveB.getByTestId('import-save-mapping-submit').click()
+    await expect(page.getByTestId('import-saved-mapping').locator('option:checked')).toHaveText(nameB)
+
+    await page.getByTestId('import-saved-mapping').selectOption({ label: nameA })
+    await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameA}.`)
+    await expect(page.locator('.import-aria')).toContainText('Colour')
+
+    await page.getByTestId('import-saved-mapping').selectOption({ label: nameB })
+    await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${nameB}.`)
+    await expect(page.locator('.import-aria')).toContainText('Weight')
+    await expect(page.locator('.import-aria')).not.toContainText('Colour')
+
+    await closeImport(page)
+  })
+
+  test('a non-owner cannot rename or delete someone else mapping', async ({ browser, page }) => {
+    test.setTimeout(180_000)
+    const stamp = Date.now().toString().slice(-6)
+    const name = `Row 118 owner ${stamp}`
+    await login(page)
+    await openImport(page)
+    await page.getByTestId('import-save-mapping').click()
+    const dialog = page.getByTestId('import-save-mapping-dialog')
+    await dialog.getByTestId('import-save-mapping-name').fill(name)
+    await dialog.getByTestId('import-save-mapping-submit').click()
+    await expect(dialog).toBeHidden()
+
+    const listed = (await (await page.request.get('/v1/catalogs/product/import-mappings')).json()) as {
+      mappings?: Array<{ id?: string; name?: string }>
+    }
+    const mappingId = listed.mappings?.find((row) => row.name === name)?.id
+    expect(mappingId).toBeTruthy()
+
+    await closeImport(page)
+
+    const otherContext = await browser.newContext({
+      baseURL: process.env.BRAIAN_WEB_URL ?? 'http://127.0.0.1:3000',
+    })
+    const otherPage = await otherContext.newPage()
+    try {
+      await otherPage.goto('/')
+      await otherPage.getByTestId('email').fill(OTHER_EDITOR.email)
+      await otherPage.getByTestId('password').fill(OTHER_EDITOR.password)
+      await otherPage.getByRole('button', { name: 'Sign in' }).click()
+      await expect(otherPage.getByTestId('user-menu')).toBeVisible()
+
+      const deniedPatch = await otherPage.request.patch(`/v1/catalogs/product/import-mappings/${mappingId}`, {
+        data: { name: 'Taken' },
+      })
+      expect(deniedPatch.status()).toBe(403)
+      const deniedDelete = await otherPage.request.delete(`/v1/catalogs/product/import-mappings/${mappingId}`)
+      expect(deniedDelete.status()).toBe(403)
+
+      await otherPage.keyboard.press('Control+k')
+      await otherPage.getByTestId('palette-input').fill('Import mappings')
+      await otherPage.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
+      const table = otherPage.getByTestId('import-mappings')
+      const row = table.locator('.standard-grid-row').filter({ hasText: name })
+      await expect(row).toBeVisible()
+      await expect(row.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0)
+      await row.locator('[data-column="name"]').dblclick()
+      await expect(otherPage.getByTestId('standard-cell-editor')).toHaveCount(0)
+    } finally {
+      await otherContext.close()
+      await page.keyboard.press('Control+k')
+      await page.getByTestId('palette-input').fill('Import mappings')
+      await page.getByTestId('command-palette').locator('[data-value="import:mappings"]').click()
+      const row = page.getByTestId('import-mappings').locator('.standard-grid-row').filter({ hasText: name })
+      if (await row.count()) {
+        await row.getByRole('button', { name: `Delete ${name}` }).click()
+        await page.getByTestId('confirm-delete-mapping').click()
+      }
+    }
+  })
 })
