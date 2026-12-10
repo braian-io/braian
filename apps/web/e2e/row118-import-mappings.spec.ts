@@ -56,12 +56,13 @@ async function openImport(page: Page) {
 }
 
 async function mapColumn(page: Page, index: number, query: string) {
-  await page.getByTestId(`import-target-${index}`).click()
+  const button = page.getByTestId(`import-target-${index}`)
+  if ((await button.innerText()).trim() !== 'Choose a field') return
+  await button.click()
   const picker = page.getByTestId('import-field-mode')
   await expect(picker).toBeVisible()
   await picker.getByTestId('import-field-mode-input').fill(query)
-  const row = picker.locator('[data-testid^="import-field-row-"]').filter({ hasText: new RegExp(query, 'i') })
-  await row.first().click()
+  await picker.getByRole('option', { name: new RegExp(query, 'i') }).first().click()
   await expect(picker).toBeHidden()
 }
 

@@ -502,7 +502,7 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
 
   const tableDirty = () => localTableDirty() || modelDraftCountRef.current > 0
 
-  const discardTableDraft = () => {
+  const discardTableDraft = async () => {
     draftRowsRef.current = {}
     draftPatchesRef.current = {}
     pendingDetachRef.current = new Set()
@@ -517,11 +517,12 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
       clearStoredModelTableDraft(draftScope.userId, draftScope.workspaceId, selectionKey)
     }
     if (modelDraftCountRef.current > 0) {
-      void api.delete('/v1/model/draft').then(() => {
-        void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
-      }).catch(() => {
+      try {
+        await api.delete('/v1/model/draft')
+        await queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+      } catch {
         // Leave the bar up; the user can retry from the draft host.
-      })
+      }
     }
   }
   const discardTableDraftRef = useRef(discardTableDraft)

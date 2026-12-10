@@ -92,7 +92,7 @@ describe('model table draft guard', () => {
     expect(modelTableLeaveRequest()).toBeNull()
   })
 
-  it('blocks selection and discard clears the draft before navigating', () => {
+  it('blocks selection and discard clears the draft before navigating', async () => {
     const discard = vi.fn()
     registerModelTableDraft({
       dirty: () => true,
@@ -103,7 +103,7 @@ describe('model table draft guard', () => {
     tryChooseModelSelection({ kind: 'type', typeKey: 'article' })
     expect(chooseModelSelection).not.toHaveBeenCalledWith({ kind: 'type', typeKey: 'article' })
     expect(modelTableLeaveRequest()).toBeTruthy()
-    confirmModelTableLeaveDiscard()
+    await confirmModelTableLeaveDiscard()
     expect(discard).toHaveBeenCalled()
     expect(getModelSelection()).toEqual({ kind: 'type', typeKey: 'article' })
   })

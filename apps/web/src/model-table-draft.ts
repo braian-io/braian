@@ -5,7 +5,7 @@ export type ModelTableDraftHandle = {
   dirty: () => boolean
   /** Server model drafts that should block leaving the table, but not type switches. */
   leaveDirty?: () => boolean
-  discard: () => void
+  discard: () => void | Promise<void>
   review: () => void | Promise<void>
   /** Stage local table edits into the model draft without opening review. */
   flushToDraft?: () => void | Promise<void>
@@ -64,9 +64,9 @@ export function cancelModelTableLeave() {
   notify()
 }
 
-export function confirmModelTableLeaveDiscard() {
+export async function confirmModelTableLeaveDiscard() {
   if (!leave || !active) return
-  active.discard()
+  await Promise.resolve(active.discard())
   const action = leave.action
   leave = null
   notify()
