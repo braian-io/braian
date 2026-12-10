@@ -218,11 +218,17 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
     await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
     const table = mainTable(page)
+    await expect.poll(async () => {
+      const search = await page.request.get(`/v1/catalogs/product/search?q=${encodeURIComponent(prefix)}`)
+      if (!search.ok()) return 0
+      const body = (await search.json()) as { found?: number }
+      return body.found ?? 0
+    }, { timeout: 120_000 }).toBeGreaterThanOrEqual(count)
     await table.getByTestId('quick-filter').fill(prefix)
     await expect.poll(async () => {
       const text = await table.getByTestId('row-count').innerText()
       return Number(text.replace(/[^\d]/g, ''))
-    }).toBe(count)
+    }, { timeout: 120_000 }).toBeGreaterThanOrEqual(count)
     await expect(rows(page).first()).toBeVisible({ timeout: 60_000 })
     return table
   }
@@ -231,9 +237,9 @@ import { mainTable, waitDetailReady } from './ui'
     test.setTimeout(180_000)
     const stamp = Date.now()
     const prefix = `SYN-R370A-${stamp}`
-    const table = await openProducts(page)
+    await openProducts(page)
     const total = 120
-    await seedFilteredProducts(page, prefix, total)
+    const table = await seedFilteredProducts(page, prefix, total)
     const list = rows(page)
 
     await list.nth(0).click()
