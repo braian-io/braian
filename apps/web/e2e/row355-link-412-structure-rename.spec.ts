@@ -135,7 +135,7 @@ test('renaming a structure group saves when the name field closes', async ({ pag
     const saved = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH'
-        && response.url().includes('/v1/structures/food/groups/cheese')
+        && response.url().includes('/structures/food/groups/cheese')
         && response.ok(),
     )
     await field.fill(renamed)
