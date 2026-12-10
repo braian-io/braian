@@ -90,10 +90,29 @@ async function mapColumn(page: Page, index: number, query: string) {
 }
 
 async function pinImportMappingsToProductCatalog(page: Page) {
-  const workspaces = (await (await page.request.get('/v1/workspaces')).json()) as {
+  let workspaces = (await (await page.request.get('/v1/workspaces')).json()) as {
     workspaces?: Array<{ id: string }>
   }
-  const workspaceId = workspaces.workspaces?.[0]?.id
+  let workspaceId = workspaces.workspaces?.[0]?.id
+  if (!workspaceId) {
+    workspaceId = crypto.randomUUID()
+    const created = await page.request.post('/v1/workspaces', {
+      data: {
+        id: workspaceId,
+        name: 'E2E import mappings',
+        locked: false,
+        share_token: `user-e2e-mappings-${workspaceId.slice(0, 8)}`,
+        layout: { type: 'tabs', views: [], active: 0 },
+      },
+    })
+    expect(created.ok(), await created.text()).toBeTruthy()
+    await page.reload()
+    await expect(page.getByTestId('user-menu')).toBeVisible()
+    workspaces = (await (await page.request.get('/v1/workspaces')).json()) as {
+      workspaces?: Array<{ id: string }>
+    }
+    workspaceId = workspaces.workspaces?.[0]?.id
+  }
   expect(workspaceId).toBeTruthy()
   await openImportMappingsTable(page)
   const detail = (await (await page.request.get(`/v1/workspaces/${workspaceId}`)).json()) as {
