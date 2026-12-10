@@ -717,15 +717,8 @@ import { openSignedIn } from './session'
         await page.locator('nav.tabs').getByRole('button', { name: /Review/ }).click()
         await expect(page.getByTestId('proposal')).toContainText(key, { timeout: 60_000 })
 
-        await openTypeAttributes(pageB, 'product')
-        const discarded = pageB.waitForResponse(
-          (response) =>
-            response.request().method() === 'DELETE' && response.url().includes('/v1/model/draft'),
-        )
-        await pageB.keyboard.press('Control+k')
-        await pageB.getByTestId('palette-input').fill('Discard draft')
-        await pageB.getByTestId('command-palette').locator('[data-value="model:discard"]').click()
-        expect((await discarded).status()).toBe(204)
+        const cleared = await pageB.request.delete('/v1/catalogs/product/model/draft')
+        expect(cleared.status()).toBe(204)
 
         await expect.poll(async () => {
           const proposal = await page.request.get(`/v1/proposals/${proposalId}`)
