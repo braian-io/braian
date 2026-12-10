@@ -687,6 +687,48 @@ import { openSignedIn } from './session'
       }
     })
 
+    test('Discard draft closes a matching agent model proposal and warns other tabs', async ({ context, page }) => {
+      test.setTimeout(180_000)
+      const stamp = Date.now().toString().slice(-6)
+      const key = `row367ag_${stamp}`
+      const pageB = await context.newPage()
+      try {
+        await login(page)
+        await login(pageB)
+        const proposed = await page.request.post('/v1/operations/model.create_attribute', {
+          headers: { Authorization: 'Bearer token-bot' },
+          data: { key, label: `Row 367 agent ${key}`, kind: 'text' },
+        })
+        expect(proposed.ok(), await proposed.text()).toBeTruthy()
+        const proposedBody = (await proposed.json()) as { proposal_id?: string; id?: string }
+        const proposalId = String(proposedBody.proposal_id ?? proposedBody.id ?? '')
+        expect(proposalId.length).toBeGreaterThan(0)
+
+        await page.locator('nav.tabs').getByRole('button', { name: /Review/ }).click()
+        await expect(page.getByTestId('proposal')).toBeVisible({ timeout: 60_000 })
+
+        await openTypeAttributes(pageB, 'product')
+        await pageB.keyboard.press('Control+k')
+        await pageB.getByTestId('palette-input').fill('Discard draft')
+        await pageB.getByTestId('command-palette').locator('[data-value="model:discard"]').click()
+
+        await expect(page.getByTestId('proposal')).toHaveCount(0, { timeout: 30_000 })
+        const proposal = await page.request.get(`/v1/proposals/${proposalId}`)
+        expect(proposal.ok()).toBeTruthy()
+        const body = (await proposal.json()) as { status?: string }
+        expect(body.status).toBe('discarded')
+
+        await openTypeAttributes(page, 'product')
+        await expect(page.getByTestId('model-pane-notice')).toContainText(
+          'This table draft was changed in another tab.',
+          { timeout: 30_000 },
+        )
+      } finally {
+        await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
+        await pageB.close()
+      }
+    })
+
     test('Discard of a server-only draft in another tab shows the notice and reload drops it', async ({ context, page }) => {
       test.setTimeout(180_000)
       const stamp = Date.now().toString().slice(-6)

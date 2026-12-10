@@ -360,11 +360,27 @@ async fn discard_draft(
     Auth(identity): Auth,
 ) -> Result<StatusCode, Problem> {
     let user_id = require_person(&state, &identity).await?;
+    let person = identity.actor.actor.as_uuid();
+    let proposal_ids = state
+        .store
+        .open_agent_model_proposal_ids_for_person(person)
+        .await
+        .map_err(store_status)?;
     state
         .store
         .delete_model_draft(user_id)
         .await
         .map_err(store_status)?;
+    for id in proposal_ids {
+        let lock = state.store.claim_proposal(id).await.map_err(store_status)?;
+        let discarded = state
+            .store
+            .discard_proposal(id, lock.token(), identity.actor.actor)
+            .await;
+        let released = lock.release().await;
+        discarded.map_err(store_status)?;
+        released.map_err(store_status)?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

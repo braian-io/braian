@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { objectKeyFromValues } from './url-public'
+import { objectKeyFromValues, publicToken, resolvePublicToken } from './url-public'
+import { parseUrlState } from './url-state'
 import { urlObjectTypeKey, useReadableUrl } from './use-readable-url'
 import { ImportMappingsView } from './import/mappings-view'
 import { CatalogsView } from './catalogs/views'
@@ -70,7 +71,9 @@ import { ModelTableBeforeUnload } from './model-table-beforeunload'
 import { layoutCommandLeavesTypeAttributes, layoutLeavesTypeAttributes } from './model-table-draft-nav'
 import { ModelTableLeaveDialog } from './model-table-leave-dialog'
 import { tryModelTableLeave } from './model-table-draft'
+import { stashModelPaneNotice } from './model-pane-notice'
 import { clearModelTableDraftsForWorkspace, pruneModelTableDraftStorage } from './model-table-draft-storage'
+import { modelDraftDiscardSignalKey, modelTableDraftRemoteNotice } from './model-table-draft-cross-tab'
 import { stageModel } from './model-stage'
 import { AttributeDefinitions } from './attribute-definitions'
 import { ModelTableView } from './model-tables'
@@ -806,6 +809,50 @@ export function Shell() {
       if (docRef.current?.focus !== id) applyRef.current('ui.open_view', { id })
     },
   })
+
+  // Opening Trash can leave view=trash in the URL while another view has focus.
+  // Catch up once layout focus and the address disagree.
+  useEffect(() => {
+    if (!urlReady || !doc?.focus) return
+    const namedViews = urlViews.map((view) => ({ id: view.id, label: view.title }))
+    const focusToken = publicToken(namedViews, doc.focus)
+    if (!focusToken) return
+    if (!layoutViews(doc.layout).includes(doc.focus)) return
+    const parsed = parseUrlState(search)
+    const urlViewId = parsed.view ? resolvePublicToken(namedViews, parsed.view) : null
+    if (!parsed.view || urlViewId === doc.focus) return
+    void navigate({
+      to: '/',
+      search: { ...parsed, view: focusToken },
+      replace: true,
+    })
+  }, [doc?.focus, doc?.layout, navigate, search, urlReady, urlViews])
+
+  useEffect(() => {
+    if (!objectId || !opened.isSuccess || opened.data?.id !== objectId) return
+    const key = typeof opened.data.catalog === 'string' ? opened.data.catalog.trim() : ''
+    if (!key || key === shellCatalogKey) return
+    const row = (catalogRows.data ?? []).find((item) => item.key === key)
+    if (!row?.id) return
+    window.dispatchEvent(new CustomEvent('braian-set-catalog', {
+      detail: { scope: 'workspace', catalogId: row.id },
+    }))
+  }, [catalogRows.data, objectId, opened.data, opened.isSuccess, shellCatalogKey])
+
+  // Data model panes listen for discard signals only while mounted; stash a notice for later.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const userId = me.data?.user_id ?? ''
+    if (!userId || !workspaceId) return
+    const discardSignalKey = modelDraftDiscardSignalKey(userId, workspaceId)
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || event.key !== discardSignalKey) return
+      if (event.newValue === null) return
+      stashModelPaneNotice(modelTableDraftRemoteNotice(true).text)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [me.data?.user_id, workspaceId])
 
   useEffect(() => {
     const stops = [
