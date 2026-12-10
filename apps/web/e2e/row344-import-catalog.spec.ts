@@ -84,19 +84,22 @@ function importUpload(request: Request): boolean {
 }
 
 async function startImport(page: Page, key: string) {
-  const upload = page.waitForRequest(importUpload)
+  const uploaded = page.waitForResponse((response) => {
+    const request = response.request()
+    return request.method() === 'POST' && importUpload(request)
+  })
   await page.keyboard.press('Control+k')
   await expect(page.getByTestId('command-palette')).toBeVisible()
   await page.getByTestId('palette-input').fill('Import file')
   await page.getByTestId('command-palette').locator('[data-value="import:file"]').click()
   await expect(page.getByTestId('import-screen')).toBeVisible()
   await page.getByTestId('import-file').setInputFiles(articleCsv(key))
-  const request = await upload
+  const response = await uploaded
+  expect(response.ok(), await response.text()).toBeTruthy()
+  const body = (await response.json()) as { id?: string }
+  expect(body.id).toBeTruthy()
   await expect(page.getByTestId('import-mapping')).toBeVisible({ timeout: 60_000 })
-  const pathname = new URL(request.url()).pathname
-  const sessionId = pathname.split('/').pop() ?? ''
-  expect(sessionId).not.toBe('')
-  return { path: pathname, sessionId }
+  return { path: new URL(response.url()).pathname, sessionId: body.id! }
 }
 
 async function chooseType(page: Page, typeKey: string) {
@@ -164,7 +167,7 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   await expect(selector).toContainText(workspaceLabel)
 
   const itemImport = await startImport(page, articleKey)
-  expect(itemImport.path).toBe(`/v1/catalogs/${item.key}/imports/${itemImport.sessionId}`)
+  expect(itemImport.path).toBe(`/v1/catalogs/${item.key}/imports`)
   await chooseType(page, 'article')
   await mapColumn(page, 0, 'number')
   await mapColumn(page, 1, 'name')
@@ -210,7 +213,7 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   await switchFocusedCatalog(page, product)
 
   const productImport = await startImport(page, productKey)
-  expect(productImport.path).toBe(`/v1/catalogs/${product.key}/imports/${productImport.sessionId}`)
+  expect(productImport.path).toBe(`/v1/catalogs/${product.key}/imports`)
   expect(productImport.path).not.toContain('/v1/imports/')
   await expect(page.getByTestId('import-saved-mapping-status')).toHaveText('Manual mapping.')
   await expect(page.getByTestId('import-saved-mapping')).toHaveValue('')
@@ -250,8 +253,12 @@ test('import rejects Product rows while the Item catalog is selected', async ({ 
   const type = page.getByTestId('import-type')
   await expect(type.locator('option[value="product"]')).toHaveCount(0)
   await expect(type.locator('option[value="article"]')).toHaveCount(1)
-  const remap = await page.request.post(`/v1/catalogs/${item.key}/imports/${sessionId}/remap`, {
-    data: { type: 'product', id_column: 'col:0', columns: [] },
+  const remap = await page.request.put(`/v1/catalogs/${item.key}/imports/${sessionId}/mapping`, {
+    data: {
+      type: 'product',
+      id_column: 0,
+      columns: [{ col: 0, target: 'type:number' }],
+    },
   })
   expect(remap.status()).toBe(422)
   const problem = (await remap.json()) as { code?: string; detail?: string }

@@ -11,28 +11,10 @@ async function login(page: Page) {
 }
 
 async function setupWorkspace(page: Page, stamp: string) {
-  const productKey = `ref-p-${stamp}`
-  const articleKey = `ref-a-${stamp}`
+  const productKey = 'product'
+  const articleKey = 'item'
   const productNumber = `RP-${stamp}`
   const articleNumber = `RA-${stamp}`
-
-  const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
-    data: {
-      steps: [
-        {
-          op: 'upsert_catalog',
-          catalog: { key: productKey, name: `Ref products ${stamp}`, editable: true, type_key: 'product' },
-        },
-        {
-          op: 'upsert_catalog',
-          catalog: { key: articleKey, name: `Ref articles ${stamp}`, editable: true, type_key: 'article' },
-        },
-      ],
-    },
-  })
-  expect(staged.ok(), await staged.text()).toBeTruthy()
-  const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
-  expect(saved.ok(), await saved.text()).toBeTruthy()
 
   const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{
     id?: string
@@ -52,7 +34,7 @@ async function setupWorkspace(page: Page, stamp: string) {
   })
   expect(product.ok(), await product.text()).toBeTruthy()
   const productId = (await product.json()).id as string
-  const article = await page.request.post(`/v1/catalogs/${articleKey}/objects`, {
+  const article = await page.request.post(`/v1/catalogs/item/objects`, {
     data: {
       type: 'article',
       groups: { food: 'bread' },
