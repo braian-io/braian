@@ -40,7 +40,7 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   const articlesId = crypto.randomUUID()
   const workspaceId = crypto.randomUUID()
   const workspaceName = `Row377 ${stamp}`
-  const created = await page.request.post('/v1/workspaces', {
+  const workspace = await page.request.post('/v1/workspaces', {
     data: {
       id: workspaceId,
       name: workspaceName,
@@ -49,7 +49,7 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
       layout: { type: 'tabs', views: [articlesId], active: 0 },
     },
   })
-  expect(created.ok(), await created.text()).toBeTruthy()
+  expect(workspace.ok(), await workspace.text()).toBeTruthy()
   const view = await page.request.post('/v1/views', {
     data: {
       id: articlesId,
@@ -92,11 +92,11 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   await dialog.getByTestId('new-number').fill(key)
   await dialog.getByTestId('new-name').fill(`Row377 article ${stamp}`)
   await dialog.getByTestId('create-object').click()
-  const createdResponse = await create
+  const createResponse = await create
   await expect(dialog).toHaveCount(0)
-  const created = (await createdResponse.json()) as { id: string; catalog?: string }
-  expect(created.id).toBeTruthy()
-  expect(created.catalog).toBe('item')
+  const createdObject = (await createResponse.json()) as { id: string; catalog?: string }
+  expect(createdObject.id).toBeTruthy()
+  expect(createdObject.catalog).toBe('item')
 
   await expect.poll(async () => {
     const inItem = await page.request.get(`/v1/catalogs/item/objects?type=article&q=${key}`)
