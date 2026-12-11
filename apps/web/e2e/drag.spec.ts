@@ -292,7 +292,13 @@ test('allowed trees open the review dialog before saving', async ({ page }) => {
   else await expect(reloaded).not.toBeChecked()
 
   // Put the type back through the same Review path so no draft is left behind.
+  const restoreStage = page.waitForResponse(
+    (response) => response.request().method() === 'POST'
+      && response.url().includes('/model/draft/steps')
+      && response.ok(),
+  )
   await reloaded.click()
+  await restoreStage
   await saveAttributeTableDraft(page)
   const restore = page.getByTestId('review-dialog')
   await expect(restore).toBeVisible({ timeout: 10_000 })
