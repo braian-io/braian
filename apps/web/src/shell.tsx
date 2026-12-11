@@ -2410,7 +2410,7 @@ export function Shell() {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
     if (!current || !workspace.data) return
-    if (name === 'focus' || name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
+    if (name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
       requestDetailFieldFlush()
     }
     let nextArgs = args

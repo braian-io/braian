@@ -11,7 +11,8 @@ async function login(page: Page) {
 test('URL query beats last Trash session for Products + object', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  await page.locator('nav.tabs').getByRole('button', { name: /Trash/i }).click()
+  await page.getByTestId('user-menu').click()
+  await page.getByTestId('user-menu-trash').click()
   await expect(page.getByTestId('trash-table-chrome')).toBeVisible({ timeout: 60_000 })
   const bad: string[] = []
   page.on('response', (response) => {
@@ -85,7 +86,7 @@ test('Review jobs view offers a new import upload entry', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
   await page.locator('nav.tabs').getByRole('button', { name: 'Review' }).click()
-  await page.locator('.dock').getByRole('button', { name: 'Jobs' }).click()
+  await page.locator('.pane-tab', { hasText: 'Jobs' }).first().click()
   await expect(page.getByTestId('jobs')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('import-start')).toBeVisible()
   await page.getByTestId('import-start').click()
@@ -102,7 +103,7 @@ test('Data model navigation does not call uncataloged definitions or draft', asy
     if (url.match(/\/v1\/(definitions|model\/draft)(\?|$)/)) bad.push(url)
   })
   await page.locator('nav.tabs').getByRole('button', { name: /Data model/i }).click()
-  await expect(page.getByTestId('data-model')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('data-model').first()).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => bad.length, { timeout: 15_000 }).toBe(0)
 })
 
