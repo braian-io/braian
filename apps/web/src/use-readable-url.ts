@@ -214,7 +214,12 @@ export function useReadableUrl(input: {
         // Drop a previous object only when the URL changes workspace, view, or
         // catalog. Object-only updates (table row -> URL) must not blank detail.
         const contextChange = Boolean(next.workspaceId || next.viewId || next.catalogId)
-        if (contextChange && objectIdRef.current) applyObjectRef.current(null)
+        if (contextChange) {
+          for (const entry of [...failed.current]) {
+            if (entry.endsWith(`|${next.objectId}`)) failed.current.delete(entry)
+          }
+          if (objectIdRef.current) applyObjectRef.current(null)
+        }
         setPinned(next.objectId)
       }
     },
@@ -234,9 +239,13 @@ export function useReadableUrl(input: {
     const typeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
+    const catalogTypeRaw = urlCatalogKey
+      ? (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)?.type_key ?? null
+      : null
+    const catalogType = catalogTypeRaw && !isTypeId(catalogTypeRaw) ? catalogTypeRaw : null
     // A saved view stores the type id. Catalogs are bound by the key, so an id
     // is not a list filter and does not pick a catalog on its own.
-    const typeFilter = typeKey && !isTypeId(typeKey) ? typeKey : null
+    const typeFilter = (typeKey && !isTypeId(typeKey) ? typeKey : null) ?? catalogType
     const scope = urlCatalogKey
       ? urlCatalogKey
       : catalogKeyForType(catalogs.data, lookupCatalogKey, typeFilter)
