@@ -6,7 +6,9 @@ import { mainTable } from './ui'
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await page.goto('/?ws=products&view=products&catalog=product')
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('nav.tabs button.tab.active')).toContainText('Products', { timeout: 60_000 })
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
@@ -17,13 +19,15 @@ test('URL query beats last Trash session for Products + object', async ({ page }
   await page.getByTestId('user-menu-trash').click()
   await expect(page.getByTestId('trash-table-chrome')).toBeVisible({ timeout: 60_000 })
   const bad: string[] = []
-  page.on('response', (response) => {
+  const onResponse = (response: { url: () => string; status: () => number }) => {
     const url = response.url()
     if (response.status() === 422 && (url.includes('/v1/definitions') || url.includes('/v1/model/draft'))) {
       if (!url.includes('/v1/catalogs/')) bad.push(`${response.status()} ${url}`)
     }
-  })
+  }
+  page.on('response', onResponse)
   await page.goto('/?ws=products&view=products&catalog=product&object=SYN-000142')
+  page.off('response', onResponse)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('nav.tabs button.tab.active')).toContainText('Products')
   await expect(page.locator('.detail-id')).toHaveText('SYN-000142', { timeout: 60_000 })

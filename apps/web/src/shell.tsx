@@ -494,6 +494,7 @@ export function Shell() {
   const placeOverride = useRef<Place | undefined>(undefined)
   const loadedFor = useRef('')
   const applyRef = useRef<(name: string, args: Record<string, unknown>) => void>(() => {})
+  const commitDocRef = useRef<(next: LayoutDoc) => void>(() => {})
   const openTypeViewRef = useRef<(typeId: string) => void>(() => {})
   const openStructureViewRef = useRef<(structureKey: string, placement?: { zone: 'center' | 'right'; target?: string }) => void>(() => {})
   const showEntityTypeFromTreeRef = useRef<(typeId: string, treeViewId: string) => Promise<void>>(async () => undefined)
@@ -623,7 +624,8 @@ export function Shell() {
   const workspaceRows = (workspaces.data?.workspaces ?? []) as Array<{ id: string; catalog?: unknown }>
   const catalogSource = workspaceRows.find((row) => row.id === workspaceId) ?? workspaceRows[0]
   const shellCatalogKey = catalogKeyOf(null, workspaceCatalogRef(catalogSource), catalogIdToKey)
-  bindCatalog(shellCatalogKey)
+  const urlCatalogKey = parseUrlState(search).catalog ?? ''
+  bindCatalog(urlCatalogKey || shellCatalogKey)
   const defs = useQuery({
     queryKey: ['definitions', shellCatalogKey],
     queryFn: () => inCatalog(shellCatalogKey, () => api.get('/v1/definitions')),
@@ -1397,10 +1399,7 @@ export function Shell() {
       if (open) {
         const next = focusView(current, viewId)
         if (next.focus !== current.focus) holdObject(objectId)
-        if (next !== current) {
-          docRef.current = next
-          setDoc(next)
-        }
+        if (next !== current) commitDocRef.current(next)
       } else {
         holdObject(objectId)
         applyRef.current('ui.open_view', { id: viewId })
@@ -1408,79 +1407,81 @@ export function Shell() {
       dispatchUi('ui.select', { id: objectId, view: viewId })
     }
     const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent<{ objectId?: string | null; viewType?: string; typeKey?: string; typeId?: string }>).detail
-      const objectId = detail?.objectId ?? null
-      if (objectId) {
-        setObjectAllowDeleted(false)
-        setObjectId(objectId)
-      }
-      const surface = workspaceRef.current
-      const current = docRef.current
-      if (!surface || !current) return
-      const wanted = detail?.viewType || 'object_table'
-      const rows = viewRows(surface.views)
-      // A selection draft lives in the Selections view, so re-open it if the
-      // user closed the tab. Other draft links only focus a view already open.
-      if (wanted === 'assortment_list') {
-        const view = rows.find((item) => item.type === 'assortment_list')
-        if (!view) return
-        // Re-open the tab if it was closed. If it is already open, skip
-        // ui.open_view: that focuses the pane on the next frame and steals
-        // the name field in the selection draft.
-        if (layoutViews(current.layout).includes(view.id)) {
-          if (current.focus !== view.id) setDoc(focusView(current, view.id))
-        } else {
-          applyRef.current('ui.open_view', { id: view.id })
-        }
-        return
-      }
-      if (wanted !== 'object_table' || !objectId) {
-        const view = rows.find((item) => item.type === wanted) ?? rows.find((item) => item.type === 'object_table')
-        if (view) setDoc(focusView(current, view.id))
-        return
-      }
-      const hinted = { id: detail?.typeId, key: detail?.typeKey }
-      const focusMatchedTable = (
-        surfaceNow: NonNullable<typeof workspaceRef.current>,
-        docNow: NonNullable<typeof docRef.current>,
-        type: { id: string; key: string },
-      ) => {
-        const openIds = layoutViews(docNow.layout)
-        const match = objectTableForTypeToken(viewRows(surfaceNow.views), type, openIds)
-        if (match && openIds.includes(match.id)) {
-          focusTable(match.id, objectId)
-          return true
-        }
-        if (match) {
-          holdObject(objectId)
-          applyRef.current('ui.open_view', { id: match.id })
-          dispatchUi('ui.select', { id: objectId, view: match.id })
-          return true
-        }
-        const typeId = type.id || typeNames(cachedDefinitions(queryClient)).find((item) => item.key === type.key)?.id
-        if (!typeId) return false
-        holdObject(objectId)
-        openTypeViewRef.current(typeId)
-        return true
-      }
-      const defsNow = () => cachedDefinitions(queryClient)
-      const cached = queryClient.getQueryData<Json>(['object', objectId])
-      const known = draftTypeRef(cached, hinted, typeNames(defsNow()))
-      // Focus before the click returns when the type is already known. A later
-      // layout change lands during the dock animation and covers Detail's Save.
-      if (known && focusMatchedTable(surface, current, known)) return
       void (async () => {
-        try {
-          const body = await api.get('/v1/objects/{id}', { params: { path: { id: objectId } } })
-          queryClient.setQueryData(['object', objectId], body)
-          const type = draftTypeRef(body, hinted, typeNames(defsNow()))
-          const surfaceNow = workspaceRef.current
-          const docNow = docRef.current
-          if (!surfaceNow || !docNow || !type) return
-          focusMatchedTable(surfaceNow, docNow, type)
-        } catch (reason) {
-          reportWriteError(reason)
+        const detail = (event as CustomEvent<{ objectId?: string | null; viewType?: string; typeKey?: string; typeId?: string }>).detail
+        const objectId = detail?.objectId ?? null
+        if (objectId) {
+          setObjectAllowDeleted(false)
+          setObjectId(objectId)
         }
+        const surface = workspaceRef.current
+        const current = docRef.current
+        if (!surface || !current) return
+        const wanted = detail?.viewType || 'object_table'
+        const rows = viewRows(surface.views)
+        // A selection draft lives in the Selections view, so re-open it if the
+        // user closed the tab. Other draft links only focus a view already open.
+        if (wanted === 'assortment_list') {
+          const view = rows.find((item) => item.type === 'assortment_list')
+          if (!view) return
+          // Re-open the tab if it was closed. If it is already open, skip
+          // ui.open_view: that focuses the pane on the next frame and steals
+          // the name field in the selection draft.
+          if (layoutViews(current.layout).includes(view.id)) {
+            if (current.focus !== view.id) commitDocRef.current(focusView(current, view.id))
+          } else {
+            applyRef.current('ui.open_view', { id: view.id })
+          }
+          return
+        }
+        if (wanted !== 'object_table' || !objectId) {
+          const view = rows.find((item) => item.type === wanted) ?? rows.find((item) => item.type === 'object_table')
+          if (view) commitDocRef.current(focusView(current, view.id))
+          return
+        }
+        const catalogKey = activeCatalog() || urlCatalogKey || shellCatalogKey
+        const defs = await loadDefinitions(queryClient, catalogKey)
+        const types = typeNames(defs)
+        const hinted = { id: detail?.typeId, key: detail?.typeKey }
+        const focusMatchedTable = (
+          surfaceNow: NonNullable<typeof workspaceRef.current>,
+          docNow: NonNullable<typeof docRef.current>,
+          type: { id: string; key: string },
+        ) => {
+          const openIds = layoutViews(docNow.layout)
+          const match = objectTableForTypeToken(viewRows(surfaceNow.views), type, openIds)
+          if (match && openIds.includes(match.id)) {
+            focusTable(match.id, objectId)
+            return true
+          }
+          if (match) {
+            holdObject(objectId)
+            applyRef.current('ui.open_view', { id: match.id })
+            dispatchUi('ui.select', { id: objectId, view: match.id })
+            return true
+          }
+          const typeId = type.id || types.find((item) => item.key === type.key)?.id
+          if (!typeId) return false
+          holdObject(objectId)
+          openTypeViewRef.current(typeId)
+          return true
+        }
+        const cached = queryClient.getQueryData<Json>(['object', objectId])
+        let known = draftTypeRef(cached, hinted, types)
+        if (!known && objectId) {
+          try {
+            const body = await api.get('/v1/objects/{id}', { params: { path: { id: objectId } } })
+            queryClient.setQueryData(['object', objectId], body)
+            known = draftTypeRef(body, hinted, types)
+          } catch (reason) {
+            reportWriteError(reason)
+            return
+          }
+        }
+        const surfaceNow = workspaceRef.current
+        const docNow = docRef.current
+        if (!surfaceNow || !docNow || !known) return
+        focusMatchedTable(surfaceNow, docNow, known)
       })()
     }
     window.addEventListener('braian-open-draft', onOpen)
@@ -2428,6 +2429,7 @@ export function Shell() {
     }
     applyLayoutDoc(next)
   }
+  commitDocRef.current = commitDoc
   applyRef.current = (name, args) => {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current

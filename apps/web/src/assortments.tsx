@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, MoreHorizontal } from 'lucide-react'
 import { ApiError, api, catalogName, searchQuery, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { formatCount } from './format'
 import {
   assortmentSearchFilter,
@@ -521,7 +522,12 @@ export function SelectionHost({ session }: { session: SelectionSession }) {
 export function AssortmentList({ session }: { session: SelectionSession }) {
   useEffect(() => retainSelectionSurface(), [])
   const typeKey = session.workspaceType || session.listType || ''
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const catalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: catalogKey.length > 0,
+  })
   const typeId = typeNames(defs.data, uiLanguage).find((type) => type.key === typeKey)?.id ?? ''
   const draft = useSyncExternalStore(subscribeSelectionDraft, getSelectionDraft, getSelectionDraft)
   const list = useQuery({
