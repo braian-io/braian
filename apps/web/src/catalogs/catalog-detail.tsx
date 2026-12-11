@@ -28,7 +28,7 @@ export function CatalogDetail() {
       </aside>
     )
   }
-  const total = Number(count.data?.found ?? count.data?.total ?? 0)
+  const total = Number(count.data?.found ?? 0)
   return (
     <aside className="catalog-detail" data-testid="catalog-detail">
       <dl className="catalog-detail-list">

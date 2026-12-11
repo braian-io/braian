@@ -164,6 +164,7 @@ export function useUrlStateSync(input: {
       // a view that is already open would remount its table and reload column
       // prefs. Still apply the URL view token when it names a different focus
       // than persisted state (direct links beat last session).
+      const stateKey = VALUE_KEY[param]
       if (param === 'view' && !synced.current && viewOpenRef.current?.(value)) {
         if (state[stateKey] !== value) changes[stateKey] = value
         pending.current.delete(param)
@@ -172,7 +173,6 @@ export function useUrlStateSync(input: {
       // A router write can lag behind fast table arrows. Do not pin a stale object
       // token from the URL while the outgoing navigation is still in flight.
       if (param === 'object' && navigationInFlight.current) continue
-      const stateKey = VALUE_KEY[param]
       if (state[stateKey] !== value) changes[stateKey] = value
       pending.current.delete(param)
     }

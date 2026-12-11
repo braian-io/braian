@@ -5952,10 +5952,10 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
   const loaded = useQueries({
     queries: objectRows.map((row) => ({
+      ...objectFetchQueryOptions(),
       queryKey: ['object', String(row.object_id)],
       queryFn: () => api.get('/v1/objects/{id}', { params: { path: { id: String(row.object_id) } } }),
       retry: (failureCount: number, error: unknown) => !objectGone(error) && failureCount < 1,
-      ...objectFetchQueryOptions(),
     })),
   })
   const objects = new Map(objectRows.map((row, index) => [String(row.object_id), loaded[index]?.data]))
