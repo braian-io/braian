@@ -250,6 +250,12 @@ export function useReadableUrl(input: {
     resolving.current = true
     if (!input.ready || !catalogs.isSuccess || !contextSettled || !lookupCatalogKey) return
     const token = pinned
+    const tokenSplitEarly = splitObjectToken(token)
+    // Bare keys scoped by `catalog=` wait until that catalog row is in the list.
+    if (urlCatalogKey && !tokenSplitEarly?.short) {
+      const catalogRow = (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)
+      if (!catalogRow) return
+    }
     const viewTypeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
@@ -439,7 +445,7 @@ export function lookupViewTypeKey(
   urlCatalogKey: string,
   urlCatalogType: string | null,
 ): string | null {
-  if (urlCatalogKey && urlCatalogType && !splitObjectToken(token)?.short) return urlCatalogType
+  if (urlCatalogKey && !splitObjectToken(token)?.short) return urlCatalogType ?? viewTypeKey
   return viewTypeKey
 }
 

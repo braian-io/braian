@@ -132,7 +132,9 @@ test('a user edit marks the agent proposal stale', async ({ page }) => {
   const saved = await save
   expect(saved.ok(), `save object ${saved.status()}`).toBeTruthy()
   await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
-  await expect(nameCell).toContainText(edited)
+  await expect
+    .poll(async () => displayedName(nameCell), { timeout: 60_000 })
+    .toContain(edited)
   await agentTab(page, title).click()
   await expect(view.getByTestId('agent-proposal')).toHaveCount(0)
   await expect(view.getByTestId('agent-follow-up')).toBeVisible()

@@ -192,13 +192,14 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
     catalog: 'item',
     object: key,
   })}`
-  let articleDetailReady = false
-  for (let attempt = 0; attempt < 3 && !articleDetailReady; attempt += 1) {
-    await page.goto(articleUrl)
-    await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 20_000 })
-    articleDetailReady = await page.locator('.field-chips').getByText('Article', { exact: true }).isVisible()
-  }
-  await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await page.goto(articleUrl)
+  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
+  await expect
+    .poll(
+      () => page.locator('.field-chips').getByText('Article', { exact: true }).isVisible(),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]
   const token = objectTokenFor(loser, peers)

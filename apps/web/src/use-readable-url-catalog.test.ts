@@ -24,6 +24,7 @@ describe('URL catalog object lookup', () => {
 
   it('prefers the URL catalog type for a bare key', () => {
     expect(lookupViewTypeKey('DUP', 'product', 'item', 'article')).toBe('article')
+    expect(lookupViewTypeKey('DUP', 'product', 'item', null)).toBe('product')
     expect(lookupViewTypeKey('DUP~deadbeef', 'product', 'item', 'article')).toBe('product')
   })
 

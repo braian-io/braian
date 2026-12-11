@@ -2774,7 +2774,7 @@ export function ObjectTable({
     const proposal = (openProposals.byObject.get(row.id) ?? []).find(
       (item) => item.attribute === attribute && (item.language ?? '') === (language ?? ''),
     )
-    if (!proposal) return local
+    if (!proposal || proposal.stale) return local
     return {
       text: proposal.proposedText,
       drafted: true,
