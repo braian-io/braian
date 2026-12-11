@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bindCatalog } from './catalog-scope'
 import { copy } from './i18n'
 import { ValueListsTable, valueListOptions } from './model-tables'
 
@@ -55,9 +56,11 @@ function Host({ onOpenList }: { onOpenList?: (key: string) => void }) {
 
 describe('value lists table', () => {
   beforeEach(() => {
+    bindCatalog('product')
     mock.use((path) => {
-      if (path === '/v1/definitions') return Promise.resolve(definitions)
-      if (path === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
+      const bare = String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
+      if (bare === '/v1/definitions') return Promise.resolve(definitions)
+      if (bare === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
       return Promise.resolve({})
     })
     stageModel.mockClear()
