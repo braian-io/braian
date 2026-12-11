@@ -18,6 +18,12 @@ describe('localizedViewTitle', () => {
     expect(localizedViewTitle({ type: 'history', title: 'History' }, types)).toBe(copy.history)
   })
 
+  it('keeps custom structure tree titles for peer source labels', () => {
+    expect(
+      localizedViewTitle({ type: 'structure_tree', title: 'Renamed pantry', state: {} }, types),
+    ).toBe('Renamed pantry')
+  })
+
   it('keeps data model pane titles distinct from the workspace name', () => {
     expect(
       localizedViewTitle({ type: 'data_model', title: 'Structures', state: { mode: 'tree' } }, types),

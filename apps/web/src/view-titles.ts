@@ -86,6 +86,12 @@ export function localizedViewTitle(
     if (types.length === 1 && types[0]) return types[0].singular
     return copyLabel('detail')
   }
+  if (view.type === 'structure_tree') {
+    const seededTree = SEEDED_TITLE[view.title.trim()]
+    if (seededTree) return copyLabel(seededTree)
+    if (view.title.trim()) return viewDisplayTitle(view.title)
+    return copyLabel('structure')
+  }
   const seeded = SEEDED_TITLE[view.title.trim()]
   if (seeded) return copyLabel(seeded)
   const byType = VIEW_TYPE_TITLE[view.type]

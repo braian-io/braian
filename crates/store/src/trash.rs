@@ -23,7 +23,7 @@ pub struct TrashRow {
 
 impl Store {
     /// Soft-deleted rows in the current catalog, plus the caller's workspaces.
-    pub async fn list_trash(&self, _user_id: Option<Uuid>) -> Result<Vec<TrashRow>, Error> {
+    pub async fn list_trash(&self, user_id: Option<Uuid>) -> Result<Vec<TrashRow>, Error> {
         let client = self.checkout().await?;
         let mut items = Vec::new();
 
@@ -87,6 +87,86 @@ impl Store {
                 deleted_at: row.get("deleted_at"),
             });
         }
+
+        if let Some(user_id) = user_id {
+            let workspaces = client
+                .query(
+                    "SELECT w.id, w.name AS label, w.deleted_at
+                     FROM workspaces w
+                     JOIN workspace_members m ON m.workspace_id = w.id
+                     WHERE m.user_id = $1 AND w.deleted_at IS NOT NULL
+                     ORDER BY w.deleted_at DESC
+                     LIMIT $2",
+                    &[&user_id, &PAGE],
+                )
+                .await?;
+            for row in workspaces {
+                items.push(TrashRow {
+                    kind: "workspace",
+                    id: row.get("id"),
+                    label: row.get("label"),
+                    number: String::new(),
+                    type_key: String::new(),
+                    deleted_at: row.get("deleted_at"),
+                });
+            }
+            let views = client
+                .query(
+                    "SELECT v.id, v.title AS label, v.deleted_at
+                     FROM views v
+                     JOIN workspaces w ON w.id = v.workspace_id AND w.deleted_at IS NULL
+                     JOIN workspace_members m ON m.workspace_id = w.id
+                     WHERE m.user_id = $1 AND v.deleted_at IS NOT NULL
+                     ORDER BY v.deleted_at DESC
+                     LIMIT $2",
+                    &[&user_id, &PAGE],
+                )
+                .await?;
+            for row in views {
+                items.push(TrashRow {
+                    kind: "view",
+                    id: row.get("id"),
+                    label: row.get("label"),
+                    number: String::new(),
+                    type_key: String::new(),
+                    deleted_at: row.get("deleted_at"),
+                });
+            }
+        }
+
+        push_simple(
+            &mut items,
+            "assortment",
+            &client
+                .query(
+                    "SELECT id, name AS label, deleted_at FROM assortments
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT $1",
+                    &[&PAGE],
+                )
+                .await?,
+        );
+        push_simple(
+            &mut items,
+            "import_mapping",
+            &client
+                .query(
+                    "SELECT id, name AS label, deleted_at FROM import_mappings
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT $1",
+                    &[&PAGE],
+                )
+                .await?,
+        );
+        push_simple(
+            &mut items,
+            "catalog",
+            &client
+                .query(
+                    "SELECT id, key AS label, deleted_at FROM catalogs
+                     WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT $1",
+                    &[&PAGE],
+                )
+                .await?,
+        );
 
         items.sort_by(|left, right| right.deleted_at.cmp(&left.deleted_at));
         Ok(items)
@@ -389,5 +469,18 @@ fn catalog_key_conflict(error: tokio_postgres::Error, key: &str) -> Error {
         Error::RestoreBlocked(format!("A live catalog already uses the key {key}."))
     } else {
         Error::Db(error)
+    }
+}
+
+fn push_simple(items: &mut Vec<TrashRow>, kind: &'static str, rows: &[tokio_postgres::Row]) {
+    for row in rows {
+        items.push(TrashRow {
+            kind,
+            id: row.get("id"),
+            label: row.get("label"),
+            number: String::new(),
+            type_key: String::new(),
+            deleted_at: row.get("deleted_at"),
+        });
     }
 }
