@@ -117,7 +117,7 @@ import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
-import { cachedDefinitions } from './definitions-cache'
+import { cachedDefinitions, loadDefinitions } from './definitions-cache'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
@@ -2562,7 +2562,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = cachedDefinitions(queryClient)
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
       const types = typeNames(defs)
       const type = types.find((item) => item.id === typeId)
       if (!type || type.kind === 'link') return
@@ -2660,7 +2660,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = cachedDefinitions(queryClient)
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
       const types = typeNames(defs)
       const openIds = layoutViews(docNow.layout)
       const views = viewRows(surfaceNow.views)
@@ -2727,7 +2727,7 @@ export function Shell() {
     try {
     const surfaceNow = workspaceRef.current
     if (!surfaceNow || surfaceNow.locked) return
-    const defs = cachedDefinitions(queryClient)
+    const defs = await loadDefinitions(queryClient, shellCatalogKey)
     const types = typeNames(defs)
     const focus = viewId || docRef.current?.focus
     let views: View[] = viewRows(surfaceNow.views)
