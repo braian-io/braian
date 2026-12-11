@@ -4,7 +4,7 @@ import { localizedStoredViewTitle, localizedViewTitle } from './view-titles'
 import type { TypeName } from './type-labels'
 
 const types: TypeName[] = [
-  { id: '1', key: 'product', singular: 'Produkt', plural: 'Produkter' },
+  { id: '1', key: 'product', singular: 'Product', plural: 'Products' },
 ]
 
 describe('localizedViewTitle', () => {
@@ -18,12 +18,21 @@ describe('localizedViewTitle', () => {
     expect(localizedViewTitle({ type: 'history', title: 'History' }, types)).toBe(copy.history)
   })
 
+  it('keeps data model pane titles distinct from the workspace name', () => {
+    expect(
+      localizedViewTitle({ type: 'data_model', title: 'Structures', state: { mode: 'tree' } }, types),
+    ).toBe(copy.structures)
+    expect(
+      localizedViewTitle({ type: 'data_model', title: 'Type attributes', state: { mode: 'classes' } }, types),
+    ).toBe(copy.typeAttributes)
+  })
+
   it('uses the bound type plural for object tables', () => {
     expect(
       localizedViewTitle(
         { type: 'object_table', title: 'Products', state: { type_key: 'product' } },
         types,
       ),
-    ).toBe('Produkter')
+    ).toBe('Products')
   })
 })

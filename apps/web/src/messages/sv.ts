@@ -579,6 +579,7 @@ const text: Record<string, string> = {
   "cardinalityMany": "Flera",
   "confirmRemoveLink": "Ta bort länken till {peer}? Dess länkvärden tas också bort.",
   "structures": "Strukturer",
+  "typeAttributes": "Typattribut",
   "fromSource": "från",
   "key": "Nyckel",
   "renameKey": "Byt namn på nyckel…",

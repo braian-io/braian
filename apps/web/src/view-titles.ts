@@ -32,8 +32,14 @@ const SEEDED_TITLE: Record<string, keyof typeof copy> = {
   'Data model': 'dataModel',
   Agent: 'agent',
   Structure: 'structure',
+  Structures: 'structures',
+  'Type attributes': 'typeAttributes',
   Review: 'reviewWorkspace',
   'Object types': 'objectTypes',
+  'Link types': 'linkTypes',
+  'Value lists': 'valueLists',
+  'List values': 'valueListValues',
+  'Attribute definitions': 'attributeDefinitions',
 }
 
 const VIEW_TYPE_TITLE: Record<string, keyof typeof copy> = {
@@ -80,21 +86,21 @@ export function localizedViewTitle(
     if (types.length === 1 && types[0]) return types[0].singular
     return copyLabel('detail')
   }
-  const byType = VIEW_TYPE_TITLE[view.type]
-  if (byType) return copyLabel(byType)
   const seeded = SEEDED_TITLE[view.title.trim()]
   if (seeded) return copyLabel(seeded)
+  const byType = VIEW_TYPE_TITLE[view.type]
+  if (byType) return copyLabel(byType)
   return viewDisplayTitle(view.title)
 }
 
 /** Same as {@link localizedViewTitle} but only has the stored English title string. */
 export function localizedStoredViewTitle(title: string, viewType?: string) {
+  const seeded = SEEDED_TITLE[title.trim()]
+  if (seeded) return copyLabel(seeded)
   if (viewType) {
     const byType = VIEW_TYPE_TITLE[viewType]
     if (byType) return copyLabel(byType)
   }
-  const seeded = SEEDED_TITLE[title.trim()]
-  if (seeded) return copyLabel(seeded)
   return viewDisplayTitle(title)
 }
 

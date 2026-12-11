@@ -1,4 +1,4 @@
-import { copy } from './i18n'
+import { copy, getUiLocale } from './i18n'
 import type { TypeName } from './type-labels'
 import { typeKeyFromShare } from './type-workspaces'
 
@@ -22,6 +22,8 @@ export function workspaceTabLabel(name: string, shareToken: string | null | unde
   const typeKey = typeKeyFromShare(shareToken)
   if (typeKey) {
     const type = types.find((item) => item.key === typeKey)
+    if (getUiLocale() === 'sv' && type?.plural) return type.plural
+    if (name.trim()) return name.trim()
     if (type?.plural) return type.plural
   }
   return workspaceDisplayName(name, shareToken)

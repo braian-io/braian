@@ -584,6 +584,7 @@ export const en = {
   cardinalityMany: 'Many',
   confirmRemoveLink: 'Remove the link to {peer}? Its link values are deleted too.',
   structures: 'Structures',
+  typeAttributes: 'Type attributes',
   fromSource: 'from',
   key: 'Key',
   renameKey: 'Rename key…',

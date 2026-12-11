@@ -332,10 +332,7 @@ impl Typesense {
         let query_by = format!("key,search_{}", field_language(language));
         let q = typesense_query_text(&query.text);
         let mut params = vec![
-            (
-                "q",
-                if q.is_empty() { "*".to_owned() } else { q },
-            ),
+            ("q", if q.is_empty() { "*".to_owned() } else { q }),
             ("query_by", query_by),
             ("page", query.page.max(1).to_string()),
             ("per_page", query.per_page.clamp(1, 250).to_string()),
