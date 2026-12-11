@@ -7,7 +7,7 @@ import { ensureAskAgentCommandRunner, requestAskAgent } from './ask-agent'
 import { toast } from 'sonner'
 import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recordNumber, recordTitle, searchQuery, textValue, type Json } from './api'
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
-import { acknowledgeWriteError } from './write-status'
+import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
@@ -2434,7 +2434,7 @@ export function ObjectTable({
         })
       } catch (reason: unknown) {
         console.error('table copy rows resolve failed', reason)
-        session.push(copy.copyTableTextIncomplete)
+        writeSettled(copy.copyTableTextIncomplete)
         return
       }
       let pathData = pathValues.data as PathValuesResponse | undefined
