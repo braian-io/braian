@@ -8,7 +8,12 @@ import { DataModel } from './data-model'
 import { ModelDraftHost } from './model-draft-ui'
 import { requestAttributeAction } from './attribute-actions'
 import { chooseModelSelection, registerModelDefinitions } from './model-selection'
+import { bindCatalog } from './catalog-scope'
 import { StructuresCancelled } from './model-stage'
+
+function bareApiPath(path: string) {
+  return String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
+}
 
 const mock = vi.hoisted(() => {
   const methods = { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }
@@ -146,9 +151,11 @@ function row(root: HTMLElement, id: string) {
 
 describe('type attributes table', () => {
   beforeEach(() => {
+    bindCatalog('product')
     mock.methods.get.mockReset().mockImplementation((path: string) => {
-      if (path === '/v1/definitions') return Promise.resolve({ ...definitions, attributes: allAttributes })
-      if (path === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
+      const bare = bareApiPath(path)
+      if (bare === '/v1/definitions') return Promise.resolve({ ...definitions, attributes: allAttributes })
+      if (bare === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
       return Promise.resolve({})
     })
     mock.methods.post.mockReset().mockImplementation((path: string) => {
@@ -395,13 +402,16 @@ describe('attribute row menu', () => {
   })
 
   beforeEach(() => {
+    bindCatalog('product')
     mock.methods.get.mockReset().mockImplementation((path: string) => {
-      if (path === '/v1/definitions') return Promise.resolve({ ...definitions, attributes: allAttributes })
-      if (path === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
+      const bare = bareApiPath(path)
+      if (bare === '/v1/definitions') return Promise.resolve({ ...definitions, attributes: allAttributes })
+      if (bare === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
       return Promise.resolve({})
     })
     mock.methods.post.mockReset().mockImplementation((path: string) => {
-      if (path === '/v1/operations/{name}') {
+      const bare = bareApiPath(path)
+      if (bare === '/v1/operations/{name}') {
         return Promise.resolve({
           attributes: allAttributes.map((item) => ({
             id: item.id,

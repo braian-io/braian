@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AttributeDefinitions } from './attribute-definitions'
 import { copy } from './i18n'
 import { SharedContextMenuHost } from './shared-context-menu'
+import { bindCatalog } from './catalog-scope'
 
 const mock = vi.hoisted(() => {
   const methods = { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }
@@ -91,11 +92,13 @@ function Host() {
 
 describe('attribute definitions view', () => {
   beforeEach(() => {
+    bindCatalog('product')
     mock.use((path, init) => {
-      if (path === '/v1/definitions') return Promise.resolve(definitions)
-      if (path === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
-      if (path === '/v1/operations/{name}' && init?.params?.path?.name === 'model.list_attribute_definitions') return Promise.resolve(catalog)
-      if (path === '/v1/model/draft/steps') return Promise.resolve({ count: 1, steps: [] })
+      const bare = String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
+      if (bare === '/v1/definitions') return Promise.resolve(definitions)
+      if (bare === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
+      if (bare === '/v1/operations/{name}' && init?.params?.path?.name === 'model.list_attribute_definitions') return Promise.resolve(catalog)
+      if (bare === '/v1/model/draft/steps') return Promise.resolve({ count: 1, steps: [] })
       return Promise.resolve({})
     })
   })

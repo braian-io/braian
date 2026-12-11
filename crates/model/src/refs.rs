@@ -202,11 +202,7 @@ fn resolve_group(
             }
             let label = label_of(&group.labels, &group.key, defs);
             if label.eq_ignore_ascii_case(token) {
-                found.push(resolved(
-                    group.id.as_uuid(),
-                    &group.key,
-                    &label,
-                ));
+                found.push(resolved(group.id.as_uuid(), &group.key, &label));
             }
         }
     }

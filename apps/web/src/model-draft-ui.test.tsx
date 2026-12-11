@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api'
 import { copy } from './i18n'
 import { allowedTreeStepIndexes, allowedTreesSentence, draftHasForcedReview, draftSaveGate, ModelDraftHost } from './model-draft-ui'
+import { bindCatalog } from './catalog-scope'
 import { openModelDialog, requestReview, stageModel } from './model-stage'
 
 const mock = vi.hoisted(() => {
@@ -16,6 +17,14 @@ const mock = vi.hoisted(() => {
   const calls = () => Object.values(methods).flatMap((fn) => fn.mock.calls)
   return { methods, use, calls }
 })
+
+/** Catalog-scoped client paths are normalized back to legacy `/v1/...` routes. */
+function useApi(impl: (path: string, init?: { body?: unknown; params?: { path?: Record<string, string> } }) => unknown) {
+  useApi((path, init) => {
+    const bare = String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
+    return impl(bare, init)
+  })
+}
 
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api')
@@ -89,9 +98,13 @@ function saves() {
   return mock.methods.post.mock.calls.filter((call) => String(call[0]).includes('/v1/model/draft/save'))
 }
 
+beforeEach(() => {
+  bindCatalog('product')
+})
+
 describe('review dialog', () => {
   beforeEach(() => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(draft)
       return Promise.resolve({})
     })
@@ -103,7 +116,7 @@ describe('review dialog', () => {
 
   it('saves a safe draft directly when steps arrive after the cached draft was read', async () => {
     let count = 0
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') {
         return Promise.resolve({ ...draft, count, lines: count > 0 ? draft.lines : [], consequence: { ...draft.consequence, lines: count > 0 ? draft.lines : [] } })
       }
@@ -179,7 +192,7 @@ describe('review dialog', () => {
   })
 
   it('describes an allowed-tree change with display names and a Review change title', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(allowedTrees)
       return Promise.resolve({})
     })
@@ -250,7 +263,7 @@ describe('review dialog', () => {
         { op: 'set_structures', type_key: 'recipe', structures: ['structure-food'] },
       ],
     }
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(body)
       return Promise.resolve({})
     })
@@ -268,7 +281,7 @@ describe('review dialog', () => {
   })
 
   it('shows a loading state before the review dialog and disables the draft bar', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(allowedTrees)
       return Promise.resolve({})
     })
@@ -300,7 +313,7 @@ describe('review dialog', () => {
       { op: 'create_type', key: 'unrelated' },
     ]
     let current = { ...allowedTrees, count: steps.length, steps }
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve(current)
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
@@ -334,7 +347,7 @@ describe('review dialog', () => {
     const pending = new Promise<void>((resolve) => {
       release = resolve
     })
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') {
         gets += 1
         if (gets === 1) return Promise.resolve({ count: 0, conflict: false, steps: [] })
@@ -365,7 +378,7 @@ describe('review dialog', () => {
     const pendingPost = new Promise<void>((resolve) => {
       release = resolve
     })
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve({ ...allowedTrees, count: steps.length, steps: [...steps] })
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
@@ -399,7 +412,7 @@ describe('review dialog', () => {
   it('Escape removes only the step the dialog created', async () => {
     let steps: Array<{ op: string } & Record<string, unknown>> = []
     let current = { ...allowedTrees, count: 0, steps }
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve(current)
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
@@ -430,7 +443,7 @@ describe('review dialog', () => {
       { op: 'set_structures', type_key: 'recipe', structures: ['structure-market'] },
     ]
     let current = { ...allowedTrees, count: steps.length, steps }
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve(current)
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
@@ -463,7 +476,7 @@ describe('review dialog', () => {
     ]
     let current = { ...allowedTrees, count: steps.length, steps }
     let rejectRemove: ((reason: unknown) => void) | undefined
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve(current)
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
@@ -492,7 +505,7 @@ describe('review dialog', () => {
 
   it('saves a forced allowed-tree review once and closes the dialog', async () => {
     let count = 1
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') {
         return Promise.resolve(count > 0 ? allowedTrees : { count: 0, conflict: false, steps: [] })
       }
@@ -512,7 +525,7 @@ describe('review dialog', () => {
   })
 
   it('leaves a destructive draft staged when its review is cancelled', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(destructive)
       return Promise.resolve({})
     })
@@ -526,7 +539,7 @@ describe('review dialog', () => {
   })
 
   it('asks before a destructive save and does not save on Escape', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(destructive)
       return Promise.resolve({})
     })
@@ -559,7 +572,7 @@ describe('review dialog', () => {
   })
 
   it('sends the server confirm name only after the danger action', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(destructive)
       return Promise.resolve({})
     })
@@ -571,7 +584,7 @@ describe('review dialog', () => {
   })
 
   it('keeps a blocked change blocked without posting a save', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(blocked)
       return Promise.resolve({})
     })
@@ -585,7 +598,7 @@ describe('review dialog', () => {
   })
 
   it('shows a server rejection and does not clear the draft', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(draft)
       if (String(path).includes('/v1/model/draft/save')) {
         return Promise.reject(new ApiError(422, 'Unprocessable Entity', { detail: '4 objects are still in groups this save removes', code: 'group_occupied' }))
@@ -605,7 +618,7 @@ describe('review dialog', () => {
     const pending = new Promise<void>((resolve) => {
       release = resolve
     })
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(draft)
       if (String(path).includes('/v1/model/draft/save')) return pending.then(() => ({ applied: true }))
       return Promise.resolve({})
@@ -620,7 +633,7 @@ describe('review dialog', () => {
   })
 
   it('keeps the destructive dialog open when the server rejects the confirm', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(destructive)
       if (String(path).includes('/v1/model/draft/save')) {
         return Promise.reject(new ApiError(422, 'Unprocessable Entity', { detail: 'the definition set does not compile', code: 'invalid_definitions' }))
@@ -636,7 +649,7 @@ describe('review dialog', () => {
   })
 
   it('keeps the create dialog and the typed name when the write fails', async () => {
-    mock.use((path) => {
+    useApi((path) => {
       if (path === '/v1/model/draft') return Promise.resolve(draft)
       if (String(path).includes('/v1/model/commit') || String(path).includes('/v1/model/draft/steps')) {
         return Promise.reject(new ApiError(422, 'Unprocessable Entity', { detail: 'the write failed validation' }))
@@ -657,7 +670,7 @@ describe('review dialog', () => {
     let release: () => void = () => {}
     const pending = new Promise<void>((resolve) => { release = resolve })
     const commits: unknown[] = []
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (String(path).includes('/v1/model/commit')) {
         commits.push(init?.body)
         return pending.then(() => ({ model_revision: 2 }))
@@ -702,7 +715,7 @@ describe('allowed-tree state lock', () => {
       release = resolve
     })
     let stagePosts = 0
-    mock.use((path, init) => {
+    useApi((path, init) => {
       if (path === '/v1/model/draft') return Promise.resolve({ ...allowedTrees, count: 0, steps: [] })
       if (path === '/v1/model/draft/steps') {
         const body = (init as { body?: { remove?: number } } | undefined)?.body
