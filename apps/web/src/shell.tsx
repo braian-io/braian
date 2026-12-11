@@ -117,6 +117,7 @@ import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
+import { cachedDefinitions } from './definitions-cache'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
@@ -1089,7 +1090,7 @@ export function Shell() {
       const id = objectIdFromLive(event.data)
       if (id) flashObject(id)
       onImportLive(event.data)
-      const sentence = humanizeLive(event.data, singularFromLive(event.data, queryClient.getQueryData<Json>(['definitions'])))
+      const sentence = humanizeLive(event.data, singularFromLive(event.data, cachedDefinitions(queryClient)))
       if (sentence) push(sentence)
       if (importRefreshesObjects(event.data)) {
         void queryClient.invalidateQueries({ queryKey: ['objects'] })
@@ -1435,13 +1436,13 @@ export function Shell() {
           dispatchUi('ui.select', { id: objectId, view: match.id })
           return true
         }
-        const typeId = type.id || typeNames(queryClient.getQueryData<Json>(['definitions'])).find((item) => item.key === type.key)?.id
+        const typeId = type.id || typeNames(cachedDefinitions(queryClient)).find((item) => item.key === type.key)?.id
         if (!typeId) return false
         holdObject(objectId)
         openTypeViewRef.current(typeId)
         return true
       }
-      const defsNow = () => queryClient.getQueryData<Json>(['definitions'])
+      const defsNow = () => cachedDefinitions(queryClient)
       const cached = queryClient.getQueryData<Json>(['object', objectId])
       const known = draftTypeRef(cached, hinted, typeNames(defsNow()))
       // Focus before the click returns when the type is already known. A later
@@ -2540,7 +2541,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = queryClient.getQueryData<Json>(['definitions'])
+      const defs = cachedDefinitions(queryClient)
       const types = typeNames(defs)
       const type = types.find((item) => item.id === typeId)
       if (!type || type.kind === 'link') return
@@ -2638,7 +2639,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = queryClient.getQueryData<Json>(['definitions'])
+      const defs = cachedDefinitions(queryClient)
       const types = typeNames(defs)
       const openIds = layoutViews(docNow.layout)
       const views = viewRows(surfaceNow.views)
@@ -2705,7 +2706,7 @@ export function Shell() {
     try {
     const surfaceNow = workspaceRef.current
     if (!surfaceNow || surfaceNow.locked) return
-    const defs = queryClient.getQueryData<Json>(['definitions'])
+    const defs = cachedDefinitions(queryClient)
     const types = typeNames(defs)
     const focus = viewId || docRef.current?.focus
     let views: View[] = viewRows(surfaceNow.views)
@@ -3090,7 +3091,7 @@ export function Shell() {
       announce(copy.workspaceOpeningWhenReady)
       return
     }
-    const defs = queryClient.getQueryData<Json>(['definitions'])
+    const defs = cachedDefinitions(queryClient)
     void (async () => {
       try {
         let views: View[] = viewRows(surfaceNow.views)
@@ -3185,7 +3186,7 @@ export function Shell() {
       return
     }
     clearQueuedOpenTypeView()
-    const type = typeNames(queryClient.getQueryData<Json>(['definitions'])).find((item) => item.id === typeId)
+    const type = typeNames(cachedDefinitions(queryClient)).find((item) => item.id === typeId)
     if (!type || type.kind === 'link') return
     void (async () => {
       try {
