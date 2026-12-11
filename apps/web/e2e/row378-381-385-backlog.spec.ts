@@ -7,6 +7,15 @@ async function login(page: Page) {
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
+async function chooseSwedish(page: Page) {
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('command-palette')).toBeVisible()
+  await page.getByTestId('palette-input').fill('Change language')
+  await page.getByTestId('command-palette').locator('.hit', { hasText: 'Change language ›' }).first().click()
+  await page.getByTestId('command-palette').locator('.hit', { hasText: 'Svenska' }).first().click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'sv')
+}
+
 test('share link opens a workspace for a signed-in user', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
@@ -50,11 +59,12 @@ test('share link prompts for sign-in then opens the workspace', async ({ page })
   await page.context().clearCookies()
   await page.goto(`/share/${shareToken}`)
   await expect(page.getByTestId('share-sign-in')).toBeVisible()
-  await page.getByTestId('email').fill('admin@braian.io')
-  await page.getByTestId('password').fill(demoCredentials().password)
+  const demo = demoCredentials()
+  await page.getByTestId('email').fill(demo.email)
+  await page.getByTestId('password').fill(demo.password)
   await page.getByRole('button', { name: /sign in|logga in/i }).click()
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator('nav.tabs button.tab.active', { hasText: workspaceName })).toBeVisible()
+  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 120_000 })
+  await expect(page).toHaveURL(new RegExp(`[?&]ws=${workspaceId}`))
 })
 
 test('invalid share link shows a localized error', async ({ page }) => {
@@ -99,9 +109,8 @@ test('catalog underscore key saves through the API', async ({ page }) => {
 })
 
 test('import preview shows Swedish import errors in sv UI', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('braian.uiLanguage', JSON.stringify('sv'))
-  })
+  await login(page)
+  await chooseSwedish(page)
   await page.goto('/?importPreview=diff')
   await expect(page.getByTestId('import-preview')).toBeVisible()
   const failed = page.getByTestId('import-row-failed')

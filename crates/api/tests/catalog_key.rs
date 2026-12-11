@@ -683,7 +683,7 @@ async fn catalog_key_validation_matches_on_rest_draft_and_commit() {
 async fn open_share_returns_workspace_for_token() {
     let (_db, app) = app().await;
     let workspace_id = uuid::Uuid::now_v7();
-    let share_token = "share-route-test";
+    let share_token = format!("share-route-{}", uuid::Uuid::now_v7());
     let (status, _) = call(
         &app,
         "POST",
@@ -704,7 +704,7 @@ async fn open_share_returns_workspace_for_token() {
     assert_eq!(status, StatusCode::OK);
     let request = Request::builder()
         .method("POST")
-        .uri(format!("/v1/share/{share_token}"))
+        .uri(format!("/v1/share/{}", share_token))
         .header("authorization", format!("Bearer {HUMAN}"))
         .body(Body::empty())
         .unwrap();
