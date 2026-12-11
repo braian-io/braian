@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { fetchAllOpenProposalIds } from './proposals-list'
 import {
   indexProposalCells,
   proposalMemberships,
@@ -19,15 +20,12 @@ export function useOpenObjectProposals(): {
 } {
   const list = useQuery({
     queryKey: ['proposals', 'open-review'],
-    queryFn: () => api.get('/v1/proposals', { params: { query: { status: 'open', limit: 200 } } }),
+    queryFn: fetchAllOpenProposalIds,
     // An agent can file a proposal while a table or Detail is already open.
     // The list is light and the bodies are fetched only for new ids.
     refetchInterval: 5_000,
   })
-  const ids = (((list.data?.proposals as Json[] | undefined) ?? [])
-    .filter((item) => String(item.status ?? '') === 'open' && !item.session_id)
-    .map((item) => String(item.id))
-    .filter((id, index, all) => id && all.indexOf(id) === index))
+  const ids = list.data ?? []
   const bodies = useQueries({
     queries: ids.map((id) => ({
       queryKey: ['proposal', id],

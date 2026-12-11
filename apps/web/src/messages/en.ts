@@ -809,6 +809,8 @@ export const en = {
   columnChanges: 'Changes',
   proposalSelect: 'Select a proposal in the Proposals list.',
   noProposalsYet: 'No proposals yet.',
+  proposalsShown: '{shown} of {total} proposals',
+  loadMore: 'Load more',
   proposalCounters: '{newCount} new, {changed} changed, {failed} errors',
   proposalRowCount: '{count} rows',
   modelOpAddMembers: 'Add to selection',

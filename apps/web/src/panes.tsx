@@ -146,6 +146,11 @@ import { reloadConflictedCell } from './table-cell-save'
 import { setObjectTableCellEdit, setObjectTableFocus } from './object-table-focus'
 import { useObjectDraftSaving } from './use-object-draft-saving'
 import { useOpenObjectProposals } from './use-open-proposals'
+import {
+  fetchAllOpenProposalIds,
+  usePendingSuggestionCounts,
+  useProposalListInfinite,
+} from './proposals-list'
 import { shouldHoldTablePaint, shouldRefreshTableSnapshot } from './table-live-paint'
 import { searchPeerArticles, type PeerPickOption } from './peer-search'
 import { linkedPeerIds } from './peer-source'
@@ -2274,11 +2279,8 @@ export function ObjectTable({
     moveActive(next, event.shiftKey)
   }
 
-  const suggestions = useQuery({
-    queryKey: ['proposals'],
-    queryFn: () => api.get('/v1/proposals'),
-  })
-  const suggestionCounts = suggestionIndex(suggestions.data)
+  const pendingSuggestions = usePendingSuggestionCounts()
+  const suggestionCounts = pendingSuggestions.data ?? new Map<string, number>()
   /** Columns that Typesense hits do not carry (hops, units, searchable-only / language text). */
   const columnNeedsPathValues = (id: string) => {
     if (isHopPath(id)) return true
@@ -3375,6 +3377,7 @@ export function ObjectTable({
       <NewObject
         open={createOpen}
         session={session}
+        catalogKey={catalogReady ? catalogKey : ''}
         typeKey={typeKey}
         singular={bound?.singular}
         onOpenChange={setCreateOpen}
@@ -4265,6 +4268,7 @@ function TableFilters({
 function NewObject({
   open,
   session,
+  catalogKey,
   typeKey,
   singular,
   onOpenChange,
@@ -4272,6 +4276,7 @@ function NewObject({
 }: {
   open: boolean
   session: PanesSession
+  catalogKey: string
   typeKey?: string
   singular?: string
   onOpenChange: (open: boolean) => void
@@ -4282,7 +4287,12 @@ function NewObject({
   const [chosenType, setChosenType] = useState(typeKey || '')
   const [draftFields, setDraftFields] = useState<Record<string, string>>({})
   const queryClient = useQueryClient()
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const catalogReady = catalogKey.length > 0
+  const defs = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: catalogReady,
+  })
   const choices = useMemo(
     () => typeNames(defs.data, uiLanguage).filter((item) => item.kind !== 'link'),
     [defs.data],
@@ -4352,14 +4362,14 @@ function NewObject({
         const nextName = requireText(name)
         const nextType = typeKey || chosenType
         if (!nextType) throw new Error(copy.validation)
-        const created = await api.post('/v1/objects', { body: newObjectBody({
+        const created = await inCatalog(catalogKey, () => api.post('/v1/objects', { body: newObjectBody({
           typeKey: nextType,
           number: nextNumber,
           name: nextName,
           group: session.group,
           structures: named?.structures,
           values: createObjectFieldValues([...fieldGroups.primary, ...fieldGroups.more], draftFields),
-        }) })
+        }) }))
         if (!('id' in created)) throw new Error(copy.validation)
         onCreated({ id: String(created.id), number: nextNumber })
         session.push(`${copy.saved} ${nextNumber}`)
@@ -4463,11 +4473,7 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
       ? inCatalog(objectCatalog, () => api.get('/v1/definitions'))
       : api.get('/v1/definitions'),
   })
-  const suggestions = useQuery({
-    queryKey: ['proposals', 'detail', session.objectId],
-    queryFn: () => api.get('/v1/proposals', { params: { query: { status: 'open', limit: 200 } } }),
-    enabled: Boolean(session.objectId) && !objectGoneState && objectFetchSettled,
-  })
+  const pendingSuggestions = usePendingSuggestionCounts()
   const drafts = useSyncExternalStore(subscribeObjectDrafts, getObjectDraftSnapshot, getObjectDraftSnapshot)
   const selectionOwnsSave = useSyncExternalStore(subscribeSelectionDraft, getSelectionBarActive, getSelectionBarActive)
   const draftSaving = useObjectDraftSaving()
@@ -4599,7 +4605,7 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
   const lists = (defs.data?.value_lists as Json[] | undefined) ?? []
   const families = (defs.data?.unit_families as Json[] | undefined) ?? []
   const label = recordNumber(serverValues) || String(object.data.id ?? '')
-  const suggestionCount = suggestionIndex(suggestions.data).get(objectId) ?? 0
+  const suggestionCount = pendingSuggestions.data?.get(objectId) ?? 0
   const localCells = drafts.cells.filter((cell) => cell.objectId === objectId)
   const detailCells = localCells.filter((cell) => cell.surface == null || cell.surface === 'detail')
   // Delete/create/model rows have no ordinary value cell. They stay visible in
@@ -5865,9 +5871,9 @@ export function JobHistory({ view }: { view: PanesView }) {
 
 export function ProposalView({ session }: { session: PanesSession }) {
   const queryClient = useQueryClient()
-  const list = useQuery({
-    queryKey: ['proposals'],
-    queryFn: () => api.get('/v1/proposals'),
+  const openIds = useQuery({
+    queryKey: ['proposals', 'open-review'],
+    queryFn: fetchAllOpenProposalIds,
   })
   const proposal = useQuery({
     queryKey: ['proposal', session.proposalId],
@@ -5889,10 +5895,9 @@ export function ProposalView({ session }: { session: PanesSession }) {
   }, [session.proposalId])
   useEffect(() => {
     if (session.proposalId) return
-    const rows = (list.data?.proposals as Json[] | undefined) ?? []
-    const first = rows.find((row) => row.status === 'open') ?? rows[0]
-    if (first) session.setProposalId(String(first.id))
-  }, [list.data, session])
+    const first = openIds.data?.[0]
+    if (first) session.setProposalId(first)
+  }, [openIds.data, session])
   useEffect(() => {
     if (!session.proposalId) {
       proposalStatusRef.current = null
@@ -5956,7 +5961,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   if (!session.proposalId) {
     return (
       <div data-testid="proposal">
-        <p className="muted">{(list.data?.proposals as Json[] | undefined)?.length ? copy.proposalSelect : copy.noProposalsYet}</p>
+        <p className="muted">{openIds.data?.length ? copy.proposalSelect : copy.noProposalsYet}</p>
       </div>
     )
   }
@@ -6057,8 +6062,9 @@ type ProposalRow = { id: string; title: string; source: string; status: string; 
 /** Every proposal in the standard table. Picking a row opens it in the Proposal view. */
 export function ProposalListView({ session }: { session: PanesSession }) {
   const [filter, setFilter] = useState('')
-  const list = useQuery({ queryKey: ['proposals'], queryFn: () => api.get('/v1/proposals') })
-  const rows: ProposalRow[] = ((list.data?.proposals as Json[] | undefined) ?? []).map((row) => {
+  const list = useProposalListInfinite()
+  const total = Number(list.data?.pages[0]?.total ?? 0)
+  const rows: ProposalRow[] = (list.data?.pages ?? []).flatMap((page) => ((page.proposals as Json[] | undefined) ?? [])).map((row) => {
     const counters = row.counters as Json | undefined
     return {
       id: String(row.id),
@@ -6090,6 +6096,7 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 110, read: (row) => row.by },
     { id: 'created', header: copy.created, type: 'readonly', truncate: true, width: 110, read: (row) => row.created },
   ]
+  const shown = rows.length
   return (
     <StandardEditableTable
       testId="proposal-list"
@@ -6103,6 +6110,26 @@ export function ProposalListView({ session }: { session: PanesSession }) {
       activeRowId={session.proposalId}
       onActivateRow={(row) => session.setProposalId(row.id)}
       getRowTestId={(row) => `proposal-row-${row.id}`}
+      belowBar={
+        total > 0 ? (
+          <div className="proposal-list-footer toolbar-actions" data-testid="proposal-list-footer">
+            <span className="row-count" data-testid="proposal-list-shown">
+              {copy.proposalsShown.replace('{shown}', String(shown)).replace('{total}', String(total))}
+            </span>
+            {shown < total ? (
+              <Button
+                type="button"
+                variant="default"
+                data-testid="proposal-list-more"
+                disabled={list.isFetchingNextPage}
+                onClick={() => { void list.fetchNextPage() }}
+              >
+                {copy.loadMore}
+              </Button>
+            ) : null}
+          </div>
+        ) : null
+      }
     />
   )
 }
@@ -6209,8 +6236,3 @@ function acceptSelection(
   return { rows: ids, patches }
 }
 
-function suggestionIndex(body: Json | undefined): Map<string, number> {
-  const pending = (body?.pending as Json | undefined) ?? {}
-  const objects = (pending.objects as Json[] | undefined) ?? []
-  return new Map(objects.map((row) => [String(row.object_id), Number(row.count ?? 0)]))
-}
