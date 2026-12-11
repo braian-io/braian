@@ -805,6 +805,8 @@ const text: Record<string, string> = {
   "columnChanges": "Ändringar",
   "proposalSelect": "Välj ett förslag i listan Förslag.",
   "noProposalsYet": "Inga förslag ännu.",
+  "proposalsShown": "{shown} av {total} förslag",
+  "loadMore": "Ladda fler",
   "proposalCounters": "{newCount} nya, {changed} ändrade, {failed} fel",
   "proposalRowCount": "{count} rader",
   "modelOpAddMembers": "Lägg till i urval",

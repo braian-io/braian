@@ -2362,6 +2362,10 @@ export function GraphMap({
       const sheetExpected = placementRef.current === 'sheet'
       if (sheetExpected && !sheetStableRef.current) return
       node.dataset.cameraBusy = 'false'
+      if (node.dataset.settling === 'true') {
+        node.dataset.settled = 'true'
+        node.dataset.settling = 'false'
+      }
     }, CAMERA_IDLE_AFTER_MS)
   }
   requestSystemFitRef.current = (event) => {
@@ -2457,12 +2461,6 @@ export function GraphMap({
       canvas.dataset.settled = 'false'
       canvas.dataset.settling = 'true'
     }
-    const releaseSettled = window.setTimeout(() => {
-      const node = canvasRef.current
-      if (!node || node.dataset.settling !== 'true') return
-      node.dataset.settled = 'true'
-      node.dataset.settling = 'false'
-    }, CAMERA_IDLE_AFTER_MS)
     if (closing && narrowSheet && !movedRef.current) {
       sheetStableRef.current = false
       chromeMeasuredRef.current = false
@@ -2477,10 +2475,9 @@ export function GraphMap({
         requestSystemFitRef.current('sheet')
       }
       requestAnimationFrame(finish)
-      return () => window.clearTimeout(releaseSettled)
+      return
     }
     requestSystemFitRef.current('fullscreen')
-    return () => window.clearTimeout(releaseSettled)
   }, [full])
 
   useEffect(() => {
