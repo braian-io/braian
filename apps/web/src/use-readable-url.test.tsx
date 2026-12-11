@@ -204,6 +204,31 @@ describe('readable URL sync', () => {
     expect(hook.applyObject).not.toHaveBeenCalledWith(article)
   })
 
+  it('resolves a shared bare key in the item catalog as the article even when focus type is product', async () => {
+    const list = vi.fn(async (catalog: string, key: string, typeKey?: string | null) => {
+      if (catalog === 'item' && key === 'DUP' && typeKey === 'article') return page([{ id: article, key: 'DUP' }])
+      if (catalog === 'product' && key === 'DUP' && typeKey === 'product') return page([{ id: product, key: 'DUP' }])
+      return page([])
+    })
+    const hook = setup({
+      ws: 'products',
+      view: 'products',
+      catalog: 'item',
+      object: 'DUP',
+    }, list, async () => page([]), {
+      objectTypeKey: 'product',
+      viewTypeKey: () => 'article',
+      catalogId: '018f1000-0000-7000-8000-00000000c011',
+      catalogRows: [
+        { id: MASTER_CATALOG_ID, key: 'product', name: 'Product', type_key: 'product' },
+        { id: '018f1000-0000-7000-8000-00000000c011', key: 'item', name: 'Item', type_key: 'article' },
+      ],
+    })
+    await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(article))
+    expect(list).toHaveBeenCalledWith('item', 'DUP', 'article')
+    expect(hook.applyObject).not.toHaveBeenCalledWith(product)
+  })
+
   it('opens a short id when the same key lives in another catalog', async () => {
     const rows = [
       { id: product, key: 'DUP' },

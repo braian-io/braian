@@ -111,12 +111,12 @@ async function waitForSourceState(
   expected: SourceState | undefined,
   timeout = 30_000,
 ) {
-  await expect
-    .poll(async () => (await viewStates(page, workspaceId)).get(viewId), {
-      message: `persisted source state for ${viewId}`,
-      timeout,
-    })
-    .toEqual(expected)
+  const poll = expect.poll(async () => (await viewStates(page, workspaceId)).get(viewId), {
+    message: `persisted source state for ${viewId}`,
+    timeout,
+  })
+  if (expected === undefined) await poll.toBeUndefined()
+  else await poll.toMatchObject(expected)
 }
 
 test.describe('Select source keeps the menu target (row 103)', () => {

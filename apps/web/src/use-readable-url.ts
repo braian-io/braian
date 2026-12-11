@@ -193,7 +193,11 @@ export function useReadableUrl(input: {
       catalog: (token) => switchingWorkspace || resolvePublicToken(catalogRows, token) != null,
       object: (token) => switchingWorkspace || !failed.current.has(failureKey(
         lookupCatalogKey,
-        objectLookupTypeFilter(token, urlViewTypeKey ?? input.objectTypeKey, urlCatalogType),
+        objectLookupTypeFilter(
+          token,
+          lookupViewTypeKey(token, urlViewTypeKey ?? input.objectTypeKey, urlCatalogKey, urlCatalogType),
+          urlCatalogType,
+        ),
         token,
       )),
     },
@@ -246,9 +250,12 @@ export function useReadableUrl(input: {
     resolving.current = true
     if (!input.ready || !catalogs.isSuccess || !contextSettled || !lookupCatalogKey) return
     const token = pinned
-    const typeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
+    const viewTypeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
+    // When the URL names a catalog, its type scopes a bare key even if table
+    // focus or detail follow still point at another type during hydration.
+    const typeKey = lookupViewTypeKey(token, viewTypeKey, urlCatalogKey, urlCatalogType)
     // A saved view stores the type id. Catalogs are bound by the key, so an id
     // is not a list filter and does not pick a catalog on its own.
     const typeFilter = objectLookupTypeFilter(token, typeKey, urlCatalogType)
@@ -420,6 +427,20 @@ function contextsMatch(
 
 function failureKey(catalogKey: string, typeKey: string | null, token: string): string {
   return `${catalogKey}|${typeKey ?? ''}|${token}`
+}
+
+/**
+ * Type key passed to object lookup. A URL catalog (for example `item` → article)
+ * wins for bare keys so duplicate keys resolve to the catalog the URL names.
+ */
+export function lookupViewTypeKey(
+  token: string,
+  viewTypeKey: string | null,
+  urlCatalogKey: string,
+  urlCatalogType: string | null,
+): string | null {
+  if (urlCatalogKey && urlCatalogType && !splitObjectToken(token)?.short) return urlCatalogType
+  return viewTypeKey
 }
 
 /** Type filter for key lookup. A collision suffix already disambiguates; do not narrow the peer group. */

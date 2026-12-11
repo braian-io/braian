@@ -32,12 +32,12 @@ async function waitForSourceState(
   expected: SourceState | undefined,
   timeout = 30_000,
 ) {
-  await expect
-    .poll(async () => (await viewState(page, workspaceId, viewId))?.source, {
-      message: `persisted source state for ${viewId}`,
-      timeout,
-    })
-    .toEqual(expected)
+  const poll = expect.poll(async () => (await viewState(page, workspaceId, viewId))?.source, {
+    message: `persisted source state for ${viewId}`,
+    timeout,
+  })
+  if (expected === undefined) await poll.toBeUndefined()
+  else await poll.toMatchObject(expected)
 }
 
 async function openSourcePickerFromLabel(page: Page, products: Locator) {

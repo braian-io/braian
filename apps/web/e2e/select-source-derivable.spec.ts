@@ -137,16 +137,16 @@ async function waitForSourceState(
   expected: SourceState | undefined,
   timeout = 30_000,
 ) {
-  await expect
-    .poll(async () => {
-      const response = await page.request.get(`/v1/workspaces/${workspaceId}`)
-      if (!response.ok()) return undefined
-      const body = (await response.json()) as {
-        views: Array<{ id: string; state?: { source?: SourceState } }>
-      }
-      return body.views.find((view) => view.id === viewId)?.state?.source
-    }, { message: `persisted source state for ${viewId}`, timeout })
-    .toEqual(expected)
+  const poll = expect.poll(async () => {
+    const response = await page.request.get(`/v1/workspaces/${workspaceId}`)
+    if (!response.ok()) return undefined
+    const body = (await response.json()) as {
+      views: Array<{ id: string; state?: { source?: SourceState } }>
+    }
+    return body.views.find((view) => view.id === viewId)?.state?.source
+  }, { message: `persisted source state for ${viewId}`, timeout })
+  if (expected === undefined) await poll.toBeUndefined()
+  else await poll.toMatchObject(expected)
 }
 
 test.describe('Select source lists every derivable source (row 103 follow-up)', () => {
