@@ -98,18 +98,12 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   expect(createdObject.id).toBeTruthy()
   expect(createdObject.catalog).toBe('item')
 
-  await expect.poll(async () => {
-    const inItem = await page.request.get(`/v1/catalogs/item/objects?type=article&q=${key}`)
-    if (!inItem.ok()) return false
-    const hits = (await inItem.json()) as { hits?: Array<{ number?: string }> }
-    return hits.hits?.some((row) => row.number === key) ?? false
-  }).toBe(true)
-  await expect.poll(async () => {
-    const inProduct = await page.request.get(`/v1/catalogs/product/objects?type=article&q=${key}`)
-    if (!inProduct.ok()) return true
-    const productHits = (await inProduct.json()) as { hits?: Array<{ number?: string }> }
-    return !productHits.hits?.some((row) => row.number === key)
-  }).toBe(true)
+  const inItem = await page.request.get(`/v1/catalogs/item/objects?type=article&q=${key}`)
+  expect(inItem.ok(), await inItem.text()).toBeTruthy()
+  expect(await inItem.text()).toContain(key)
+  const inProduct = await page.request.get(`/v1/catalogs/product/objects?type=article&q=${key}`)
+  expect(inProduct.ok(), await inProduct.text()).toBeTruthy()
+  expect(await inProduct.text()).not.toContain(key)
   await page.request.delete(`/v1/workspaces/${workspaceId}`)
 })
 
