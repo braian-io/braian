@@ -318,10 +318,11 @@ export function CommandPalette({
   const frecency = useMemo(() => readFrecency(), [query, turns.length, frecencyTick])
   const paletteMemory = useMemo(() => readPaletteMemory(), [query, turns.length, frecencyTick])
 
+  const defsKey = catalogKey ?? ''
   const defs = useQuery({
-    queryKey: ['definitions', catalogKey],
-    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
-    enabled: Boolean(catalogKey),
+    queryKey: ['definitions', defsKey],
+    queryFn: () => inCatalog(defsKey, () => api.get('/v1/definitions')),
+    enabled: defsKey.length > 0,
     staleTime: 60_000,
   })
   const workspaceType = session.workspaceType || session.listType || ''

@@ -118,7 +118,15 @@ test('divider drag, dock zones, tab order, maximize, reload and keyboard', async
   await expect(page.getByTestId('split-divider').first()).toBeVisible()
 
   await clearPersonal(page, workspace.id)
+  const layoutPut = page.waitForResponse(
+    (res) =>
+      res.url().includes(`/v1/workspaces/${workspace.id}/state`)
+      && res.request().method() === 'PUT'
+      && res.ok(),
+    { timeout: 30_000 },
+  )
   await dragTab(page, 'Graph', tablePane, 'right')
+  await layoutPut
   const docked = await leaves(page)
   await expect.poll(async () => {
     const response = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
