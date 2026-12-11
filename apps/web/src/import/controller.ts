@@ -2,7 +2,8 @@ import { ApiError, api, jsonRecord, type Schemas } from '../api'
 import { copy } from '../i18n'
 import { activeCatalog, inCatalog, scopePath } from '../catalog-scope'
 import { acceptProposal } from '../object-draft-save'
-import { reportWriteError, writeErrorMessage } from '../write-error'
+import { importErrorMessage } from '../import-error-message'
+import { errorCodeFromBody, reportWriteError, writeErrorMessage } from '../write-error'
 import {
   acceptsFile,
   firstDroppedFile,
@@ -687,9 +688,23 @@ function beginUpload(file: File) {
       await refresh(created.id)
     })
     .catch((error: unknown) => {
-      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : copy.importUploadFailed
+      const message = uploadErrorMessage(error)
       patch({ phase: 'error', error: message })
     })
+}
+
+function uploadErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const body = error.body && typeof error.body === 'object' ? (error.body as Record<string, unknown>) : {}
+    const localized = importErrorMessage({
+      code: errorCodeFromBody(error.body),
+      message: typeof body.detail === 'string' ? body.detail : error.message,
+    })
+    if (localized && localized !== copy.importErrorGeneric) return localized
+    return writeErrorMessage(error) ?? error.message ?? copy.importUploadFailed
+  }
+  if (error instanceof Error && error.message) return error.message
+  return copy.importUploadFailed
 }
 
 function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ id: string }> {
@@ -708,13 +723,16 @@ function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ 
         return
       }
       let detail = xhr.statusText
+      let body: unknown = null
       try {
-        const body = JSON.parse(xhr.responseText) as { detail?: string }
-        if (body.detail) detail = body.detail
+        body = JSON.parse(xhr.responseText) as { detail?: string; code?: string }
+        if (body && typeof body === 'object' && typeof (body as { detail?: string }).detail === 'string') {
+          detail = (body as { detail: string }).detail
+        }
       } catch {
         detail = xhr.responseText || detail
       }
-      reject(new ApiError(xhr.status, detail, null))
+      reject(new ApiError(xhr.status, detail, body))
     }
     xhr.onerror = () => reject(new Error(copy.importUploadFailed))
     xhr.send(file)

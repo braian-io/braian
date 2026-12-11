@@ -160,6 +160,7 @@ pub(crate) async fn stage_changes(
     for step in &steps {
         if let ModelChange::UpsertCatalog { catalog } = step {
             crate::model_proposal::reject_catalog_key_change(state, catalog).await?;
+            crate::model_proposal::reject_invalid_catalog_key(&catalog.key)?;
         }
     }
     let user_id = require_person(state, identity).await?;
@@ -332,6 +333,7 @@ async fn post_steps(
     } else {
         for step in &steps {
             if let ModelChange::UpsertCatalog { catalog } = step {
+                crate::model_proposal::reject_invalid_catalog_key(&catalog.key)?;
                 crate::model_proposal::reject_catalog_key_change(&state, catalog).await?;
             }
         }
@@ -543,6 +545,7 @@ pub(crate) async fn commit_steps(
         CompiledModel::compile(&after).map_err(Problem::definitions)?;
         for change in changes {
             if let ModelChange::UpsertCatalog { catalog } = change {
+                crate::model_proposal::reject_invalid_catalog_key(&catalog.key)?;
                 crate::model_proposal::reject_catalog_key_change(state, catalog).await?;
             }
         }

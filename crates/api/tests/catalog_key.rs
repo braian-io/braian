@@ -620,3 +620,94 @@ async fn unscoped_data_routes_do_not_pick_a_catalog() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["code"], "catalog_required", "{body}");
 }
+
+#[tokio::test]
+async fn rest_catalog_create_accepts_hyphen_and_underscore_keys() {
+    let (_db, app) = app().await;
+    for key in ["north-catalog", "north_catalog"] {
+        let body = json!({
+            "key": key,
+            "name": key,
+            "type_key": "item",
+            "editable": true,
+        });
+        let (status, accepted) = call(
+            &app,
+            "POST",
+            "/v1/catalogs",
+            Some(HUMAN),
+            Some(&body.to_string()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+    }
+}
+
+#[tokio::test]
+async fn catalog_key_validation_matches_on_rest_draft_and_commit() {
+    let (_db, app) = app().await;
+    for key in ["Bad Key", "UPPER", ""] {
+        let body = json!({
+            "key": key,
+            "name": "Invalid",
+            "type_key": "item",
+            "editable": true,
+        });
+        let (status, problem) = call(
+            &app,
+            "POST",
+            "/v1/catalogs",
+            Some(HUMAN),
+            Some(&body.to_string()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+        assert_eq!(problem["code"], "bad_key");
+    }
+    let (status, staged) = call(
+        &app,
+        "POST",
+        "/v1/model/draft/steps",
+        Some(HUMAN),
+        Some(&json!({ "steps": [catalog_step("not valid", None, "Nope", Some("item"))] }).to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{staged}");
+    assert_eq!(staged["code"], "bad_key", "{staged}");
+}
+
+#[tokio::test]
+async fn open_share_returns_workspace_for_token() {
+    let (_db, app) = app().await;
+    let workspace_id = uuid::Uuid::now_v7();
+    let share_token = "share-route-test";
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/workspaces",
+        Some(HUMAN),
+        Some(
+            &json!({
+                "id": workspace_id,
+                "name": "Shared",
+                "locked": false,
+                "share_token": share_token,
+                "layout": { "tabs": [] },
+            })
+            .to_string(),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let request = Request::builder()
+        .method("POST")
+        .uri(format!("/v1/share/{share_token}"))
+        .header("authorization", format!("Bearer {HUMAN}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["id"], workspace_id.to_string());
+}

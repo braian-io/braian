@@ -64,8 +64,8 @@ type PreviewRow = {
   row_no: number
   status: string
   object_key?: string | null
-  cells: Record<string, { value?: unknown; before?: unknown; state?: string; error?: { message?: string } }>
-  errors?: Array<{ message?: string }>
+  cells: Record<string, { value?: unknown; before?: unknown; state?: string; error?: { code?: string; message?: string; row?: number } }>
+  errors?: Array<{ code?: string; message?: string; row?: number }>
 }
 
 function previewFrom(row: { row_no: number; status: string; object_key?: string | null; cells: unknown; errors: unknown }): PreviewRow {
@@ -101,7 +101,11 @@ function errorsFrom(value: unknown): PreviewRow['errors'] {
   return value.flatMap((item) => {
     const row = jsonRecord(item)
     if (!row) return []
-    return [{ ...(typeof row.message === 'string' ? { message: row.message } : {}) }]
+    return [{
+      ...(typeof row.code === 'string' ? { code: row.code } : {}),
+      ...(typeof row.row === 'number' ? { row: row.row } : {}),
+      ...(typeof row.message === 'string' ? { message: row.message } : {}),
+    }]
   })
 }
 
@@ -117,8 +121,8 @@ const fixtureRows: PreviewRow[] = [
     row_no: 4,
     status: 'failed',
     object_key: 'A-300',
-    cells: { '0': { value: 'A-300', state: 'same' }, '1': { value: '??', state: 'error', error: { message: 'Not a number' } } },
-    errors: [{ message: 'Not a number' }],
+    cells: { '0': { value: 'A-300', state: 'same' }, '1': { value: '??', state: 'error', error: { code: 'unknown_type', message: 'That object type does not exist.' } } },
+    errors: [{ code: 'unknown_type', message: 'That object type does not exist.' }],
   },
 ]
 

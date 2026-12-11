@@ -1,11 +1,12 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import { importErrorMessage } from './import-error-message'
 import { cellClass, importCellText } from './import/model'
 
 export type DiffCell = {
   value?: unknown
   before?: unknown
   state?: string
-  error?: { message?: string }
+  error?: { code?: string; message?: string; row?: number }
   warning?: { message?: string }
 }
 
@@ -46,7 +47,8 @@ export function DiffGridCell({
   const state = cell?.state ?? 'same'
   const text = importCellText(cell?.value)
   const before = importCellText(cell?.before)
-  const note = [cell?.error?.message, cell?.warning?.message].filter(Boolean).join(' · ') || undefined
+  const errorNote = cell?.error ? importErrorMessage(cell.error) : ''
+  const note = [errorNote, cell?.warning?.message].filter(Boolean).join(' · ') || undefined
   const showBefore = state === 'changed' && before !== '' && !children
   return (
     <span

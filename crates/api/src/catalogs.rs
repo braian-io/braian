@@ -68,11 +68,11 @@ pub async fn post_catalog(
             "a catalog requires an object type",
         ));
     }
-    if !valid_key(&body.key) {
+    if !braian_model::valid_catalog_key(&body.key) {
         return Err(Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "bad_key",
-            "catalog key must be lowercase letters, digits and hyphens",
+            "catalog key must use lowercase letters, digits, hyphens and underscores",
         ));
     }
     let step = ModelChange::UpsertCatalog {
@@ -277,10 +277,3 @@ pub(crate) fn infer_kind(samples: &[serde_json::Value]) -> &'static str {
     "text"
 }
 
-fn valid_key(key: &str) -> bool {
-    !key.is_empty()
-        && key.len() <= 64
-        && key
-            .chars()
-            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
-}
