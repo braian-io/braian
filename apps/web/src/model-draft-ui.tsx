@@ -560,8 +560,12 @@ export function ModelDraftHost() {
       clearStagedStructures()
       releaseStructuresLock()
       discardModelTableDraft()
-      void api.delete('/v1/model/draft').then(() => {
+      void inCatalog(catalogKey, () => api.delete('/v1/model/draft')).then(() => {
         setError('')
+        queryClient.setQueryData(draftKey, (current) => {
+          if (!current || typeof current !== 'object') return { count: 0, conflict: false, steps: [] }
+          return { ...current, count: 0, steps: [], conflict: false }
+        })
         void queryClient.invalidateQueries({ queryKey: draftKey })
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { slugify } from '../src/url-public'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
 
@@ -64,7 +65,8 @@ test('share link prompts for sign-in then opens the workspace', async ({ page })
   await page.getByTestId('password').fill(demo.password)
   await page.getByRole('button', { name: /sign in|logga in/i }).click()
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 120_000 })
-  await expect(page).toHaveURL(new RegExp(`[?&]ws=${workspaceId}`))
+  const wsSlug = slugify(workspaceName)
+  await expect(page).toHaveURL(new RegExp(`[?&]ws=${wsSlug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
 })
 
 test('invalid share link shows a localized error', async ({ page }) => {

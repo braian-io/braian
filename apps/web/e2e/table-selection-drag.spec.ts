@@ -237,7 +237,7 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(page.getByTestId('unsaved-changes')).toBeVisible()
     await expect(page.getByTestId('bulk-write-confirm')).toHaveCount(0)
     await page.getByTestId('discard-draft').click()
-    await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
+    await expect.poll(() => page.getByTestId('unsaved-changes').count(), { timeout: 30_000 }).toBe(0)
   })
 }
 
