@@ -669,7 +669,10 @@ async fn catalog_key_validation_matches_on_rest_draft_and_commit() {
         "POST",
         "/v1/model/draft/steps",
         Some(HUMAN),
-        Some(&json!({ "steps": [catalog_step("not valid", None, "Nope", Some("item"))] }).to_string()),
+        Some(
+            &json!({ "steps": [catalog_step("not valid", None, "Nope", Some("item"))] })
+                .to_string(),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{staged}");

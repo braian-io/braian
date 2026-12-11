@@ -276,4 +276,3 @@ pub(crate) fn infer_kind(samples: &[serde_json::Value]) -> &'static str {
     }
     "text"
 }
-

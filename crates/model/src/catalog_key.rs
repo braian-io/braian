@@ -8,9 +8,9 @@ pub fn valid_catalog_key(key: &str) -> bool {
             .chars()
             .next()
             .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
-        && key.chars().all(|ch| {
-            ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'
-        })
+        && key
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_')
 }
 
 #[cfg(test)]
