@@ -185,12 +185,7 @@ async fn a_single_agent_draft_keeps_its_version_and_blocks_a_stale_save() {
     );
     lock.release().await.unwrap();
 
-    let edited_key = edit
-        .patch
-        .keys()
-        .next()
-        .expect("edit patch")
-        .clone();
+    let edited_key = edit.patch.keys().next().expect("edit patch").clone();
     store
         .mark_agent_proposals_stale(
             object.id.as_uuid(),
@@ -220,7 +215,10 @@ async fn a_single_agent_draft_keeps_its_version_and_blocks_a_stale_save() {
     match authorize_review(person(), ReviewAction::Save, Some(&gate)).unwrap_err() {
         ReviewRefusal::Stale { reason } => {
             assert!(reason.contains("Ada"), "{reason}");
-            assert!(reason.contains(&edited_key) || reason.contains("Name"), "{reason}");
+            assert!(
+                reason.contains(&edited_key) || reason.contains("Name"),
+                "{reason}"
+            );
         }
         other => panic!("expected stale, got {other:?}"),
     }
