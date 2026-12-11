@@ -31,6 +31,7 @@ async function discardProposal(page: Page, id: string) {
 
 test('New in a peer-catalog table creates the object in that catalog', async ({ page }) => {
   test.setTimeout(180_000)
+  await login(page)
   const stamp = Date.now().toString().slice(-8)
   const rows = await catalogs(page)
   const itemCatalog = rows.find((row) => row.key === 'item')
@@ -119,7 +120,7 @@ test('the proposal list paginates and shows how many are visible', async ({ page
     expect(total).toBeGreaterThanOrEqual(55)
     await page.getByTestId('proposal-list-more').click()
     await expect.poll(async () => page.locator('[data-testid^="proposal-row-"]').count()).toBeGreaterThanOrEqual(55)
-    await expect(page.getByTestId('proposal-list-shown')).toContainText(`55 of ${total}`)
+    await expect(page.getByTestId('proposal-list-shown')).toContainText(`${total} of ${total}`)
     await expect(page.getByTestId('proposal-list-more')).toHaveCount(0)
   } finally {
     for (const id of createdIds) {
