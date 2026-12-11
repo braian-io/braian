@@ -163,9 +163,10 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
 
   await switchFocusedCatalog(page, item)
   const label = page.locator('.pane.focused').getByTestId('view-source-label')
-  await expect(label).toContainText(item.name || 'Item')
   await expect(selector).toContainText(item.name || 'Item')
   expect(workspaceLabel).not.toMatch(/item/i)
+  // Workspace catalog switch updates the header; the Products view source stays on Food.
+  await expect(label).toHaveText('All Products · Food')
 
   const itemImport = await startImport(page, articleKey)
   expect(itemImport.path).toBe(`/v1/catalogs/${item.key}/imports`)

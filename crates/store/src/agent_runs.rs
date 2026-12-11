@@ -560,7 +560,7 @@ fn edit_overlaps_patch(edit: &StaleEdit, patch: &Value) -> bool {
     edit.fields.iter().any(|(field, _)| {
         let key = edit_field_key(field);
         keys.iter()
-            .any(|patch_key| patch_key == &key || patch_key == field)
+            .any(|patch_key| patch_key == key || patch_key == field)
     })
 }
 

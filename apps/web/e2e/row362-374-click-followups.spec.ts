@@ -198,6 +198,7 @@ test('object table hides raw fetch errors offline and reloads when back online',
   await context.setOffline(false)
   await page.waitForFunction(() => navigator.onLine)
   await setBrowserOnline(page, true)
+  await filter.fill('')
   await expect(table.getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
   await expect(error).toHaveCount(0)
 })
@@ -235,7 +236,7 @@ test('agent name proposal stays approvable after a human edits another field', a
 
   const patched = await page.request.patch(`/v1/objects/${id}`, {
     headers: { 'If-Match': String(version) },
-    data: { values: { status: 'retired' } },
+    data: { values: { status: 'ok' } },
   })
   expect(patched.ok(), await patched.text()).toBeTruthy()
 
@@ -250,7 +251,7 @@ test('agent name proposal stays approvable after a human edits another field', a
   const object = await page.request.get(`/v1/objects/${id}`)
   expect(object.ok()).toBeTruthy()
   const values = (await object.json()) as { values?: { status?: string; name?: { en?: string } } }
-  expect(values.values?.status).toBe('retired')
+  expect(values.values?.status).toBe('ok')
   expect(values.values?.name?.en).toBe('After agent')
 
   await page.request.delete(`/v1/objects/${id}`).catch(() => undefined)
