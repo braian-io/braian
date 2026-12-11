@@ -122,11 +122,17 @@ test('a user edit marks the agent proposal stale', async ({ page }) => {
   await nameCell.dblclick()
   const editor = page.getByTestId('cell-editor-name')
   await expect(editor).toBeVisible()
+  const save = page.waitForResponse((response) => {
+    const request = response.request()
+    return request.method() === 'PATCH' && /\/v1\/objects\/[^/]+$/.test(new URL(response.url()).pathname)
+  })
   await editor.fill(edited)
   await editor.press('Enter')
   await expect(page.getByTestId('cell-editor-name')).toHaveCount(0)
-  await expect(nameCell).toContainText(edited)
+  const saved = await save
+  expect(saved.ok(), `save object ${saved.status()}`).toBeTruthy()
   await expect(page.getByTestId('activity-log')).toContainText('Saved', { timeout: 30_000 })
+  await expect(nameCell).toContainText(edited)
   await agentTab(page, title).click()
   await expect(view.getByTestId('agent-proposal')).toHaveCount(0)
   await expect(view.getByTestId('agent-follow-up')).toBeVisible()
