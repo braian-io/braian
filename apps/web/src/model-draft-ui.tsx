@@ -289,17 +289,18 @@ export function ModelDraftHost() {
     releaseStructuresLock()
     restoreOpener()
   }
+  const draftKey = ['model-draft', catalogKey] as const
   useEffect(() => onDraftChange(() => {
-    void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
-  }), [queryClient])
+    void queryClient.invalidateQueries({ queryKey: draftKey })
+  }), [queryClient, catalogKey])
   useEffect(() => {
     const onSnapshot = (event: Event) => {
       const detail = (event as CustomEvent<Json | undefined>).detail
-      if (detail) queryClient.setQueryData(['model-draft'], detail)
+      if (detail && catalogKey) queryClient.setQueryData(draftKey, detail)
     }
     window.addEventListener('braian-model-draft-snapshot', onSnapshot)
     return () => window.removeEventListener('braian-model-draft-snapshot', onSnapshot)
-  }, [queryClient])
+  }, [queryClient, catalogKey, draftKey])
   // Validate the stored selection against the definitions the model views use,
   // including unsaved draft types. data-model.tsx stays untouched.
   useEffect(() => {
@@ -314,7 +315,7 @@ export function ModelDraftHost() {
   useEffect(() => {
     return queryClient.getQueryCache().subscribe((event) => {
       if (patching.current || pendingReverts.current.size === 0) return
-      if (event.query.queryKey[0] !== 'model-draft') return
+      if (event.query.queryKey[0] !== 'model-draft' || event.query.queryKey[1] !== catalogKey) return
       const data = event.query.state.data as Json | undefined
       if (!data) return
       let next = data
@@ -337,10 +338,10 @@ export function ModelDraftHost() {
       }
       if (next === data) return
       patching.current = true
-      queryClient.setQueryData(['model-draft'], next)
+      queryClient.setQueryData(draftKey, next)
       patching.current = false
     })
-  }, [queryClient])
+  }, [queryClient, catalogKey, draftKey])
   // While a set_structures step for this type is pending or its review is open,
   // every toggle in the allowed-tree fieldset is ignored: the box, its corners,
   // the label, and Space/Enter on the focused control. The control lives in a
@@ -393,8 +394,8 @@ export function ModelDraftHost() {
     }
   }, [])
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
-    void queryClient.invalidateQueries({ queryKey: ['definitions'] })
+    void queryClient.invalidateQueries({ queryKey: draftKey })
+    void queryClient.invalidateQueries({ queryKey: ['definitions', catalogKey] })
     void queryClient.invalidateQueries({ queryKey: ['catalogs'] })
   }
   // Cancel removes only the steps this dialog created, so other draft work survives.
@@ -402,8 +403,8 @@ export function ModelDraftHost() {
   // truth comes from a refetch, never from the snapshot taken at click time.
   const revertReviewSteps = (created: StagedStructures[]) => {
     if (created.length === 0) return
-    const cached = queryClient.getQueryData<Json>(['model-draft'])
-    const committed = queryClient.getQueryData<Json>(['definitions'])
+    const cached = queryClient.getQueryData<Json>(draftKey)
+    const committed = queryClient.getQueryData<Json>(['definitions', catalogKey])
     // Remove the steps that still match this dialog's record. When the cache
     // does not have the freshly staged step yet (a delayed GET), the index the
     // server returned is the only handle; a failure is reconciled by refetch.
@@ -414,11 +415,11 @@ export function ModelDraftHost() {
     if (cached && matched.length > 0) {
       patching.current = true
       const next = revertedDraft(cached, matched, committed)
-      if (next) queryClient.setQueryData(['model-draft'], next)
+      if (next) queryClient.setQueryData(draftKey, next)
       patching.current = false
     }
     // A GET that started before this click must not put the step back.
-    void queryClient.cancelQueries({ queryKey: ['model-draft'] })
+    void queryClient.cancelQueries({ queryKey: draftKey })
     void removeDraftSteps(remove).then(() => {
       pendingReverts.current.delete(id)
       refresh()
@@ -457,10 +458,10 @@ export function ModelDraftHost() {
         const id = ++revertSeq.current
         pendingReverts.current.set(id, {
           created: [],
-          committed: queryClient.getQueryData<Json>(['definitions']),
+          committed: queryClient.getQueryData<Json>(['definitions', catalogKey]),
           wildcard: target,
         })
-        void queryClient.cancelQueries({ queryKey: ['model-draft'] })
+        void queryClient.cancelQueries({ queryKey: draftKey })
       }
     }
     releaseStructuresLock()
@@ -561,7 +562,7 @@ export function ModelDraftHost() {
       discardModelTableDraft()
       void api.delete('/v1/model/draft').then(() => {
         setError('')
-        void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+        void queryClient.invalidateQueries({ queryKey: draftKey })
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })
         void api.get('/v1/me').then((me) => {
