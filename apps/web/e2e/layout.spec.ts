@@ -120,7 +120,7 @@ test('divider drag, dock zones, tab order, maximize, reload and keyboard', async
   await clearPersonal(page, workspace.id)
   const leavesBeforeDock = await leaves(page)
   await dragTab(page, 'Graph', tablePane, 'right')
-  await expect.poll(leaves, { timeout: 30_000 }).not.toBe(leavesBeforeDock)
+  await expect.poll(async () => leaves(page), { timeout: 30_000 }).not.toBe(leavesBeforeDock)
   const docked = await leaves(page)
   await expect.poll(async () => {
     const response = await page.request.get(`/v1/workspaces/${workspace.id}/state?environment=default`)
