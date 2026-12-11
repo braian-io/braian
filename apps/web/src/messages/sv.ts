@@ -200,6 +200,7 @@ const text: Record<string, string> = {
   "deleteGroup": "Ta bort",
   "deleteMenu": "Ta bort…",
   "copyAsTableText": "Kopiera som tabelltext",
+  "copyRows": "Kopiera",
   "copyTableTextConfirm": "Kopiera {count} rader som tabbavgränsad text till urklipp?",
   "copyTableTextIncomplete": "Kunde inte läsa in alla markerade rader. Inget kopierades.",
   "copyTableTextTooMany": "För många rader att kopiera som tabelltext (gräns {max}). Begränsa filtret eller exportera i stället.",

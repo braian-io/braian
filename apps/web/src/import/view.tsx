@@ -45,6 +45,7 @@ import {
   confidenceLabel,
   confidenceTone,
   dedupedTargets,
+  importTypeOptions,
   targetForStored,
   mappedLines,
   mappingRank,
@@ -369,7 +370,7 @@ function Mapping() {
           {copy.type}
           <select value={(session.types ?? []).find((item) => item.key === snap.typeKey || item.id === snap.typeKey)?.key ?? snap.typeKey} onChange={(event) => setImportType(event.target.value)} data-testid="import-type">
             <option value="">{copy.type}</option>
-            {(session.types ?? []).map((item) => (
+            {importTypeOptions(session.types).map((item) => (
               <option key={item.key} value={item.key}>{item.label}</option>
             ))}
           </select>
@@ -563,8 +564,8 @@ function Preview() {
   const localRows = fixtureRows.filter((row) => snap.filter === 'all' || row.status === snap.filter)
   const probe = useQuery({
     queryKey: ['import-rows', session.id, snap.filter, 'count', session.status, counters.processed ?? 0],
-    queryFn: () => api.get('/v1/imports/{id}/rows', { params: { path: { id: session.id }, query: { offset: 0, limit: 1, status: snap.filter } } }),
-    enabled: !fixture,
+    queryFn: () => inCatalog(snap.catalogKey, () => api.get('/v1/imports/{id}/rows', { params: { path: { id: session.id }, query: { offset: 0, limit: 1, status: snap.filter } } })),
+    enabled: !fixture && snap.catalogKey.length > 0,
   })
   const total = fixture ? localRows.length : probe.data?.total ?? 0
   const virtualizer = useVirtualizer({
@@ -578,7 +579,7 @@ function Preview() {
   const windows = useQueries({
     queries: pages.map((page) => ({
       queryKey: ['import-rows', session.id, snap.filter, page, session.status, total],
-      queryFn: () => api.get('/v1/imports/{id}/rows', { params: { path: { id: session.id }, query: { offset: Number(page * 100), limit: 100, status: snap.filter } } }),
+      queryFn: () => inCatalog(snap.catalogKey, () => api.get('/v1/imports/{id}/rows', { params: { path: { id: session.id }, query: { offset: Number(page * 100), limit: 100, status: snap.filter } } })),
     })),
   })
   const byIndex = new Map<number, PreviewRow>()
@@ -591,6 +592,20 @@ function Preview() {
     const column = snap.columns.find((item) => item.col === header.index)
     return column && column.target !== 'unmapped'
   })
+  if (snap.phase === 'saving' || session.status === 'saving') {
+    return (
+      <div className="import-preview import-save-step" data-testid="import-save-step">
+        <p className="import-note" data-testid="import-save-summary">
+          {copy.importSummary
+            .replace('{created}', String(counters.new ?? 0))
+            .replace('{updated}', String(counters.changed ?? 0))
+            .replace('{skipped}', String(failed))}
+        </p>
+        <p role="status">{copy.importChecking}</p>
+      </div>
+    )
+  }
+
   const percent = session.rows_parsed && !session.parse_done
     ? Math.min(99, Math.round((Number(counters.processed ?? 0) / Math.max(session.rows_parsed, 1)) * 100))
     : session.status === 'diffing'
@@ -605,6 +620,7 @@ function Preview() {
         session.draft_id && session.status !== 'diffing' ? (
           <DraftTable
             proposalId={session.draft_id}
+            catalogKey={snap.catalogKey}
             version={`${session.status}:${JSON.stringify(counters)}`}
             excluded={excluded}
             onExcludedChange={setExcluded}

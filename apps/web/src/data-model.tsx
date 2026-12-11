@@ -1247,8 +1247,9 @@ function AllowedTrees({
       <p className="hint">{copy.allowedTreesHint}</p>
       {structures.map((structure, index) => {
         const id = String(structure.id ?? structure.key)
-        const checked = selected.has(id) || selected.has(String(structure.key))
-        const label = textValue(structure.labels as Json, uiLanguage) || String(structure.key)
+        const token = String(structure.key ?? id)
+        const checked = selected.has(token) || selected.has(id) || selected.has(String(structure.key))
+        const label = textValue(structure.labels as Json, uiLanguage) || token
         return (
           <label key={id}>
             <input
@@ -1260,8 +1261,8 @@ function AllowedTrees({
                 noteAllowedTreesFocus(event.currentTarget)
                 onError('')
                 const current = new Set(burstRef.current ?? baseRef.current)
-                if (event.target.checked) current.add(id)
-                else current.delete(id)
+                if (event.target.checked) current.add(token)
+                else current.delete(token)
                 const next = [...current]
                 burstRef.current = next
                 setBurst(next)

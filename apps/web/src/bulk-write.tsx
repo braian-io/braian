@@ -35,7 +35,7 @@ export function BulkWriteConfirm({
         </DialogDescription>
         <div className="dialog-actions">
           <Button type="button" variant="ghost" onClick={onCancel}>{copy.cancel}</Button>
-          <Button type="button" variant="danger" data-testid="bulk-write-confirm-button" onClick={onConfirm}>
+          <Button type="button" variant="primary" data-testid="bulk-write-confirm-button" onClick={onConfirm}>
             {confirmLabel ?? copy.save}
           </Button>
         </div>

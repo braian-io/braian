@@ -105,7 +105,7 @@ export function LinkEditDialog({
     setError('')
     void api.patch('/v1/links/{id}', {
       params: { path: { id: link.id }, header: { 'If-Match': version } },
-      body: { values: linkFieldValues(fields, draft) },
+      body: { values: linkFieldValues(fields, draft, opened.current) },
     }).then(() => {
       onSaved()
       onClose()
@@ -114,7 +114,7 @@ export function LinkEditDialog({
         type: linkType,
         from_id: '',
         to_id: '',
-        values: linkFieldValues(fields, draft),
+        values: linkFieldValues(fields, draft, opened.current),
       })
       if (isVersionConflict(reason)) {
         setError(versionConflictMessage(reason))
@@ -132,10 +132,18 @@ export function LinkEditDialog({
     })
   }
 
+  const dismissWithoutSave = () => {
+    cancelClose.current = false
+    onClose()
+  }
+
   const requestClose = () => {
     if (cancelClose.current) {
-      cancelClose.current = false
-      onClose()
+      dismissWithoutSave()
+      return
+    }
+    if (unchanged || saving || error === copy.cellVersionConflict) {
+      dismissWithoutSave()
       return
     }
     save()

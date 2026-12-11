@@ -91,7 +91,7 @@ pub async fn list_trash(
                     number = stored.key.clone();
                 }
                 if label.is_empty() {
-                    label = object_trash_label(stored);
+                    label = object_trash_label(stored, &cached.defs);
                 }
                 if label.is_empty() && !type_key.is_empty() {
                     label = type_key.clone();
@@ -127,7 +127,19 @@ fn trash_kind_label(kind: &str) -> String {
     }
 }
 
-fn object_trash_label(stored: &StoredObject) -> String {
+fn object_trash_label(stored: &StoredObject, defs: &braian_model::DefinitionSet) -> String {
+    for key in ["name", "title", "label"] {
+        let Some(attribute) = defs.attributes.iter().find(|item| item.key == key) else {
+            continue;
+        };
+        let Some(value) = stored.object.values.get(&attribute.id) else {
+            continue;
+        };
+        let text = display_name_text(value);
+        if !text.is_empty() {
+            return text;
+        }
+    }
     for value in stored.object.values.values() {
         let text = display_name_text(value);
         if !text.is_empty() {

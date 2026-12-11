@@ -465,7 +465,7 @@ impl Store {
         let tx = client.transaction().await?;
         let rows = tx
             .query(
-                "SELECT DISTINCT p.id, p.agent_run_id
+                "SELECT DISTINCT p.id, p.agent_run_id, r.patch
                  FROM proposals p
                  JOIN proposal_rows r ON r.proposal_id = p.id
                  WHERE p.status = 'open'
@@ -481,6 +481,10 @@ impl Store {
         for row in &rows {
             let proposal_id: Uuid = row.get(0);
             let run_id: Option<Uuid> = row.get(1);
+            let patch: Value = row.get(2);
+            if !edit_overlaps_patch(edit, &patch) {
+                continue;
+            }
             let reason = stale_text(edit);
             tx.execute(
                 "UPDATE proposals
@@ -532,6 +536,23 @@ impl Store {
         tx.commit().await?;
         Ok(proposal_ids)
     }
+}
+
+fn edit_field_key(field: &str) -> &str {
+    field.split(" (").next().unwrap_or(field).trim()
+}
+
+fn edit_overlaps_patch(edit: &StaleEdit, patch: &Value) -> bool {
+    let Some(values) = patch.get("values").and_then(Value::as_object) else {
+        return !edit.fields.is_empty();
+    };
+    if values.is_empty() {
+        return false;
+    }
+    edit.fields.iter().any(|(field, _)| {
+        let key = edit_field_key(field);
+        values.contains_key(key) || values.contains_key(field)
+    })
 }
 
 fn stale_text(edit: &StaleEdit) -> String {

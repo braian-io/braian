@@ -69,7 +69,7 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await overrideSave
 
   await expect(label).toHaveText('All Products · Food · Item')
-  await expect(selector).toContainText(/Product/i)
+  await expect(selector).toContainText(/Item/i)
   await page.screenshot({ path: 'test-results/117-switch-catalog-view.png' })
 
   await expect

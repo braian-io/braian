@@ -96,7 +96,7 @@ test('link edit dialog adopts the stored value after a concurrent change', async
     await editSort.press('Enter')
     const error = edit.getByTestId('link-edit-error')
     await expect(error).toBeVisible()
-    await expect(error).toContainText(copy.cellVersionConflict)
+    await expect(error).toHaveText(copy.cellVersionConflict)
     await expect(editSort).toHaveValue('9')
     await expect(linkRow.getByTestId('link-inline-sort_order')).toHaveValue('9')
 

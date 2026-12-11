@@ -41,7 +41,7 @@ export function LinkInlineCell({
     setError('')
     void api.patch('/v1/links/{id}', {
       params: { path: { id: linkId }, header: { 'If-Match': version } },
-      body: { values: linkFieldValues([field], { [field.key]: draft }) },
+      body: { values: linkFieldValues([field], { [field.key]: draft }, { [field.key]: value }) },
     }).then(() => {
       onSaved()
     }).catch((reason: unknown) => {

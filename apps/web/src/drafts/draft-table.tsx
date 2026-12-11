@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button'
 import { StandardTableChrome } from '../standard-table'
 import { copy } from '../i18n'
 import { DiffGridCell } from '../diff-grid'
+import { inCatalog } from '../catalog-scope'
 import { importCellText, rowClass } from '../import/model'
 import { importErrorLines } from '../review-cells'
 import { setSkipInvalid } from '../import/controller'
@@ -42,6 +43,8 @@ const FILTERS: Array<{ id: string; label: string; tone: string }> = [
 ]
 
 export type DraftTableProps = {
+  /** Catalog key for import row edits. */
+  catalogKey?: string
   /** The proposal that holds the draft. */
   proposalId: string
   /** Changes whenever the draft changes on the server (status, counters). */
@@ -57,7 +60,7 @@ export type DraftTableProps = {
  * The review table for a draft: paged from the server, virtualized, editable cell by cell.
  * Import dialog (Check step) and the Review pane render the same component.
  */
-export function DraftTable({ proposalId, version = '', excluded, onExcludedChange, editable = true, testId = 'draft-table' }: DraftTableProps) {
+export function DraftTable({ catalogKey = '', proposalId, version = '', excluded, onExcludedChange, editable = true, testId = 'draft-table' }: DraftTableProps) {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('all')
   const [text, setText] = useState('')
@@ -116,10 +119,11 @@ export function DraftTable({ proposalId, version = '', excluded, onExcludedChang
     if (!current || !sessionId) return
     setEditing(null)
     try {
-      await api.patch('/v1/imports/{id}/rows/{row_no}', {
+      const patchRow = () => api.patch('/v1/imports/{id}/rows/{row_no}', {
         params: { path: { id: sessionId, row_no: current.row } },
         body: { col: current.col, value: current.text },
       })
+      await (catalogKey ? inCatalog(catalogKey, patchRow) : patchRow())
       setError('')
       await queryClient.invalidateQueries({ queryKey: ['draft-rows', proposalId] })
       await queryClient.invalidateQueries({ queryKey: ['proposal', proposalId] })
