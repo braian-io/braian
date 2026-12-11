@@ -614,6 +614,19 @@ export function CommandPalette({
     // master-only fallback from the first paint.
   }, [startSwitchCatalog, catalogOptions])
 
+  useEffect(() => {
+    if (!defs.data) return
+    setStack((current) => {
+      const top = current.at(-1)
+      if (!top || !isOpenStructureSubmenuFrame(top.label)) return current
+      const rows = openStructureSubmenuRows(defs.data)
+      if (top.rows.length === rows.length && top.rows.every((row, index) => row.id === rows[index]?.id)) {
+        return current
+      }
+      return [...current.slice(0, -1), { ...top, rows }]
+    })
+  }, [defs.data])
+
   const rootRows = withModelCommand(query, visibleRows(query, catalog, stack.length === 0 ? hits : [], frecency, Date.now(), paletteMemory, stack.length === 0 ? session.objectId : null))
   const frameRows = topFrame
     ? filterPaletteRows(isObjectParam(topFrame.paramType) ? hits : topFrame.rows, query)

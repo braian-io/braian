@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Json } from './api'
 import { getObjectDraftSnapshot, resetObjectDrafts } from './object-draft'
 import { resetObjectWriteState } from './object-write'
+import { bindCatalog } from './catalog-scope'
 import { ObjectDetail, type PanesSession } from './panes'
 
 const mock = vi.hoisted(() => {
@@ -106,6 +107,7 @@ function acceptCall() {
 }
 
 beforeEach(() => {
+  bindCatalog('product')
   resetObjectDrafts()
   resetObjectWriteState()
   mock.use(proposalApi)

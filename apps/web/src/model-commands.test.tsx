@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { registerModelCommandRunners } from './model-commands'
 import { runCommand } from './command-registry'
 import { SharedContextMenuHost } from './shared-context-menu'
+import { bindCatalog } from './catalog-scope'
 import { ObjectTypesTable } from './model-tables'
 
 const stageModel = vi.hoisted(() => vi.fn(() => Promise.resolve({})))
@@ -80,9 +81,11 @@ function Host() {
 
 describe('model table context menu', () => {
   beforeEach(() => {
+    bindCatalog('product')
     mock.use((path) => {
-      if (path === '/v1/definitions') return Promise.resolve(definitions)
-      if (path === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
+      const bare = String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
+      if (bare === '/v1/definitions') return Promise.resolve(definitions)
+      if (bare === '/v1/model/draft') return Promise.resolve({ count: 0, conflict: false, steps: [] })
       return Promise.resolve({})
     })
     registerModelCommandRunners()

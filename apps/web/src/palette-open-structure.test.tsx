@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bindCatalog } from './catalog-scope'
 import { CommandPalette } from './palette'
 import {
   isOpenStructureRoot,
@@ -17,6 +18,7 @@ afterEach(() => {
 })
 
 beforeEach(() => {
+  bindCatalog('product')
   Element.prototype.scrollIntoView = () => undefined
   vi.stubGlobal(
     'ResizeObserver',
@@ -30,7 +32,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/definitions')) {
+      if (/\/definitions(?:\?|$)/.test(url) || url.includes('/v1/definitions')) {
         return new Response(
           JSON.stringify({
             structures: [{ key: 'food', labels: { en: 'Food' }, groups: [{ key: 'dairy' }] }],
@@ -111,6 +113,7 @@ describe('Open structure › in Ctrl+K', () => {
               opened.push({ key, zone: placement?.zone ?? 'center' })
             },
           }}
+          catalogKey="product"
           workspaces={[]}
           views={[]}
           focusViewId="v-table"
@@ -147,6 +150,7 @@ describe('Open structure › in Ctrl+K', () => {
               opened.push({ key, zone: placement?.zone ?? 'center' })
             },
           }}
+          catalogKey="product"
           workspaces={[]}
           views={[]}
           focusViewId="v-table"
