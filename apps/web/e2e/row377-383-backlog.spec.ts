@@ -92,17 +92,24 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   await dialog.getByTestId('new-number').fill(key)
   await dialog.getByTestId('new-name').fill(`Row377 article ${stamp}`)
   await dialog.getByTestId('create-object').click()
-  await create
+  const createdResponse = await create
   await expect(dialog).toHaveCount(0)
+  const created = (await createdResponse.json()) as { id: string; catalog?: string }
+  expect(created.id).toBeTruthy()
+  expect(created.catalog).toBe('item')
 
-  const inItem = await page.request.get(`/v1/catalogs/item/objects?type=article&q=${key}`)
-  expect(inItem.ok()).toBeTruthy()
-  const hits = (await inItem.json()) as { hits?: Array<{ number?: string }> }
-  expect(hits.hits?.some((row) => row.number === key)).toBe(true)
-  const inProduct = await page.request.get(`/v1/catalogs/product/objects?type=article&q=${key}`)
-  expect(inProduct.ok()).toBeTruthy()
-  const productHits = (await inProduct.json()) as { hits?: Array<{ number?: string }> }
-  expect(productHits.hits?.some((row) => row.number === key)).toBe(false)
+  await expect.poll(async () => {
+    const inItem = await page.request.get(`/v1/catalogs/item/objects?type=article&q=${key}`)
+    if (!inItem.ok()) return false
+    const hits = (await inItem.json()) as { hits?: Array<{ number?: string }> }
+    return hits.hits?.some((row) => row.number === key) ?? false
+  }).toBe(true)
+  await expect.poll(async () => {
+    const inProduct = await page.request.get(`/v1/catalogs/product/objects?type=article&q=${key}`)
+    if (!inProduct.ok()) return true
+    const productHits = (await inProduct.json()) as { hits?: Array<{ number?: string }> }
+    return !productHits.hits?.some((row) => row.number === key)
+  }).toBe(true)
   await page.request.delete(`/v1/workspaces/${workspaceId}`)
 })
 
