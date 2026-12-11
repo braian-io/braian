@@ -557,16 +557,18 @@ export function ModelDraftHost() {
       void decideRef.current(true)
     }
     const discard = () => {
+      const key = activeCatalog()
+      const draftQueryKey = ['model-draft', key] as const
       clearStagedStructures()
       releaseStructuresLock()
       discardModelTableDraft()
-      void inCatalog(catalogKey, () => api.delete('/v1/model/draft')).then(() => {
+      void inCatalog(key, () => api.delete('/v1/model/draft')).then(() => {
         setError('')
-        queryClient.setQueryData(draftKey, (current) => {
+        queryClient.setQueryData(draftQueryKey, (current) => {
           if (!current || typeof current !== 'object') return { count: 0, conflict: false, steps: [] }
           return { ...current, count: 0, steps: [], conflict: false }
         })
-        void queryClient.invalidateQueries({ queryKey: draftKey })
+        void queryClient.invalidateQueries({ queryKey: draftQueryKey })
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })
         void api.get('/v1/me').then((me) => {

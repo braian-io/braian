@@ -48,7 +48,7 @@ export function useReadableUrl(input: {
   applyWorkspace: (id: string) => void
   applyView: (id: string) => void
   applyCatalog: (id: string) => void
-  applyObject: (id: string) => void
+  applyObject: (id: string | null) => void
   listObjects?: ListObjects
   listObjectsByIdSuffix?: ListObjectsByIdSuffix
   /** Former name for `listObjectsByIdSuffix`, kept for callers/tests. */
@@ -132,6 +132,8 @@ export function useReadableUrl(input: {
   const appliedObject = useRef<string | null>(null)
   const applyObjectRef = useRef(input.applyObject)
   applyObjectRef.current = input.applyObject
+  const objectIdRef = useRef(input.objectId)
+  objectIdRef.current = input.objectId
   const listRef = useRef(input.listObjects)
   listRef.current = input.listObjects
   const listByIdRef = useRef(listById)
@@ -209,6 +211,7 @@ export function useReadableUrl(input: {
       if (next.objectId) {
         appliedObject.current = null
         pinnedView.current = next.viewId ? resolvePublicToken(input.views, next.viewId) : null
+        if (objectIdRef.current) applyObjectRef.current(null)
         setPinned(next.objectId)
       }
     },
