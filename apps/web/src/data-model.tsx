@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, MoreHorizontal } from 'lucide-react'
 import { ApiError, api, jsonRecord, textValue, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { rowsFromCatalog } from './attribute-rows'
 import { formatCount } from './format'
 import { Button } from './components/ui/button'
@@ -84,8 +85,17 @@ export type ModelTableDraftScope = {
 
 export function DataModel({ view, draftScope }: { view: View; draftScope?: ModelTableDraftScope }) {
   const queryClient = useQueryClient()
-  const stored = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
-  const draft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const catalogKey = activeCatalog()
+  const stored = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
+  })
+  const draft = useQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+    enabled: Boolean(catalogKey),
+  })
   useEffect(() => onDraftChange(() => {
     void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
   }), [queryClient])
@@ -228,7 +238,12 @@ function AttributeMenu({
 
 function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftScope?: ModelTableDraftScope }) {
   const queryClient = useQueryClient()
-  const modelDraft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const catalogKey = activeCatalog()
+  const modelDraft = useQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+    enabled: Boolean(catalogKey),
+  })
   const modelDraftCountRef = useRef(0)
   modelDraftCountRef.current = Number(modelDraft.data?.count ?? 0)
   const listed = useQuery({

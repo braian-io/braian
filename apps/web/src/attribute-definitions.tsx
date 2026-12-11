@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, jsonRecord, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { onAttributeAction, type AttributeAction } from './attribute-actions'
 import { rowsFromCatalog, rowsFromDefinitions, type AttributeDefinitionRow, type AttributeFlags } from './attribute-rows'
 import { Button } from './components/ui/button'
@@ -34,8 +35,17 @@ const KINDS: Array<[string, string]> = [
 
 export function AttributeDefinitions() {
   const queryClient = useQueryClient()
-  const stored = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
-  const draft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const catalogKey = activeCatalog()
+  const stored = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
+  })
+  const draft = useQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+    enabled: Boolean(catalogKey),
+  })
   const listed = useQuery({
     queryKey: ['attribute-definitions'],
     queryFn: () => api.post('/v1/operations/{name}', { params: { path: { name: "model.list_attribute_definitions" } }, body: {} }),

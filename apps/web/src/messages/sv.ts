@@ -26,6 +26,8 @@ const text: Record<string, string> = {
   "catalogKeyRequired": "Ange en katalognyckel innan du sparar.",
   "catalogTypeRequired": "Välj en objekttyp för katalogen.",
   "catalogKeyInvalid": "Använd små bokstäver, siffror, bindestreck och understreck. Nyckeln måste börja med en bokstav eller siffra.",
+  "catalogDetailPick": "Välj en katalog för att se nyckel, typ och antal objekt.",
+  "catalogObjectCount": "Objekt",
   "loginTitle": "Logga in",
   "email": "E-post",
   "password": "Lösenord",

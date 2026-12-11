@@ -28,6 +28,7 @@ import { copy } from './i18n'
 import { reviewOperation } from './review-cells'
 import { captureAgentOpener, markAgentFocusRelease } from './agent-focus'
 import { readAgentFollowDraft, writeAgentFollowDraft } from './agent-follow-draft'
+import { renderAgentAnswer } from './agent-answer'
 import { runCommand } from './command-registry'
 import type { Json } from './api'
 
@@ -199,7 +200,7 @@ function chatLines(data: AgentRunDetail): Array<{ key: string; kind: string; nod
         kind: message.kind,
         node: (
           <div className="agent-chat-assistant" data-testid={message.kind === 'assistant' ? 'agent-answer' : 'agent-error-line'}>
-            <p className="agent-line">{text}</p>
+            <p className="agent-line">{message.kind === 'assistant' ? renderAgentAnswer(text) : text}</p>
           </div>
         ),
       })

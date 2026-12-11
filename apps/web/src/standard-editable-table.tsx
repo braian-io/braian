@@ -131,6 +131,8 @@ export type StandardEditableTableProps<T extends { id: string }> = {
   /** Imperative edit request (rename commands). */
   editRequest?: EditRequest | null
   onEditRequestHandled?: () => void
+  /** When Escape cancels an edit, run after the editor closes (e.g. discard an unsaved draft row). */
+  onCancelEdit?: (edit: { rowId: string; columnId: string }) => void
 }
 
 type EditCell = { rowId: string; columnId: string }
@@ -273,6 +275,7 @@ export function StandardEditableTable<T extends { id: string }>({
   getMenuTarget,
   editRequest,
   onEditRequestHandled,
+  onCancelEdit,
 }: StandardEditableTableProps<T>) {
   const [editing, setEditing] = useState<EditCell | null>(null)
   const [editValue, setEditValue] = useState('')
@@ -565,8 +568,10 @@ export function StandardEditableTable<T extends { id: string }>({
   }
 
   const cancelEdit = () => {
+    const current = editing
     setEditing(null)
     setEditError('')
+    if (current) onCancelEdit?.(current)
   }
 
   const editableColumnsFor = (row: T) => columns.filter((column) => columnEditable(row, column))

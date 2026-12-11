@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, textValue, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { Button } from './components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
@@ -239,8 +240,17 @@ type DialogKind = 'type' | 'list' | 'family' | 'tree' | 'link'
 
 export function ModelDraftHost() {
   const queryClient = useQueryClient()
-  const draft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
-  const storedDefs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const catalogKey = activeCatalog()
+  const draft = useQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+    enabled: Boolean(catalogKey),
+  })
+  const storedDefs = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
+  })
   const [review, setReview] = useState(false)
   const [reviewCreated, setReviewCreated] = useState<StagedStructures[]>([])
   const [reviewLoading, setReviewLoading] = useState(false)
@@ -800,7 +810,12 @@ function CreateDialog({ kind, onClose }: { kind: DialogKind; onClose: () => void
   const [fromCardinality, setFromCardinality] = useState('many')
   const [toCardinality, setToCardinality] = useState('many')
   const [error, setError] = useState('')
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions'), enabled: kind === 'link' })
+  const catalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: kind === 'link' && Boolean(catalogKey),
+  })
   const entities = useMemo(
     () => ((defs.data?.types as Json[] | undefined) ?? [])
       .filter((item) => item.kind !== 'link')

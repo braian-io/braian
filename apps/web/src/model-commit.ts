@@ -1,4 +1,5 @@
 import { api, jsonRecord, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import type { QueryClient } from '@tanstack/react-query'
 import { beginOwnModelSave, endOwnModelSave, modelRevisionFromDefinitions } from './model-revision-watch'
 
@@ -34,8 +35,11 @@ export function commitModelSteps(queryClient: QueryClient, steps: ModelStep[]): 
 }
 
 async function commitNow(queryClient: QueryClient, body: CommitBody): Promise<void> {
-  let defs = queryClient.getQueryData<Json>(['definitions'])
-  if (!defs) defs = (await api.get('/v1/definitions')) as Json
+  const catalogKey = activeCatalog()
+  let defs = queryClient.getQueryData<Json>(['definitions', catalogKey])
+  if (!defs && catalogKey) {
+    defs = (await inCatalog(catalogKey, () => api.get('/v1/definitions'))) as Json
+  }
   const base = modelRevisionFromDefinitions(defs) ?? 0
   beginOwnModelSave()
   let ended = false

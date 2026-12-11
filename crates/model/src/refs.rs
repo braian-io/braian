@@ -198,6 +198,15 @@ fn resolve_group(
                     &group.key,
                     &label_of(&group.labels, &group.key, defs),
                 ));
+                continue;
+            }
+            let label = label_of(&group.labels, &group.key, defs);
+            if label.eq_ignore_ascii_case(token) {
+                found.push(resolved(
+                    group.id.as_uuid(),
+                    &group.key,
+                    &label,
+                ));
             }
         }
     }
@@ -795,6 +804,33 @@ mod tests {
 
     fn defs() -> DefinitionSet {
         serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap()
+    }
+
+    #[test]
+    fn group_resolves_by_english_display_label() {
+        let defs: DefinitionSet = serde_json::from_value(serde_json::json!({
+            "model_revision": 1,
+            "languages": ["en"],
+            "unit_families": [],
+            "value_lists": [],
+            "attributes": [],
+            "types": [],
+            "structures": [{
+                "id": "018f0000-0000-7000-8000-000000000300",
+                "key": "food",
+                "groups": [{
+                    "id": "018f0000-0000-7000-8000-000000000401",
+                    "key": "beverages",
+                    "labels": { "en": "Beverages" }
+                }],
+                "classes": []
+            }]
+        }))
+        .unwrap();
+        let resolved = resolve(&defs, RefKind::Group, "Beverages", None).unwrap();
+        assert_eq!(resolved.key, "beverages");
+        let token = translate_group_token("Beverages", &defs);
+        assert_eq!(token, "018f0000-0000-7000-8000-000000000401");
     }
 
     #[test]

@@ -116,6 +116,7 @@ import {
 import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
+import { requestDetailFieldFlush } from './detail-autosave'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
@@ -149,7 +150,7 @@ import {
   treeSelectedGroup,
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
-import { bindCatalog, catalogKeyOf, inCatalog, workspaceCatalogRef } from './catalog-scope'
+import { activeCatalog, bindCatalog, catalogKeyOf, inCatalog, isTypeId, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey, useCatalogNamesById, useCatalogsQuery } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
@@ -647,6 +648,7 @@ export function Shell() {
 
   const requestWorkspaceChange = useCallback((id: string) => {
     if (!id || id === workspaceIdRef.current) return
+    requestDetailFieldFlush()
     tryModelTableLeave(() => setWorkspaceId(id))
   }, [])
 
@@ -666,10 +668,17 @@ export function Shell() {
   useEffect(() => {
     const user = me.data?.user_id ?? ''
     if (!user || orderedWorkspaces.length === 0) return
+    const urlWs = parseUrlState(search).ws
+    if (urlWs && resolvePublicToken(
+      orderedWorkspaces.map((item) => ({ id: item.id, label: workspaceDisplayName(item.name, item.share_token) })),
+      urlWs,
+    )) {
+      return
+    }
     const stored = readActiveWorkspaceId(user)
     const next = resolveActiveWorkspaceId(orderedWorkspaces, workspaceId, stored)
     if (next && next !== workspaceId) setWorkspaceId(next)
-  }, [orderedWorkspaces, workspaceId, me.data?.user_id])
+  }, [orderedWorkspaces, workspaceId, me.data?.user_id, search])
 
   useEffect(() => {
     const user = me.data?.user_id ?? ''
@@ -1191,6 +1200,7 @@ export function Shell() {
     const next = { ...surfaceNow, views }
     workspaceRef.current = next
     queryClient.setQueryData(['workspace', surfaceNow.id], next)
+    const current = viewRows(surfaceNow.views).find((item) => item.id === view.id)
     viewKeySaver.current.schedule(
       {
         id: view.id,
@@ -1199,7 +1209,7 @@ export function Shell() {
         title: view.title,
         pane: view.pane,
         position: view.position,
-        updatedAt: view.updated_at,
+        updatedAt: current?.updated_at ?? view.updated_at,
       },
       { selected_group: token },
     )
@@ -1308,6 +1318,7 @@ export function Shell() {
           const nextSurface = { ...surfaceNow, views: nextViews }
           workspaceRef.current = nextSurface
           queryClient.setQueryData(['workspace', surfaceNow.id], nextSurface)
+          const current = viewRows(nextSurface.views).find((item) => item.id === found.id)
           viewKeySaver.current?.schedule({
             id: found.id,
             workspaceId: surfaceNow.id,
@@ -1315,7 +1326,7 @@ export function Shell() {
             title: found.title,
             pane: found.pane ?? 'center',
             position: found.position ?? 0,
-            updatedAt: found.updated_at,
+            updatedAt: current?.updated_at ?? found.updated_at,
           }, { catalogOverride: { catalogId }, catalog: null })
           return
         }
@@ -1849,6 +1860,32 @@ export function Shell() {
 
   useEffect(() => {
     const surface = workspace.data
+    if (!doc || !surface || surface.id !== workspaceId) return
+    const workspaceType = typeKeyFromShare(surface.share_token)
+    if (!workspaceType) return
+    const namedViews = viewRows(surface.views).map((view) => ({ id: view.id, label: view.title }))
+    const urlViewToken = parseUrlState(search).view
+    if (urlViewToken && resolvePublicToken(namedViews, urlViewToken)) return
+    const views = viewRows(surface.views)
+    const focused = views.find((view) => view.id === doc.focus)
+    if (focused?.type !== 'agent') return
+    const primary = views.find((view) => {
+      if (view.type !== 'object_table') return false
+      const source = view.state?.source as { kind?: string } | undefined
+      if (source?.kind === 'peer') return false
+      const token = String(view.state?.type_key ?? '')
+      return token === workspaceType || (!isTypeId(token) && token.length > 0 && token === workspaceType)
+    }) ?? views.find((view) => {
+      if (view.type !== 'object_table') return false
+      const source = view.state?.source as { kind?: string } | undefined
+      return source?.kind !== 'peer'
+    })
+    if (!primary || primary.id === doc.focus) return
+    applyRef.current('ui.open_view', { id: primary.id })
+  }, [workspaceId, workspace.data, doc, search])
+
+  useEffect(() => {
+    const surface = workspace.data
     const wanted = peekQueuedViewType()
     if (!surface || !wanted) return
     const found = viewRows(surface.views).find((view) => view.type === wanted)
@@ -2368,6 +2405,9 @@ export function Shell() {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
     if (!current || !workspace.data) return
+    if (name === 'focus' || name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
+      requestDetailFieldFlush()
+    }
     let nextArgs = args
     if ((name === 'open_view' || name === 'ui.open_view') && typeof args.entity === 'string') {
       const entity = args.entity
@@ -2727,6 +2767,20 @@ export function Shell() {
         }
       }
       const views = viewRows(surfaceNow.views)
+      const openIds = new Set(layoutViews(docNow.layout))
+      const openAgentView = views.find((view) => view.type === 'agent' && openIds.has(view.id))
+      if (openAgentView && !pinnedContext) {
+        const runId = String(openAgentView.state.run_id ?? '')
+        if (runId) {
+          openAgentRunRef.current({
+            id: runId,
+            title: openAgentView.title,
+            view_id: openAgentView.id,
+            tab_open: true,
+          })
+          return
+        }
+      }
       const context = pinnedContext ?? readUiContext()
       const picked = pinnedContext
         ? null
@@ -3633,7 +3687,12 @@ type TreeEntry = {
 }
 
 export function StructureTree({ session, view }: { session: Session; view: View }) {
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const treeCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', treeCatalogKey],
+    queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(treeCatalogKey),
+  })
   const counts = useQuery({
     queryKey: ['group-counts'],
     queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),
