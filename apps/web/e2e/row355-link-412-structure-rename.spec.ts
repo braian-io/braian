@@ -144,3 +144,44 @@ test('renaming a structure group saves when the name field closes', async ({ pag
     await page.request.patch('/v1/structures/food/groups/cheese', { data: { label: 'Cheese' } }).catch(() => undefined)
   }
 })
+
+test('renaming a structure saves when the name field closes', async ({ page }) => {
+  test.setTimeout(180_000)
+  const stamp = Date.now().toString().slice(-6)
+  const renamed = `Structure ${stamp}`
+  await login(page)
+  await page.getByRole('button', { name: 'Data model' }).click()
+  await expect(page.locator('.pane-tab').filter({ hasText: 'Structures' }).first()).toBeVisible({ timeout: 30_000 })
+  await page.locator('.pane-tab').filter({ hasText: 'Structures' }).first().click()
+  const tree = page.getByTestId('data-model').filter({ has: page.getByTestId('structure-food') }).first()
+  const structure = tree.getByTestId('structure-food')
+  await expect(structure).toBeVisible()
+
+  try {
+    await tree.getByTestId('structure-menu-food').click()
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+    const field = structure.getByTestId('structure-name')
+    await expect(field).toBeFocused()
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH'
+        && response.url().includes('/structures/food')
+        && !response.url().includes('/groups/')
+        && response.ok(),
+    )
+    await field.fill(renamed)
+    await field.press('Enter')
+    expect((await saved).ok()).toBeTruthy()
+    await expect(structure).toContainText(renamed)
+    await expect(page.getByTestId('review-and-save')).toHaveCount(0)
+    await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
+
+    await page.reload()
+    await page.getByRole('button', { name: 'Data model' }).click()
+    await page.locator('.pane-tab').filter({ hasText: 'Structures' }).first().click()
+    const treeAgain = page.getByTestId('data-model').filter({ has: page.getByTestId('structure-food') }).first()
+    await expect(treeAgain.getByTestId('structure-food')).toContainText(renamed)
+  } finally {
+    await page.request.patch('/v1/structures/food', { data: { label: 'Food' } }).catch(() => undefined)
+  }
+})

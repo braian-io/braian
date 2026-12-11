@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { objectKeyFromValues } from './url-public'
+import { objectKeyFromValues, publicToken, resolvePublicToken } from './url-public'
+import { parseUrlState } from './url-state'
 import { urlObjectTypeKey, useReadableUrl } from './use-readable-url'
 import { ImportMappingsView } from './import/mappings-view'
 import { CatalogsView } from './catalogs/views'
@@ -70,7 +71,9 @@ import { ModelTableBeforeUnload } from './model-table-beforeunload'
 import { layoutCommandLeavesTypeAttributes, layoutLeavesTypeAttributes } from './model-table-draft-nav'
 import { ModelTableLeaveDialog } from './model-table-leave-dialog'
 import { tryModelTableLeave } from './model-table-draft'
+import { stashModelPaneNotice } from './model-pane-notice'
 import { clearModelTableDraftsForWorkspace, pruneModelTableDraftStorage } from './model-table-draft-storage'
+import { modelDraftDiscardSignalKey, modelTableDraftRemoteNotice } from './model-table-draft-cross-tab'
 import { stageModel } from './model-stage'
 import { AttributeDefinitions } from './attribute-definitions'
 import { ModelTableView } from './model-tables'
@@ -401,6 +404,8 @@ export function Shell() {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null)
   const [group, setGroup] = useState<string | null>(null)
   const [objectId, setObjectId] = useState<string | null>(null)
+  /** Peer catalog sync runs once per opened object id, not when workspace catalog changes underneath. */
+  const peerCatalogSyncedObjectId = useRef<string | null>(null)
   /** One-shot object to keep when opening a draft switches the active list. */
   const detailHoldRef = useRef<string | null>(null)
   const [objectAllowDeleted, setObjectAllowDeleted] = useState(false)
@@ -806,6 +811,56 @@ export function Shell() {
       if (docRef.current?.focus !== id) applyRef.current('ui.open_view', { id })
     },
   })
+
+  // Opening Trash can leave view=trash in the URL while another pane has focus.
+  useEffect(() => {
+    if (!urlReady || !doc?.focus) return
+    const namedViews = urlViews.map((view) => ({ id: view.id, label: view.title }))
+    const parsed = parseUrlState(search)
+    if (!parsed.view) return
+    const urlViewId = resolvePublicToken(namedViews, parsed.view)
+    const urlView = urlViews.find((view) => view.id === urlViewId)
+    if (urlView?.type !== 'trash' || urlViewId === doc.focus) return
+    const focusToken = publicToken(namedViews, doc.focus)
+    if (!focusToken || !layoutViews(doc.layout).includes(doc.focus)) return
+    void navigate({
+      to: '/',
+      search: { ...parsed, view: focusToken },
+      replace: true,
+    })
+  }, [doc?.focus, doc?.layout, navigate, search, urlReady, urlViews])
+
+  useEffect(() => {
+    if (!objectId) {
+      peerCatalogSyncedObjectId.current = null
+      return
+    }
+    if (!opened.isSuccess || opened.data?.id !== objectId) return
+    if (peerCatalogSyncedObjectId.current === objectId) return
+    peerCatalogSyncedObjectId.current = objectId
+    const key = typeof opened.data.catalog === 'string' ? opened.data.catalog.trim() : ''
+    if (!key || key === shellCatalogKey) return
+    const row = (catalogRows.data ?? []).find((item) => item.key === key)
+    if (!row?.id) return
+    window.dispatchEvent(new CustomEvent('braian-set-catalog', {
+      detail: { scope: 'workspace', catalogId: row.id },
+    }))
+  }, [catalogRows.data, objectId, opened.data, opened.isSuccess, shellCatalogKey])
+
+  // Data model panes listen for discard signals only while mounted; stash a notice for later.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const userId = me.data?.user_id ?? ''
+    if (!userId || !workspaceId) return
+    const discardSignalKey = modelDraftDiscardSignalKey(userId, workspaceId)
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || event.key !== discardSignalKey) return
+      if (event.newValue === null) return
+      stashModelPaneNotice(modelTableDraftRemoteNotice(true).text)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [me.data?.user_id, workspaceId])
 
   useEffect(() => {
     const stops = [
@@ -1279,6 +1334,7 @@ export function Shell() {
           void queryClient.invalidateQueries({ queryKey: ['workspaces'] })
           void queryClient.invalidateQueries({ queryKey: ['objects'] })
           void queryClient.invalidateQueries({ queryKey: ['definitions'] })
+          void queryClient.invalidateQueries({ queryKey: ['trash'] })
         }).catch((reason: unknown) => {
           reportWriteError(reason)
         })
@@ -3284,7 +3340,7 @@ export function Shell() {
             agentViews={agentViews}
             renderView={(item) => {
               const full = viewRows(surface.views).find((view) => view.id === item.id)
-              return full ? <ViewBody view={full} session={session} workspace={surface} /> : <p>{copy.empty}</p>
+              return full ? <ViewBody view={full} session={session} workspace={surface} catalogKey={shellCatalogKey} /> : <p>{copy.empty}</p>
             }}
             onAddView={(target) => {
               placeOverride.current = { target, zone: 'center' }
@@ -3514,7 +3570,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   )
 }
 
-function ViewBody({ view, session, workspace }: { view: View; session: Session; workspace: Workspace }) {
+function ViewBody({ view, session, workspace, catalogKey }: { view: View; session: Session; workspace: Workspace; catalogKey: string }) {
   if (view.type === 'structure_tree') return <StructureTree session={session} view={view} />
   if (view.type === 'assortment_list') return <AssortmentList session={session} />
   if (view.type === 'object_table') {
@@ -3542,7 +3598,7 @@ function ViewBody({ view, session, workspace }: { view: View; session: Session; 
     return <AgentView runId={String(view.state.run_id ?? '')} title={prompt || view.title} push={session.push} />
   }
   if (view.type === 'agents') return <AgentsTable />
-  if (view.type === 'trash') return <TrashTable onOpenObject={(id) => session.openTrashObject(id)} />
+  if (view.type === 'trash') return <TrashTable catalogKey={catalogKey} onOpenObject={(id) => session.openTrashObject(id)} />
   if (view.type === 'proposal') return <ProposalView session={session} />
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
   if (view.type === 'import_mappings') return <ImportMappingsView view={view} workspace={workspace} />

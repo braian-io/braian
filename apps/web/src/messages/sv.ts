@@ -206,6 +206,7 @@ const text: Record<string, string> = {
   "deleteObjectTitle": "Ta bort objekt",
   "deleteObjectDescription": "Objekten flyttas till papperskorgen. Länkar som tas bort med dem kan återställas från papperskorgen.",
   "deleteObjectCounting": "Räknar objekt och länkar…",
+  "deleteObjectCountFailed": "Kunde inte läsa in vad borttagningen påverkar.",
   "deleteObjectFailed": "Kunde inte ta bort objektet",
   "objectDeleted": "Det här objektet har tagits bort.",
   "objectDeletedHint": "Återställ det från papperskorgen för att se det här igen.",

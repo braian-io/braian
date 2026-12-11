@@ -177,6 +177,7 @@ const specs = [
   'e2e/row216b-delete-fixes.spec.ts',
   'e2e/row217-detail-deleted.spec.ts',
   'e2e/row227-trash-table.spec.ts',
+  'e2e/row361-trash-catalog-switch.spec.ts',
   'e2e/row218-sort-reload.spec.ts',
   'e2e/row238-detail-save.spec.ts',
   'e2e/row57-save-once.spec.ts',

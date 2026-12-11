@@ -44,7 +44,9 @@ import {
 import { valueListLabel } from './value-list-table-steps'
 import { registerModelTableDraft, tryChooseModelSelection } from './model-table-draft'
 import {
+  modelDraftDiscardSignalKey,
   modelTableDraftRemoteNotice,
+  shouldWarnModelDraftDiscardSignal,
   shouldWarnModelTableDraftStorageEvent,
 } from './model-table-draft-cross-tab'
 import { buildAttributeCreateSteps, buildAttributeUpdateSteps } from './attribute-table-steps'
@@ -647,8 +649,17 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
     if (!draftScope?.userId || !draftScope.workspaceId || !selection || !selectionKey) return
     const storageKey = storageKeyForSelection(draftScope.userId, draftScope.workspaceId, selection)
     if (!storageKey) return
+    const discardSignalKey = modelDraftDiscardSignalKey(draftScope.userId, draftScope.workspaceId)
     const onStorage = (event: StorageEvent) => {
-      if (!shouldWarnModelTableDraftStorageEvent(event, storageKey, tableDirty())) return
+      const dirty = tableDirty()
+      if (shouldWarnModelDraftDiscardSignal(event, discardSignalKey, dirty)) {
+        const remote = modelTableDraftRemoteNotice(true)
+        setPaneNotice({
+          text: remote.text,
+        })
+        return
+      }
+      if (!shouldWarnModelTableDraftStorageEvent(event, storageKey, dirty)) return
       const remote = modelTableDraftRemoteNotice(!event.newValue && Boolean(event.oldValue))
       setPaneNotice({
         text: remote.text,

@@ -32,6 +32,7 @@ import { registerModelDefinitions } from './model-selection'
 import { readActiveWorkspaceId } from './active-workspace'
 import { flushModelTableDraftToStaged } from './model-table-draft'
 import { clearModelTableDraftsForWorkspace } from './model-table-draft-storage'
+import { signalModelDraftDiscardCrossTab } from './model-table-draft-cross-tab'
 import { StateNote } from './states'
 import { beginOwnModelSave, endOwnModelSave } from './model-revision-watch'
 import { commitModelOperation } from './model-commit'
@@ -535,11 +536,16 @@ export function ModelDraftHost() {
       void api.delete('/v1/model/draft').then(() => {
         setError('')
         void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+        void queryClient.invalidateQueries({ queryKey: ['proposals'] })
+        void queryClient.invalidateQueries({ queryKey: ['proposal'] })
         void api.get('/v1/me').then((me) => {
           const body = me as { user_id?: string }
           const userId = body.user_id ?? ''
           const workspaceId = readActiveWorkspaceId(userId) ?? ''
-          if (userId && workspaceId) clearModelTableDraftsForWorkspace(userId, workspaceId)
+          if (userId && workspaceId) {
+            clearModelTableDraftsForWorkspace(userId, workspaceId)
+            signalModelDraftDiscardCrossTab(userId, workspaceId)
+          }
         }).catch(() => {
           // Cross-tab notice is best-effort when workspace is unknown.
         })

@@ -1417,6 +1417,31 @@ async fn personal_layout_put_rejects_a_stale_version_and_keeps_the_newer_documen
             .contains("the layout is invalid"),
         "{rejected}"
     );
+    for document in [
+        json!({}),
+        json!({
+            "id": id,
+            "title": "Layout bench",
+            "focus": "v1",
+            "layout": { "type": "tabs", "views": ["v1"], "active": 0 },
+            "note": "surprise",
+        }),
+    ] {
+        let (status, _, bad) = call(
+            &app,
+            "PUT",
+            &format!("/v1/workspaces/{id}/state"),
+            None,
+            &[("cookie", &cookie), ("content-type", "application/json")],
+            Some(
+                &serde_json::to_string(&json!({ "environment": "default", "document": document }))
+                    .unwrap(),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(bad["code"], "invalid_layout", "{bad}");
+    }
     let (status, _, loaded) = call(
         &app,
         "GET",
@@ -4826,6 +4851,21 @@ async fn a_person_saves_a_model_draft_and_an_agent_gets_a_proposal() {
     let (status, _, cleared) =
         call(&app, "DELETE", "/v1/model/draft", Some(HUMAN), &[], None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{cleared}");
+    let note_id = proposed["proposal_id"]
+        .as_str()
+        .or(proposed["id"].as_str())
+        .expect("proposal id");
+    let (status, _, closed) = call(
+        &app,
+        "GET",
+        &format!("/v1/proposals/{note_id}"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "discarded", "{closed}");
 }
 
 #[tokio::test]

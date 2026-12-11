@@ -5863,9 +5863,11 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const [dropped, setDropped] = useState<string[]>([])
   const [error, setError] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const proposalStatusRef = useRef<string | null>(null)
   useEffect(() => {
     setError('')
     setConfirmDiscard(false)
+    proposalStatusRef.current = null
   }, [session.proposalId])
   useEffect(() => {
     setDropped([])
@@ -5876,6 +5878,18 @@ export function ProposalView({ session }: { session: PanesSession }) {
     const first = rows.find((row) => row.status === 'open') ?? rows[0]
     if (first) session.setProposalId(String(first.id))
   }, [list.data, session])
+  useEffect(() => {
+    if (!session.proposalId) {
+      proposalStatusRef.current = null
+      return
+    }
+    if (proposal.isPending) return
+    const status = typeof proposal.data?.status === 'string' ? proposal.data.status : null
+    if (!status) return
+    const wasOpen = proposalStatusRef.current === 'open'
+    if (wasOpen && status !== 'open') session.setProposalId(null)
+    proposalStatusRef.current = status
+  }, [proposal.data?.status, proposal.isPending, session, session.proposalId])
   const rows = (proposal.data?.rows as Json[]) ?? []
   const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
   const loaded = useQueries({

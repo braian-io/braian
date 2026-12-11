@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
+import { inCatalog } from './catalog-scope'
 import { formatTimestamp } from './format'
 import { copy } from './i18n'
 import { clearObjectGone } from './object-gone'
@@ -21,6 +22,7 @@ export type TrashRow = {
 
 export type TrashTableProps = {
   onOpenObject?: (id: string) => void
+  catalogKey: string
 }
 
 function typeLabel(row: TrashRow) {
@@ -28,7 +30,7 @@ function typeLabel(row: TrashRow) {
   return copy.trashKind[row.kind] ?? row.kind
 }
 
-export function TrashTable({ onOpenObject }: TrashTableProps) {
+export function TrashTable({ onOpenObject, catalogKey }: TrashTableProps) {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('')
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
@@ -39,8 +41,9 @@ export function TrashTable({ onOpenObject }: TrashTableProps) {
   const activeIdRef = useRef<string | null>(null)
 
   const listed = useQuery({
-    queryKey: ['trash'],
-    queryFn: () => api.get('/v1/trash'),
+    queryKey: ['trash', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/trash')),
+    enabled: catalogKey.length > 0,
   })
 
   const rows = useMemo((): TrashRow[] => {

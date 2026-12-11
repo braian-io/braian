@@ -27,7 +27,7 @@ afterEach(() => {
 function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
     <QueryClientProvider client={client}>
-      <TrashTable />
+      <TrashTable catalogKey="product" />
     </QueryClientProvider>,
   )
   return client

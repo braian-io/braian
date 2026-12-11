@@ -167,6 +167,28 @@ impl Store {
         Ok(())
     }
 
+    /// Open agent model proposals filed on behalf of this person in the active catalog.
+    pub async fn open_agent_model_proposal_ids_for_person(
+        &self,
+        person: Uuid,
+    ) -> Result<Vec<Uuid>, Error> {
+        let client = self.checkout().await?;
+        let catalog = self.catalog_id().as_uuid();
+        let rows = client
+            .query(
+                "SELECT DISTINCT p.id
+                 FROM proposals p
+                 INNER JOIN proposal_rows r ON r.proposal_id = p.id AND r.type_key = 'model'
+                 WHERE p.catalog_id = $1
+                   AND p.status = 'open'
+                   AND p.source = 'agent'
+                   AND p.on_behalf_of = $2",
+                &[&catalog, &person],
+            )
+            .await?;
+        Ok(rows.iter().map(|row| row.get(0)).collect())
+    }
+
     pub async fn principal_by_handle(&self, handle: &str) -> Result<Option<PrincipalId>, Error> {
         let client = self.checkout().await?;
         let row = client
