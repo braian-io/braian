@@ -2764,7 +2764,14 @@ export function Shell() {
     const fallback = sourceBound && targetBound
       ? defaultPeerLinkType(sourceBound.id, targetBound.id, defs)
       : undefined
-    const nextState = applyPeerSource(target.state, source.id, kind, linkType || fallback)
+    const sourceRows = kind === 'row' ? readSelection(peerViewId) : []
+    const nextState = applyPeerSource(
+      target.state,
+      source.id,
+      kind,
+      linkType || fallback,
+      sourceRows.map((row) => row.id),
+    )
     const updated: View = { ...target, state: freeObject(nextState) }
     await mergeViewRef.current(target, surfaceNow.id, nextState)
     views = views.map((view) => (view.id === updated.id ? updated : view))
@@ -3222,10 +3229,11 @@ export function Shell() {
       return
     }
     clearQueuedOpenTypeView()
-    const type = typeNames(cachedDefinitions(queryClient)).find((item) => item.id === typeId)
-    if (!type || type.kind === 'link') return
     void (async () => {
       try {
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
+      const type = typeNames(defs).find((item) => item.id === typeId)
+      if (!type || type.kind === 'link') return
       let views: View[] = viewRows(surfaceNow.views)
       let current = docRef.current
       const openIds = current ? layoutViews(current.layout) : []

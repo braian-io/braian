@@ -781,11 +781,18 @@ export function ObjectTable({
     () => readMarkedSelection(),
     () => readMarkedSelection(),
   )
-  const reloadPeerRows = peerRows.length > 0 || !markedPeerRow?.id || !peerSource || peerSource.selection !== 'row'
+  const storedPeerRows = peerSource?.selection === 'row' && (peerSource.objectIds?.length ?? 0) > 0
+    ? peerSource.objectIds!.map((id) => ({ id, key: '', name: '', type: '' }))
+    : []
+  const reloadPeerRows = peerRows.length > 0
     ? peerRows
-    : (markedPeerRow.type === peerSourceTypeId || markedPeerRow.type === peerSourceTypeKey
-        ? [markedPeerRow]
-        : peerRows)
+    : storedPeerRows.length > 0
+      ? storedPeerRows
+      : (!markedPeerRow?.id || !peerSource || peerSource.selection !== 'row'
+          ? peerRows
+          : (markedPeerRow.type === peerSourceTypeId || markedPeerRow.type === peerSourceTypeKey
+              ? [markedPeerRow]
+              : peerRows))
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
     : reloadPeerRows

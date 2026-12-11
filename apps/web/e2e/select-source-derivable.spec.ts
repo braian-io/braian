@@ -285,7 +285,9 @@ test.describe('Select source lists every derivable source (row 103 follow-up)', 
       await waitForRows(products)
 
       await tree.getByRole('treeitem').filter({ hasText: 'Cheese' }).first().click()
-      await articles.getByTestId('object-row').first().click()
+      const sourceArticle = articles.getByTestId('object-row').first()
+      await sourceArticle.click()
+      const sourceArticleId = (await sourceArticle.getAttribute('id'))?.replace(/^object-row-/, '') ?? ''
 
       const palette = await openSourceMenu(page, products)
       expect((await menuTitles(palette)).sort()).toEqual([
@@ -308,6 +310,7 @@ test.describe('Select source lists every derivable source (row 103 follow-up)', 
         viewId: articlesId,
         selection: 'row',
         linkType: 'product_articles',
+        ...(sourceArticleId ? { objectIds: [sourceArticleId] } : undefined),
       })
       const before = await products.getByTestId('object-row').allInnerTexts()
 

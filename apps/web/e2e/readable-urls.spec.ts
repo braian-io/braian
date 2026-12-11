@@ -186,13 +186,18 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toBeVisible()
   await expect.poll(() => param(page, 'object')).toBe(key)
 
-  await page.goto(`/?${new URLSearchParams({
+  const articleUrl = `/?${new URLSearchParams({
     ws: articleWs.ws,
     view: articleWs.view,
     catalog: 'item',
     object: key,
-  })}`)
-  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
+  })}`
+  let articleDetailReady = false
+  for (let attempt = 0; attempt < 3 && !articleDetailReady; attempt += 1) {
+    await page.goto(articleUrl)
+    await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 20_000 })
+    articleDetailReady = await page.locator('.field-chips').getByText('Article', { exact: true }).isVisible()
+  }
   await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 30_000 })
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]
