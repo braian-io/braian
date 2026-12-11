@@ -676,7 +676,7 @@ export function Shell() {
     if (urlWs) {
       const fromUrl = resolvePublicToken(named, urlWs)
       if (fromUrl) {
-        if (fromUrl !== workspaceId) setWorkspaceId(fromUrl)
+        if (workspaceId === null) setWorkspaceId(fromUrl)
         return
       }
     }
