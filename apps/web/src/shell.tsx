@@ -2400,11 +2400,14 @@ export function Shell() {
       return view?.type === 'structure_tree'
     })
     if (layoutFlushHeld()) {
-      docRef.current = next
-      setDoc(next)
-      openLayoutViewsRef.current = nextOpen
-      for (const treeId of addedTrees) void autoLinkStructureTreeRef.current(treeId)
-      return
+      if (!viewingAgentRunId()) holdLayoutFlush(false)
+      else {
+        docRef.current = next
+        setDoc(next)
+        openLayoutViewsRef.current = nextOpen
+        for (const treeId of addedTrees) void autoLinkStructureTreeRef.current(treeId)
+        return
+      }
     }
     docRef.current = next
     dirtyRef.current = true
