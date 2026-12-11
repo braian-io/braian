@@ -90,7 +90,7 @@ describe('add to group flow', () => {
         onClose={onClose}
       />,
     )
-    expect(screen.getByText('Add 2 products to cheese?')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Add 2 products to cheese?' })).toBeTruthy()
     fireEvent.click(screen.getByTestId('add-to-group-apply'))
     await waitFor(() => expect(mock.patch).toHaveBeenCalledTimes(2))
     expect(screen.queryByTestId('bulk-write-confirm')).toBeNull()
