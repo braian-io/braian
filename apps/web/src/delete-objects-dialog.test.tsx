@@ -94,6 +94,48 @@ describe('delete object dialog', () => {
     await waitFor(() => expect(screen.queryByTestId('delete-object-dialog')).toBeNull())
   })
 
+  it('keeps delete disabled while dry-run counts are loading', async () => {
+    let resolveDry: (() => void) | undefined
+    const dryGate = new Promise<void>((resolve) => {
+      resolveDry = resolve
+    })
+    mock.get.mockResolvedValue({ id: 'a', links: [] })
+    mock.del.mockImplementation((_path: string, init?: Init) => {
+      if (init?.params?.query?.dry_run) {
+        return dryGate.then(() => dryRun('a'))
+      }
+      return Promise.resolve({})
+    })
+    mount()
+    act(() => requestDeleteObjects(['a']))
+
+    const confirm = screen.getByTestId('confirm-delete-object')
+    expect((confirm as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('delete-object-counts').textContent).toContain('Counting')
+    resolveDry?.()
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.getByTestId('delete-object-counts').textContent).toContain('Removes 1 object')
+  })
+
+  it('shows count failure with Retry and keeps delete disabled', async () => {
+    mock.get.mockResolvedValue({ id: 'a', links: [] })
+    mock.del.mockImplementation((_path: string, init?: Init) => {
+      if (init?.params?.query?.dry_run) return Promise.reject(new Error('Count failed'))
+      return Promise.resolve({})
+    })
+    mount()
+    act(() => requestDeleteObjects(['a']))
+
+    expect((await screen.findByTestId('delete-object-count-error')).textContent).toContain('Count failed')
+    expect((screen.getByTestId('confirm-delete-object') as HTMLButtonElement).disabled).toBe(true)
+    mock.del.mockImplementation((_path: string, init?: Init) => Promise.resolve(
+      init?.params?.query?.dry_run ? dryRun('a') : {},
+    ))
+    fireEvent.click(screen.getByTestId('delete-object-count-retry'))
+    await waitFor(() => expect(screen.getByTestId('delete-object-counts').textContent).toContain('Removes 1 object'))
+    expect((screen.getByTestId('confirm-delete-object') as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('stops on the first failed delete and keeps the dialog honest', async () => {
     mock.get.mockImplementation((path: string) => Promise.resolve({
       id: path.split('/').pop(),

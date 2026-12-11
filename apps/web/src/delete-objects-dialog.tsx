@@ -4,25 +4,30 @@ import { api } from './api'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import {
-  dryRunFrom,
-  linkedObjectIds,
-  mergeDeleteCounts,
+  DELETE_COUNT_TOTAL_TIMEOUT_MS,
+  DeleteCountTimeoutError,
+  loadDeleteCounts,
+} from './delete-object-count'
+import {
   notifyObjectsDeleted,
   OPEN_DELETE_OBJECTS,
   type DeleteCounts,
   type DeleteObjectRequest,
 } from './delete-objects'
 import { copy } from './i18n'
-import { clearObjectGone, markObjectGone } from './object-gone'
-import { reportWriteError, writeErrorMessage } from './write-error'
+import { markObjectGone } from './object-gone'
+import { writeErrorMessage } from './write-error'
 
-type Loaded = { counts: DeleteCounts }
+type CountPhase = 'loading' | 'ready' | 'error'
 
 export function DeleteObjectsHost() {
   const queryClient = useQueryClient()
   const [request, setRequest] = useState<DeleteObjectRequest | null>(null)
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [error, setError] = useState('')
+  const [counts, setCounts] = useState<DeleteCounts | null>(null)
+  const [countPhase, setCountPhase] = useState<CountPhase>('loading')
+  const [countError, setCountError] = useState('')
+  const [countLoadKey, setCountLoadKey] = useState(0)
+  const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
   const generation = useRef(0)
 
@@ -32,8 +37,11 @@ export function DeleteObjectsHost() {
       if (!detail?.ids?.length) return
       generation.current += 1
       setRequest({ ids: [...detail.ids] })
-      setLoaded(null)
-      setError('')
+      setCounts(null)
+      setCountPhase('loading')
+      setCountError('')
+      setCountLoadKey((key) => key + 1)
+      setDeleteError('')
       setBusy(false)
     }
     window.addEventListener(OPEN_DELETE_OBJECTS, open)
@@ -43,31 +51,31 @@ export function DeleteObjectsHost() {
   useEffect(() => {
     if (!request) return
     const current = generation.current
-    let cancelled = false
-    void Promise.all(request.ids.map(async (id) => {
-      const [dry, object] = await Promise.allSettled([
-        api.delete('/v1/objects/{id}', { params: { path: { id }, query: { dry_run: true } } }),
-        api.get('/v1/objects/{id}', { params: { path: { id } } }),
-      ])
-      if (dry.status === 'rejected') throw dry.reason
-      return {
-        id,
-        dry: dryRunFrom(dry.value),
-        links: object.status === 'fulfilled' ? linkedObjectIds(object.value) : [],
+    const abort = new AbortController()
+    const timer = setTimeout(() => {
+      abort.abort(new DeleteCountTimeoutError())
+    }, DELETE_COUNT_TOTAL_TIMEOUT_MS)
+    setCountPhase('loading')
+    setCountError('')
+    setCounts(null)
+    void loadDeleteCounts(request.ids, abort.signal).then((result) => {
+      if (current !== generation.current) return
+      clearTimeout(timer)
+      if (result.ok) {
+        setCounts(result.counts)
+        setCountPhase('ready')
+        setCountError('')
+        return
       }
-    })).then((rows) => {
-      if (cancelled || current !== generation.current) return
-      const dryRuns = new Map(rows.map((row) => [row.id, row.dry]))
-      const links = new Map(rows.map((row) => [row.id, row.links]))
-      setLoaded({ counts: mergeDeleteCounts(request.ids, dryRuns, links) })
-    }).catch((reason: unknown) => {
-      if (cancelled || current !== generation.current) return
-      setError(writeErrorMessage(reason) ?? copy.validation)
+      setCounts(null)
+      setCountPhase('error')
+      setCountError(result.message)
     })
     return () => {
-      cancelled = true
+      clearTimeout(timer)
+      abort.abort()
     }
-  }, [request])
+  }, [request, countLoadKey])
 
   if (!request) return null
 
@@ -76,10 +84,15 @@ export function DeleteObjectsHost() {
     setRequest(null)
   }
 
+  const retryCount = () => {
+    if (busy) return
+    setCountLoadKey((key) => key + 1)
+  }
+
   const confirm = () => {
-    if (!loaded || busy) return
+    if (countPhase !== 'ready' || !counts || busy) return
     setBusy(true)
-    setError('')
+    setDeleteError('')
     void (async () => {
       const deleted = [...request.ids]
       const skip = new Set(deleted)
@@ -91,7 +104,7 @@ export function DeleteObjectsHost() {
           markObjectGone(queryClient, id)
           removed.push(id)
         } catch (reason) {
-          setError(writeErrorMessage(reason) ?? copy.deleteObjectFailed)
+          setDeleteError(writeErrorMessage(reason) ?? copy.deleteObjectFailed)
           failed = true
           break
         }
@@ -117,25 +130,54 @@ export function DeleteObjectsHost() {
     })()
   }
 
-  const counts = loaded?.counts
   const detailLines = counts
     ? [...new Set(counts.detail.filter((line) => line && line !== counts.sentence))]
     : []
+  const countsLabel = countPhase === 'ready' && counts
+    ? counts.sentence
+    : countPhase === 'error'
+      ? copy.deleteObjectCountFailed
+      : copy.deleteObjectCounting
+
   return (
     <Dialog open onOpenChange={(next) => { if (!next) close() }}>
-      <DialogContent className="delete-objects" data-testid="delete-object-dialog">
+      <DialogContent
+        className="delete-objects"
+        data-testid="delete-object-dialog"
+        data-count-phase={countPhase}
+      >
         <DialogTitle>{copy.deleteObjectTitle}</DialogTitle>
         <DialogDescription>{copy.deleteObjectDescription}</DialogDescription>
-        {error ? <p className="error" role="alert" data-testid="delete-object-error">{error}</p> : null}
-        <p data-testid="delete-object-counts">
-          {counts ? counts.sentence : copy.deleteObjectCounting}
+        {deleteError ? (
+          <p className="error" role="alert" data-testid="delete-object-error">{deleteError}</p>
+        ) : null}
+        <p
+          data-testid="delete-object-counts"
+          data-count-ready={countPhase === 'ready' ? 'true' : 'false'}
+          aria-busy={countPhase === 'loading'}
+        >
+          {countsLabel}
         </p>
+        {countPhase === 'error' ? (
+          <p className="error" role="alert" data-testid="delete-object-count-error">{countError}</p>
+        ) : null}
         {detailLines.length > 0 ? (
           <ul className="hint">
             {detailLines.map((line) => <li key={line}>{line}</li>)}
           </ul>
         ) : null}
         <div className="dialog-actions">
+          {countPhase === 'error' ? (
+            <Button
+              type="button"
+              variant="default"
+              data-testid="delete-object-count-retry"
+              disabled={busy}
+              onClick={retryCount}
+            >
+              {copy.agentRetry}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="default"
@@ -150,7 +192,7 @@ export function DeleteObjectsHost() {
             type="button"
             variant="danger"
             data-testid="confirm-delete-object"
-            disabled={busy || !loaded || Boolean(error)}
+            disabled={busy || countPhase !== 'ready'}
             onClick={confirm}
           >
             {copy.delete}

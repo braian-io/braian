@@ -205,6 +205,7 @@ export const en = {
   deleteObjectTitle: 'Delete objects',
   deleteObjectDescription: 'The objects move to Trash. Links removed with them can be restored from Trash.',
   deleteObjectCounting: 'Counting objects and links…',
+  deleteObjectCountFailed: 'Could not load the delete impact.',
   deleteObjectFailed: 'Could not delete the object',
   objectDeleted: 'This object was deleted.',
   objectDeletedHint: 'Restore it from Trash to see it here again.',
