@@ -211,7 +211,10 @@ export function useReadableUrl(input: {
       if (next.objectId) {
         appliedObject.current = null
         pinnedView.current = next.viewId ? resolvePublicToken(input.views, next.viewId) : null
-        if (objectIdRef.current) applyObjectRef.current(null)
+        // Drop a previous object only when the URL changes workspace, view, or
+        // catalog. Object-only updates (table row -> URL) must not blank detail.
+        const contextChange = Boolean(next.workspaceId || next.viewId || next.catalogId)
+        if (contextChange && objectIdRef.current) applyObjectRef.current(null)
         setPinned(next.objectId)
       }
     },
