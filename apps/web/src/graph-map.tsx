@@ -665,6 +665,7 @@ export function GraphMap({
   // must not freeze on a mid-transition height (Event D flips this to true).
   const sheetStableRef = useRef(false)
   const cameraIdleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const fullscreenSettlingRef = useRef(false)
   const markCameraBusyRef = useRef<() => void>(() => {})
   const placementRef = useRef<DetailPlacement>('hidden')
   const sheetRef = useRef<SheetMode>('compact')
@@ -2362,7 +2363,8 @@ export function GraphMap({
       const sheetExpected = placementRef.current === 'sheet'
       if (sheetExpected && !sheetStableRef.current) return
       node.dataset.cameraBusy = 'false'
-      if (node.dataset.settling === 'true') {
+      if (fullscreenSettlingRef.current && node.dataset.settling === 'true') {
+        fullscreenSettlingRef.current = false
         node.dataset.settled = 'true'
         node.dataset.settling = 'false'
       }
@@ -2458,6 +2460,7 @@ export function GraphMap({
     // settled flag until that pass has run so a menu reads one position.
     const canvas = canvasRef.current
     if (canvas && !movedRef.current) {
+      fullscreenSettlingRef.current = true
       canvas.dataset.settled = 'false'
       canvas.dataset.settling = 'true'
     }
