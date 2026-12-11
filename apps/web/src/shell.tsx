@@ -151,7 +151,7 @@ import {
   treeSelectedGroup,
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
-import { activeCatalog, bindCatalog, catalogKeyOf, inCatalog, isTypeId, workspaceCatalogRef } from './catalog-scope'
+import { activeCatalog, bindCatalog, catalogKeyOf, inCatalog, isTypeId, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey, useCatalogNamesById, useCatalogsQuery } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
@@ -2739,8 +2739,7 @@ export function Shell() {
     try {
     const surfaceNow = workspaceRef.current
     if (!surfaceNow || surfaceNow.locked) return
-    const defs = await loadDefinitions(queryClient, shellCatalogKey)
-    const types = typeNames(defs)
+    const wsCatalog = workspaceCatalogRef(surfaceNow)
     const focus = viewId || docRef.current?.focus
     let views: View[] = viewRows(surfaceNow.views)
     const target = (viewId
@@ -2748,6 +2747,11 @@ export function Shell() {
       : undefined)
       ?? (views.find((view) => view.id === focus && view.type === 'object_table')
         ?? views.find((view) => view.type === 'object_table'))
+    const defs = await loadDefinitions(
+      queryClient,
+      tableCatalogKey(target?.state, wsCatalog, catalogRows.data) || shellCatalogKey,
+    )
+    const types = typeNames(defs)
     const source = views.find((view) => view.id === peerViewId)
     if (!target || !source || source.id === target.id) return
     if (isSourceLocked(target.state)) return
