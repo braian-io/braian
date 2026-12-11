@@ -20,7 +20,7 @@ const mock = vi.hoisted(() => {
 
 /** Catalog-scoped client paths are normalized back to legacy `/v1/...` routes. */
 function useApi(impl: (path: string, init?: { body?: unknown; params?: { path?: Record<string, string> } }) => unknown) {
-  useApi((path, init) => {
+  mock.use((path, init) => {
     const bare = String(path).replace(/^\/v1\/catalogs\/[^/]+/, '/v1')
     return impl(bare, init)
   })
