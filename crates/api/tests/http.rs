@@ -5269,6 +5269,49 @@ async fn links_round_trip_and_an_agent_cannot_delete_them() {
     assert_eq!(right["links"][0]["direction"], "in", "{right}");
     assert_eq!(right["links"][0]["links"][0]["peer_id"], ids[0], "{right}");
 
+    let link_id = left["links"][0]["links"][0]["id"].as_str().unwrap();
+    let link_version = left["links"][0]["links"][0]["version"].as_u64().unwrap();
+    let (status, _, set_note) = call(
+        &app,
+        "PATCH",
+        &format!("/v1/links/{link_id}"),
+        Some(HUMAN),
+        &[
+            ("content-type", "application/json"),
+            ("if-match", &link_version.to_string()),
+        ],
+        Some(r#"{"values":{"note":"hold"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{set_note}");
+    let (status, _, cleared) = call(
+        &app,
+        "PATCH",
+        &format!("/v1/links/{link_id}"),
+        Some(HUMAN),
+        &[
+            ("content-type", "application/json"),
+            ("if-match", &(link_version + 1).to_string()),
+        ],
+        Some(r#"{"values":{"note":null}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    let (status, _, link_body) = call(
+        &app,
+        "GET",
+        &format!("/v1/objects/{link_id}"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{link_body}");
+    assert!(
+        link_body.get("values").and_then(|values| values.get("note")).is_none(),
+        "{link_body}"
+    );
+
     let again = format!(
         r#"{{"type":"pairs_with","from_id":"{}","to_id":"{}"}}"#,
         ids[0], ids[2]
@@ -5306,7 +5349,6 @@ async fn links_round_trip_and_an_agent_cannot_delete_them() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{agent_dry}");
 
-    let link_id = left["links"][0]["links"][0]["id"].as_str().unwrap();
     let (status, _, agent_link) = call(
         &app,
         "DELETE",

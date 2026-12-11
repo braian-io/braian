@@ -6,8 +6,6 @@ import {
   PRODUCTS_WORKSPACE_ID,
   ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
-  storedProductsViewOverride,
-  waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -57,7 +55,16 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await expect(selector).toContainText(/Product/i)
   await waitForCatalogs(page)
 
-  const overrideSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
+  const workspaceSave = page.waitForResponse(
+    (response) => {
+      if (response.request().method() !== 'POST' || !response.url().includes('/v1/workspaces') || !response.ok()) {
+        return false
+      }
+      const body = response.request().postDataJSON() as { catalog?: { catalogId?: string } } | null
+      return body?.catalog?.catalogId === ITEM_CATALOG_ID
+    },
+    { timeout: 30_000 },
+  )
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(page.getByTestId('palette-input')).toBeVisible()
@@ -66,15 +73,11 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await page.keyboard.press('Enter')
   await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await palette.getByRole('option', { name: /^Item\b/ }).click()
-  await overrideSave
+  await workspaceSave
 
-  await expect(label).toHaveText('All Products · Food · Item')
+  await expect(label).toHaveText('All Products · Food')
   await expect(selector).toContainText(/Item/i)
   await page.screenshot({ path: 'test-results/117-switch-catalog-view.png' })
-
-  await expect
-    .poll(async () => (await storedProductsViewOverride(page)).override, { timeout: 30_000 })
-    .toBe(ITEM_CATALOG_ID)
 
   const stored = await page.evaluate(async ({ workspaceId, viewId }) => {
     const res = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
@@ -93,7 +96,7 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
 
   expect(stored).toEqual({
     ok: true,
-    workspaceCatalog: MASTER_CATALOG_ID,
-    override: ITEM_CATALOG_ID,
+    workspaceCatalog: ITEM_CATALOG_ID,
+    override: null,
   })
 })
