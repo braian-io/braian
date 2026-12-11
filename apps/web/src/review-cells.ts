@@ -262,17 +262,7 @@ export function unmappedProposals(proposals: Json[]): UnmappedProposal[] {
   return [...out.values()]
 }
 
-export function importErrorLines(errors: unknown): string[] {
-  if (!Array.isArray(errors)) return []
-  return errors.flatMap((item) => {
-    if (typeof item === 'string' && item) return [item]
-    if (item && typeof item === 'object' && 'message' in item) {
-      const message = String((item as { message?: unknown }).message ?? '')
-      return message ? [message] : []
-    }
-    return []
-  })
-}
+export { importErrorLines } from './import-error-message'
 
 /** Same content key as the server projection. Order changes do not rename a distinct step. */
 export function modelStepKey(step: Json): string {

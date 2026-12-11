@@ -777,7 +777,7 @@ export const registryCommands: RegistryCommand[] = [
     title: () => copy.copyShare,
     contexts: ['tab'],
     group: 'views',
-    when: (target) => Boolean(target.workspaceId),
+    when: (target) => Boolean(target.workspaceId && target.shareToken),
   },
   {
     id: 'workspace:toggle-lock',

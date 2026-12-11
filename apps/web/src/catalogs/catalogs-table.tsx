@@ -17,6 +17,7 @@ import {
   type EditRequest,
   type StandardColumn,
 } from '../standard-editable-table'
+import { isValidCatalogKey } from '../catalog-key'
 import { attributeKey } from '../model-view'
 
 export type CatalogTableRow = {
@@ -44,6 +45,9 @@ function validateNewCatalogRow(row: CatalogTableRow): string {
   const key = row.key.trim() || attributeKey(row.name)
   if (!key) {
     throw new SaveCellFieldError(copy.catalogKeyRequired, 'key')
+  }
+  if (!isValidCatalogKey(key)) {
+    throw new SaveCellFieldError(copy.catalogKeyInvalid, 'key')
   }
   if (!row.typeKey.trim()) {
     throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
@@ -295,6 +299,9 @@ export function CatalogsTable() {
           } catch (reason: unknown) {
             if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'type_required') {
               throw new SaveCellFieldError(copy.catalogTypeRequired, 'type')
+            }
+            if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'bad_key') {
+              throw new SaveCellFieldError(copy.catalogKeyInvalid, 'key')
             }
             throw reason
           }

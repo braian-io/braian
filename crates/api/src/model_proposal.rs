@@ -274,6 +274,17 @@ async fn stored_catalog(
     }
 }
 
+pub(crate) fn reject_invalid_catalog_key(key: &str) -> Result<(), Problem> {
+    if braian_model::valid_catalog_key(key) {
+        return Ok(());
+    }
+    Err(Problem::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "bad_key",
+        "catalog key must use lowercase letters, digits, hyphens and underscores",
+    ))
+}
+
 /// A catalog key is assigned when the catalog is created. After that the key
 /// stays, including on the master catalog.
 pub(crate) async fn reject_catalog_key_change(
@@ -324,6 +335,7 @@ pub(crate) async fn reference_write(
 ) -> Result<Option<ProposalWrite>, Problem> {
     match change {
         ModelChange::UpsertCatalog { catalog } => {
+            reject_invalid_catalog_key(&catalog.key)?;
             reject_catalog_key_change(state, catalog).await?;
             let existing = stored_catalog(state, catalog).await?;
             if existing.is_none() {

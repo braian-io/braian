@@ -66,11 +66,12 @@ pub fn classify_row(
         );
     };
     if let Some(first) = duplicate_of {
-        return failed_row(
+        return failed_row_with_params(
             row_no,
             cells,
             "duplicate_id",
             &format!("Same id as row {first}"),
+            json!({ "row": first }),
         );
     }
     let mut cell_view = Map::new();
@@ -438,6 +439,16 @@ fn links_differ(plans: &[Value], current: &BTreeMap<(String, bool), BTreeSet<Str
 }
 
 fn failed_row(row_no: u32, cells: &[Option<String>], code: &str, message: &str) -> Classified {
+    failed_row_with_params(row_no, cells, code, message, Value::Null)
+}
+
+fn failed_row_with_params(
+    row_no: u32,
+    cells: &[Option<String>],
+    code: &str,
+    message: &str,
+    params: Value,
+) -> Classified {
     let _ = row_no;
     let mut view = Map::new();
     for (index, cell) in cells.iter().enumerate() {
@@ -446,6 +457,16 @@ fn failed_row(row_no: u32, cells: &[Option<String>], code: &str, message: &str) 
             json!({ "value": cell.clone().unwrap_or_default(), "state": "same" }),
         );
     }
+    let mut error = Map::from_iter([
+        ("code".to_owned(), json!(code)),
+        ("message".to_owned(), json!(message)),
+    ]);
+    if let Some(extra) = params.as_object() {
+        for (key, value) in extra {
+            error.insert(key.clone(), value.clone());
+        }
+    }
+    let error = Value::Object(error);
     Classified {
         key: None,
         outcome: RowOutcome {
@@ -455,7 +476,7 @@ fn failed_row(row_no: u32, cells: &[Option<String>], code: &str, message: &str) 
             base_version: None,
             cells: Value::Object(view),
             patch: None,
-            errors: json!([{ "code": code, "message": message }]),
+            errors: json!([error]),
         },
     }
 }
@@ -1414,6 +1435,7 @@ mod tests {
             &BTreeMap::new(),
         );
         assert_eq!(duplicate.outcome.errors[0]["code"], "duplicate_id");
+        assert_eq!(duplicate.outcome.errors[0]["row"], 2);
         let existing = StoredObject {
             object: serde_json::from_value(created.outcome.patch.clone().unwrap()).unwrap(),
             key: "A-1".into(),

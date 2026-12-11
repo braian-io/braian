@@ -31,7 +31,7 @@ test('mapping lines can change and the preview paints the diff', async ({ page }
   await openPreview(page, 'diff')
   await expect(page.getByTestId('import-row-new')).toBeVisible()
   await expect(page.getByTestId('import-row-changed').locator('.changed')).toBeVisible()
-  await expect(page.getByTestId('import-row-failed').locator('.error')).toBeVisible()
+  await expect(page.getByTestId('import-row-failed').getByTestId('import-row-error-4')).toBeVisible()
   await expect(page.getByTestId('import-save')).toHaveText('Save 3 rows')
   await expect(page.getByTestId('import-save')).toBeDisabled()
   await page.screenshot({ path: `${shots}/import-preview.png` })

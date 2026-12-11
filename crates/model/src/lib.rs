@@ -4,6 +4,7 @@
 //! the global attribute pool, unit families and structures. An [`Object`]
 //! carries values keyed by attribute id. Validation lives in `braian-rules`.
 
+mod catalog_key;
 mod consequence;
 mod definition;
 mod draft;
@@ -23,6 +24,7 @@ pub mod structure;
 pub mod system_view_columns;
 mod type_workspace;
 
+pub use catalog_key::valid_catalog_key;
 pub use consequence::{
     ConsequenceCounts, DataPurge, UsageFixture, ValueMatch, consequence_lines,
     consequence_sentence, grouped, purge_for, tally,

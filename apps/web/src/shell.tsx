@@ -276,6 +276,7 @@ function WorkspaceTabMenu({
   y,
   locked,
   last,
+  canShare,
   onToggleLock,
   onCopyShare,
   onDelete,
@@ -284,6 +285,7 @@ function WorkspaceTabMenu({
   y: number
   locked: boolean
   last: boolean
+  canShare: boolean
   onToggleLock: () => void
   onCopyShare: () => void
   onDelete: () => void
@@ -292,7 +294,7 @@ function WorkspaceTabMenu({
   const deleteTitle = locked ? copy.deleteWorkspaceLocked : last ? copy.deleteWorkspaceLast : copy.deleteWorkspace
   const items = [
     { id: 'lock', testId: 'workspace-lock', label: locked ? copy.unlockWorkspace : copy.lockWorkspace, disabled: false, title: undefined as string | undefined, onClick: onToggleLock },
-    { id: 'share', testId: 'workspace-share', label: copy.copyShare, disabled: false, title: undefined as string | undefined, onClick: onCopyShare },
+    ...(canShare ? [{ id: 'share', testId: 'workspace-share', label: copy.copyShare, disabled: false, title: undefined as string | undefined, onClick: onCopyShare }] : []),
     { id: 'delete', testId: 'workspace-delete', label: copy.deleteWorkspace, disabled: locked || last, title: deleteTitle, onClick: onDelete },
   ]
   const [highlighted, setHighlighted] = useState(items.findIndex((item) => !item.disabled))
@@ -3476,9 +3478,11 @@ export function Shell() {
           y={tabMenu.y}
           locked={Boolean(item.locked)}
           last={orderedWorkspaces.length <= 1}
+          canShare={Boolean(item.share_token)}
           onToggleLock={() => toggleLock(item)}
           onCopyShare={() => {
-            const link = item.share_token ? `${window.location.origin}/share/${item.share_token}` : item.id
+            if (!item.share_token) return
+            const link = `${window.location.origin}/share/${item.share_token}`
             void navigator.clipboard?.writeText(link)
             push(copy.copyShare)
             setTabMenu(null)

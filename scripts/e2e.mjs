@@ -51,6 +51,7 @@ const specs = [
   'e2e/row222-delete-type-workspace.spec.ts',
   'e2e/proposal-lifecycle.spec.ts',
   'e2e/row377-383-backlog.spec.ts',
+  'e2e/row378-381-385-backlog.spec.ts',
   'e2e/config-apply.spec.ts',
   'e2e/config-drop.spec.ts',
   'e2e/record.spec.ts',
