@@ -646,7 +646,7 @@ async fn rest_catalog_create_accepts_hyphen_and_underscore_keys() {
 #[tokio::test]
 async fn catalog_key_validation_matches_on_rest_draft_and_commit() {
     let (_db, app) = app().await;
-    for key in ["Bad Key", "UPPER", ""] {
+    for key in ["Bad Key", "UPPER", "_leading"] {
         let body = json!({
             "key": key,
             "name": "Invalid",
@@ -695,7 +695,7 @@ async fn open_share_returns_workspace_for_token() {
                 "name": "Shared",
                 "locked": false,
                 "share_token": share_token,
-                "layout": { "tabs": [] },
+                "layout": { "type": "tabs", "views": [], "active": 0 },
             })
             .to_string(),
         ),

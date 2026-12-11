@@ -39,6 +39,7 @@ import {
 import { TargetPicker } from './target-picker'
 import { DraftTable } from '../drafts/draft-table'
 import { DiffGridCell } from '../diff-grid'
+import { importErrorLines } from '../import-error-message'
 import {
   alternativeChoices,
   ariaMap,
@@ -653,6 +654,11 @@ function Preview() {
                   const cell = row.cells[String(header.index)]
                   return <DiffGridCell key={header.index} cell={cell} />
                 })}
+                {row.errors?.length ? (
+                  <span className="error" data-testid={`import-row-error-${row.row_no}`}>
+                    {importErrorLines(row.errors).join(' ')}
+                  </span>
+                ) : null}
               </div>
             )
           })}

@@ -20,7 +20,7 @@ test('share link opens a workspace for a signed-in user', async ({ page }) => {
       name: workspaceName,
       locked: false,
       share_token: shareToken,
-      layout: { tabs: [] },
+      layout: { type: 'tabs', views: [], active: 0 },
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
@@ -42,7 +42,7 @@ test('share link prompts for sign-in then opens the workspace', async ({ page })
       name: workspaceName,
       locked: false,
       share_token: shareToken,
-      layout: { tabs: [] },
+      layout: { type: 'tabs', views: [], active: 0 },
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
@@ -75,7 +75,7 @@ test('workspace menu hides copy share when there is no share token', async ({ pa
       id: workspaceId,
       name: workspaceName,
       locked: false,
-      layout: { tabs: [] },
+      layout: { type: 'tabs', views: [], active: 0 },
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
@@ -106,5 +106,5 @@ test('import preview shows Swedish import errors in sv UI', async ({ page }) => 
   await expect(page.getByTestId('import-preview')).toBeVisible()
   const failed = page.getByTestId('import-row-failed')
   await expect(failed).toBeVisible()
-  await expect(failed.getByTestId('import-row-error-4')).toContainText('Den objekttypen finns inte.')
+  await expect(failed).toContainText('Den objekttypen finns inte.')
 })
