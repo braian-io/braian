@@ -1130,16 +1130,20 @@ export function Shell() {
   }
   const mergeViewRef = useRef<(view: View, workspaceId: string, next: Json, previous?: View) => Promise<void>>(async () => {})
   mergeViewRef.current = async (view, workspaceId, next, previous) => {
-    await saveViewChange({
+    const surfaceBefore = workspaceRef.current
+    const live = surfaceBefore?.id === workspaceId
+      ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
+      : undefined
+    const saved = await saveViewChange({
       id: view.id,
       workspaceId,
       type: view.type,
       title: view.title,
       pane: view.pane ?? 'center',
       position: view.position ?? 0,
-      baseState: viewStateRecord(previous?.state ?? view.state),
+      baseState: viewStateRecord(previous?.state ?? live?.state ?? view.state),
       nextState: viewStateRecord(next),
-      updatedAt: previous?.updated_at ?? view.updated_at,
+      updatedAt: previous?.updated_at ?? live?.updated_at ?? view.updated_at,
       previous: previous
         ? {
             type: previous.type,
@@ -1164,6 +1168,23 @@ export function Shell() {
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
     })
+    const surface = workspaceRef.current
+    if (!surface || surface.id !== workspaceId) return
+    const mergedState = freeObject(saved.state)
+    const views = viewRows(surface.views).map((item) => (
+      item.id === view.id ? { ...item, state: mergedState, updated_at: saved.updated_at } : item
+    ))
+    const nextSurface = {
+      ...surface,
+      views: views.map((item) => ({
+        ...item,
+        pane: item.pane ?? 'center',
+        position: item.position ?? 0,
+        state: freeObject(item.state),
+      })),
+    }
+    workspaceRef.current = nextSurface
+    queryClient.setQueryData(['workspace', workspaceId], nextSurface)
   }
   const viewKeySaver = useRef<ReturnType<typeof createViewKeySaver> | null>(null)
   if (!viewKeySaver.current) {
