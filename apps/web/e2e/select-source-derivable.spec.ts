@@ -128,7 +128,7 @@ async function expectRowsOrEmpty(target: Locator) {
     .not.toBe('blank')
 }
 
-type SourceState = { kind?: string; viewId?: string; selection?: string; linkType?: string }
+type SourceState = { kind?: string; viewId?: string; selection?: string; linkType?: string; objectIds?: string[] }
 
 async function waitForSourceState(
   page: Page,
