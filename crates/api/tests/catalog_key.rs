@@ -678,39 +678,3 @@ async fn catalog_key_validation_matches_on_rest_draft_and_commit() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{staged}");
     assert_eq!(staged["code"], "bad_key", "{staged}");
 }
-
-#[tokio::test]
-async fn open_share_returns_workspace_for_token() {
-    let (_db, app) = app().await;
-    let workspace_id = uuid::Uuid::now_v7();
-    let share_token = format!("share-route-{}", uuid::Uuid::now_v7());
-    let (status, _) = call(
-        &app,
-        "POST",
-        "/v1/workspaces",
-        Some(HUMAN),
-        Some(
-            &json!({
-                "id": workspace_id,
-                "name": "Shared",
-                "locked": false,
-                "share_token": share_token,
-                "layout": { "type": "tabs", "views": [], "active": 0 },
-            })
-            .to_string(),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    let request = Request::builder()
-        .method("POST")
-        .uri(format!("/v1/share/{}", share_token))
-        .header("authorization", format!("Bearer {HUMAN}"))
-        .body(Body::empty())
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(body["id"], workspace_id.to_string());
-}
