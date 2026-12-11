@@ -71,11 +71,13 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
 
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
-  const tab = page.locator('nav.tabs button.tab').filter({ hasText: workspaceName }).first()
+  const tab = page.locator('nav.tabs button.tab', { hasText: workspaceName })
   await expect(tab).toBeVisible({ timeout: 60_000 })
   await tab.click()
-  const table = paneWithTab(page, 'Item articles').getByTestId('object-table')
-  await expect(table).toBeVisible({ timeout: 30_000 })
+  await expect(tab).toHaveClass(/active/)
+  const articles = page.locator(`[data-pane="${articlesId}"]`)
+  const table = articles.getByTestId('object-table').first()
+  await expect(table).toBeVisible({ timeout: 60_000 })
 
   const key = `ROW377-${stamp}`
   const create = page.waitForResponse(
@@ -84,7 +86,7 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
       && response.url().includes('/v1/catalogs/item/objects')
       && response.ok(),
   )
-  await table.getByTestId('table-add-row').click()
+  await articles.getByTestId('table-add-row').click()
   const dialog = page.getByTestId('new-object')
   await expect(dialog).toBeVisible()
   await dialog.getByTestId('new-number').fill(key)
@@ -101,6 +103,7 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   expect(inProduct.ok()).toBeTruthy()
   const productHits = (await inProduct.json()) as { hits?: Array<{ number?: string }> }
   expect(productHits.hits?.some((row) => row.number === key)).toBe(false)
+  await page.request.delete(`/v1/workspaces/${workspaceId}`)
 })
 
 test('the proposal list paginates and shows how many are visible', async ({ page }) => {
