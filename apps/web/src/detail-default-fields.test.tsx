@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Json } from './api'
 import { resetObjectWriteState } from './object-write'
 import { TooltipProvider } from './components/ui/tooltip'
+import { bindCatalog } from './catalog-scope'
 import { ObjectDetail, type PanesSession } from './panes'
 
 const mock = vi.hoisted(() => {
@@ -73,6 +74,7 @@ function detailApi(path: string) {
 }
 
 beforeEach(() => {
+  bindCatalog('product')
   resetObjectWriteState()
   mock.use(detailApi)
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ owners: {}, origin: null })))

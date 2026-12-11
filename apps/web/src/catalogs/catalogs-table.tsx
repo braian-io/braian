@@ -284,6 +284,17 @@ export function CatalogsTable() {
         })}
         editRequest={editRequest}
         onEditRequestHandled={() => setEditRequest(null)}
+        onCancelEdit={({ rowId }) => {
+          const row = displayRows.find((item) => item.id === rowId)
+          if (!row || !isNew(row)) return
+          setDraftRows((current) => {
+            if (!(rowId in current)) return current
+            const next = { ...current }
+            delete next[rowId]
+            return next
+          })
+          if (activeRowId === rowId) setActiveRowId(null)
+        }}
         saveCell={async (row) => {
           setMessage(null)
           try {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { Button } from './components/ui/button'
 import { copy } from './i18n'
 import {
@@ -20,13 +21,23 @@ export function emitModelLiveEvent(raw: string) {
 }
 
 async function fetchLatestModelRevision(): Promise<number | undefined> {
-  const body = (await api.get('/v1/definitions')) as Json
+  const catalogKey = activeCatalog()
+  if (!catalogKey) return undefined
+  const body = (await inCatalog(catalogKey, () => api.get('/v1/definitions'))) as Json
   return modelRevisionFromDefinitions(body)
 }
 
 export async function reloadCommittedModelDefinitions(queryClient: ReturnType<typeof useQueryClient>) {
-  await queryClient.fetchQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
-  await queryClient.fetchQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const catalogKey = activeCatalog()
+  if (!catalogKey) return
+  await queryClient.fetchQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+  })
+  await queryClient.fetchQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+  })
   window.dispatchEvent(new Event(MODEL_RELOADED_EVENT))
 }
 

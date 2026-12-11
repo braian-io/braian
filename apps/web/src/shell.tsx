@@ -116,6 +116,8 @@ import {
 import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
+import { requestDetailFieldFlush } from './detail-autosave'
+import { cachedDefinitions, loadDefinitions } from './definitions-cache'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
@@ -149,7 +151,7 @@ import {
   treeSelectedGroup,
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
-import { bindCatalog, catalogKeyOf, inCatalog, workspaceCatalogRef } from './catalog-scope'
+import { activeCatalog, bindCatalog, catalogKeyOf, inCatalog, isTypeId, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey, useCatalogNamesById, useCatalogsQuery } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
@@ -492,6 +494,7 @@ export function Shell() {
   const placeOverride = useRef<Place | undefined>(undefined)
   const loadedFor = useRef('')
   const applyRef = useRef<(name: string, args: Record<string, unknown>) => void>(() => {})
+  const commitDocRef = useRef<(next: LayoutDoc) => void>(() => {})
   const openTypeViewRef = useRef<(typeId: string) => void>(() => {})
   const openStructureViewRef = useRef<(structureKey: string, placement?: { zone: 'center' | 'right'; target?: string }) => void>(() => {})
   const showEntityTypeFromTreeRef = useRef<(typeId: string, treeViewId: string) => Promise<void>>(async () => undefined)
@@ -621,7 +624,8 @@ export function Shell() {
   const workspaceRows = (workspaces.data?.workspaces ?? []) as Array<{ id: string; catalog?: unknown }>
   const catalogSource = workspaceRows.find((row) => row.id === workspaceId) ?? workspaceRows[0]
   const shellCatalogKey = catalogKeyOf(null, workspaceCatalogRef(catalogSource), catalogIdToKey)
-  bindCatalog(shellCatalogKey)
+  const urlCatalogKey = parseUrlState(search).catalog ?? ''
+  bindCatalog(urlCatalogKey || shellCatalogKey)
   const defs = useQuery({
     queryKey: ['definitions', shellCatalogKey],
     queryFn: () => inCatalog(shellCatalogKey, () => api.get('/v1/definitions')),
@@ -647,6 +651,7 @@ export function Shell() {
 
   const requestWorkspaceChange = useCallback((id: string) => {
     if (!id || id === workspaceIdRef.current) return
+    requestDetailFieldFlush()
     tryModelTableLeave(() => setWorkspaceId(id))
   }, [])
 
@@ -666,10 +671,22 @@ export function Shell() {
   useEffect(() => {
     const user = me.data?.user_id ?? ''
     if (!user || orderedWorkspaces.length === 0) return
+    const named = orderedWorkspaces.map((item) => ({
+      id: item.id,
+      label: workspaceDisplayName(item.name, item.share_token),
+    }))
+    const urlWs = parseUrlState(search).ws
+    if (urlWs) {
+      const fromUrl = resolvePublicToken(named, urlWs)
+      if (fromUrl) {
+        if (workspaceId === null) setWorkspaceId(fromUrl)
+        return
+      }
+    }
     const stored = readActiveWorkspaceId(user)
     const next = resolveActiveWorkspaceId(orderedWorkspaces, workspaceId, stored)
     if (next && next !== workspaceId) setWorkspaceId(next)
-  }, [orderedWorkspaces, workspaceId, me.data?.user_id])
+  }, [orderedWorkspaces, workspaceId, me.data?.user_id, search])
 
   useEffect(() => {
     const user = me.data?.user_id ?? ''
@@ -1075,7 +1092,7 @@ export function Shell() {
       const id = objectIdFromLive(event.data)
       if (id) flashObject(id)
       onImportLive(event.data)
-      const sentence = humanizeLive(event.data, singularFromLive(event.data, queryClient.getQueryData<Json>(['definitions'])))
+      const sentence = humanizeLive(event.data, singularFromLive(event.data, cachedDefinitions(queryClient)))
       if (sentence) push(sentence)
       if (importRefreshesObjects(event.data)) {
         void queryClient.invalidateQueries({ queryKey: ['objects'] })
@@ -1115,16 +1132,20 @@ export function Shell() {
   }
   const mergeViewRef = useRef<(view: View, workspaceId: string, next: Json, previous?: View) => Promise<void>>(async () => {})
   mergeViewRef.current = async (view, workspaceId, next, previous) => {
-    await saveViewChange({
+    const surfaceBefore = workspaceRef.current
+    const live = surfaceBefore?.id === workspaceId
+      ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
+      : undefined
+    const saved = await saveViewChange({
       id: view.id,
       workspaceId,
       type: view.type,
       title: view.title,
       pane: view.pane ?? 'center',
       position: view.position ?? 0,
-      baseState: viewStateRecord(previous?.state ?? view.state),
+      baseState: viewStateRecord(previous?.state ?? live?.state ?? view.state),
       nextState: viewStateRecord(next),
-      updatedAt: previous?.updated_at ?? view.updated_at,
+      updatedAt: previous?.updated_at ?? live?.updated_at ?? view.updated_at,
       previous: previous
         ? {
             type: previous.type,
@@ -1149,6 +1170,23 @@ export function Shell() {
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
     })
+    const surface = workspaceRef.current
+    if (!surface || surface.id !== workspaceId) return
+    const mergedState = freeObject(saved.state)
+    const views = viewRows(surface.views).map((item) => (
+      item.id === view.id ? { ...item, state: mergedState, updated_at: saved.updated_at } : item
+    ))
+    const nextSurface = {
+      ...surface,
+      views: views.map((item) => ({
+        ...item,
+        pane: item.pane ?? 'center',
+        position: item.position ?? 0,
+        state: freeObject(item.state),
+      })),
+    }
+    workspaceRef.current = nextSurface
+    queryClient.setQueryData(['workspace', workspaceId], nextSurface)
   }
   const viewKeySaver = useRef<ReturnType<typeof createViewKeySaver> | null>(null)
   if (!viewKeySaver.current) {
@@ -1191,6 +1229,7 @@ export function Shell() {
     const next = { ...surfaceNow, views }
     workspaceRef.current = next
     queryClient.setQueryData(['workspace', surfaceNow.id], next)
+    const current = viewRows(surfaceNow.views).find((item) => item.id === view.id)
     viewKeySaver.current.schedule(
       {
         id: view.id,
@@ -1199,7 +1238,7 @@ export function Shell() {
         title: view.title,
         pane: view.pane,
         position: view.position,
-        updatedAt: view.updated_at,
+        updatedAt: current?.updated_at ?? view.updated_at,
       },
       { selected_group: token },
     )
@@ -1308,6 +1347,7 @@ export function Shell() {
           const nextSurface = { ...surfaceNow, views: nextViews }
           workspaceRef.current = nextSurface
           queryClient.setQueryData(['workspace', surfaceNow.id], nextSurface)
+          const current = viewRows(nextSurface.views).find((item) => item.id === found.id)
           viewKeySaver.current?.schedule({
             id: found.id,
             workspaceId: surfaceNow.id,
@@ -1315,7 +1355,7 @@ export function Shell() {
             title: found.title,
             pane: found.pane ?? 'center',
             position: found.position ?? 0,
-            updatedAt: found.updated_at,
+            updatedAt: current?.updated_at ?? found.updated_at,
           }, { catalogOverride: { catalogId }, catalog: null })
           return
         }
@@ -1359,10 +1399,7 @@ export function Shell() {
       if (open) {
         const next = focusView(current, viewId)
         if (next.focus !== current.focus) holdObject(objectId)
-        if (next !== current) {
-          docRef.current = next
-          setDoc(next)
-        }
+        if (next !== current) commitDocRef.current(next)
       } else {
         holdObject(objectId)
         applyRef.current('ui.open_view', { id: viewId })
@@ -1370,79 +1407,81 @@ export function Shell() {
       dispatchUi('ui.select', { id: objectId, view: viewId })
     }
     const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent<{ objectId?: string | null; viewType?: string; typeKey?: string; typeId?: string }>).detail
-      const objectId = detail?.objectId ?? null
-      if (objectId) {
-        setObjectAllowDeleted(false)
-        setObjectId(objectId)
-      }
-      const surface = workspaceRef.current
-      const current = docRef.current
-      if (!surface || !current) return
-      const wanted = detail?.viewType || 'object_table'
-      const rows = viewRows(surface.views)
-      // A selection draft lives in the Selections view, so re-open it if the
-      // user closed the tab. Other draft links only focus a view already open.
-      if (wanted === 'assortment_list') {
-        const view = rows.find((item) => item.type === 'assortment_list')
-        if (!view) return
-        // Re-open the tab if it was closed. If it is already open, skip
-        // ui.open_view: that focuses the pane on the next frame and steals
-        // the name field in the selection draft.
-        if (layoutViews(current.layout).includes(view.id)) {
-          if (current.focus !== view.id) setDoc(focusView(current, view.id))
-        } else {
-          applyRef.current('ui.open_view', { id: view.id })
-        }
-        return
-      }
-      if (wanted !== 'object_table' || !objectId) {
-        const view = rows.find((item) => item.type === wanted) ?? rows.find((item) => item.type === 'object_table')
-        if (view) setDoc(focusView(current, view.id))
-        return
-      }
-      const hinted = { id: detail?.typeId, key: detail?.typeKey }
-      const focusMatchedTable = (
-        surfaceNow: NonNullable<typeof workspaceRef.current>,
-        docNow: NonNullable<typeof docRef.current>,
-        type: { id: string; key: string },
-      ) => {
-        const openIds = layoutViews(docNow.layout)
-        const match = objectTableForTypeToken(viewRows(surfaceNow.views), type, openIds)
-        if (match && openIds.includes(match.id)) {
-          focusTable(match.id, objectId)
-          return true
-        }
-        if (match) {
-          holdObject(objectId)
-          applyRef.current('ui.open_view', { id: match.id })
-          dispatchUi('ui.select', { id: objectId, view: match.id })
-          return true
-        }
-        const typeId = type.id || typeNames(queryClient.getQueryData<Json>(['definitions'])).find((item) => item.key === type.key)?.id
-        if (!typeId) return false
-        holdObject(objectId)
-        openTypeViewRef.current(typeId)
-        return true
-      }
-      const defsNow = () => queryClient.getQueryData<Json>(['definitions'])
-      const cached = queryClient.getQueryData<Json>(['object', objectId])
-      const known = draftTypeRef(cached, hinted, typeNames(defsNow()))
-      // Focus before the click returns when the type is already known. A later
-      // layout change lands during the dock animation and covers Detail's Save.
-      if (known && focusMatchedTable(surface, current, known)) return
       void (async () => {
-        try {
-          const body = await api.get('/v1/objects/{id}', { params: { path: { id: objectId } } })
-          queryClient.setQueryData(['object', objectId], body)
-          const type = draftTypeRef(body, hinted, typeNames(defsNow()))
-          const surfaceNow = workspaceRef.current
-          const docNow = docRef.current
-          if (!surfaceNow || !docNow || !type) return
-          focusMatchedTable(surfaceNow, docNow, type)
-        } catch (reason) {
-          reportWriteError(reason)
+        const detail = (event as CustomEvent<{ objectId?: string | null; viewType?: string; typeKey?: string; typeId?: string }>).detail
+        const objectId = detail?.objectId ?? null
+        if (objectId) {
+          setObjectAllowDeleted(false)
+          setObjectId(objectId)
         }
+        const surface = workspaceRef.current
+        const current = docRef.current
+        if (!surface || !current) return
+        const wanted = detail?.viewType || 'object_table'
+        const rows = viewRows(surface.views)
+        // A selection draft lives in the Selections view, so re-open it if the
+        // user closed the tab. Other draft links only focus a view already open.
+        if (wanted === 'assortment_list') {
+          const view = rows.find((item) => item.type === 'assortment_list')
+          if (!view) return
+          // Re-open the tab if it was closed. If it is already open, skip
+          // ui.open_view: that focuses the pane on the next frame and steals
+          // the name field in the selection draft.
+          if (layoutViews(current.layout).includes(view.id)) {
+            if (current.focus !== view.id) commitDocRef.current(focusView(current, view.id))
+          } else {
+            applyRef.current('ui.open_view', { id: view.id })
+          }
+          return
+        }
+        if (wanted !== 'object_table' || !objectId) {
+          const view = rows.find((item) => item.type === wanted) ?? rows.find((item) => item.type === 'object_table')
+          if (view) commitDocRef.current(focusView(current, view.id))
+          return
+        }
+        const catalogKey = activeCatalog() || urlCatalogKey || shellCatalogKey
+        const defs = await loadDefinitions(queryClient, catalogKey)
+        const types = typeNames(defs)
+        const hinted = { id: detail?.typeId, key: detail?.typeKey }
+        const focusMatchedTable = (
+          surfaceNow: NonNullable<typeof workspaceRef.current>,
+          docNow: NonNullable<typeof docRef.current>,
+          type: { id: string; key: string },
+        ) => {
+          const openIds = layoutViews(docNow.layout)
+          const match = objectTableForTypeToken(viewRows(surfaceNow.views), type, openIds)
+          if (match && openIds.includes(match.id)) {
+            focusTable(match.id, objectId)
+            return true
+          }
+          if (match) {
+            holdObject(objectId)
+            applyRef.current('ui.open_view', { id: match.id })
+            dispatchUi('ui.select', { id: objectId, view: match.id })
+            return true
+          }
+          const typeId = type.id || types.find((item) => item.key === type.key)?.id
+          if (!typeId) return false
+          holdObject(objectId)
+          openTypeViewRef.current(typeId)
+          return true
+        }
+        const cached = queryClient.getQueryData<Json>(['object', objectId])
+        let known = draftTypeRef(cached, hinted, types)
+        if (!known && objectId) {
+          try {
+            const body = await api.get('/v1/objects/{id}', { params: { path: { id: objectId } } })
+            queryClient.setQueryData(['object', objectId], body)
+            known = draftTypeRef(body, hinted, types)
+          } catch (reason) {
+            reportWriteError(reason)
+            return
+          }
+        }
+        const surfaceNow = workspaceRef.current
+        const docNow = docRef.current
+        if (!surfaceNow || !docNow || !known) return
+        focusMatchedTable(surfaceNow, docNow, known)
       })()
     }
     window.addEventListener('braian-open-draft', onOpen)
@@ -1511,7 +1550,14 @@ export function Shell() {
         const serverHasPersonal = Boolean(server.document)
         setPersonalGate({ workspaceId, document: serverDoc })
         // An explicit edit landed while the personal document was in flight.
-        if (sharedLayoutDirtyRef.current) return
+        if (sharedLayoutDirtyRef.current) {
+          layoutBaseUpdatedAt.current = server.updated_at ?? null
+          layoutBaseDoc.current = serverDoc
+          layoutVersioned.current = true
+          layoutBaseReady.current = true
+          if (dirtyRef.current) setLayoutSaveKick((value) => value + 1)
+          return
+        }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
         if (!serverHasPersonal) {
@@ -1846,6 +1892,32 @@ export function Shell() {
     takeQueuedOpenTypeView()
     openTypeViewRef.current(typeId)
   }, [workspace.data, workspaceId, doc])
+
+  useEffect(() => {
+    const surface = workspace.data
+    if (!doc || !surface || surface.id !== workspaceId) return
+    const workspaceType = typeKeyFromShare(surface.share_token)
+    if (!workspaceType) return
+    const namedViews = viewRows(surface.views).map((view) => ({ id: view.id, label: view.title }))
+    const urlViewToken = parseUrlState(search).view
+    if (urlViewToken && resolvePublicToken(namedViews, urlViewToken)) return
+    const views = viewRows(surface.views)
+    const focused = views.find((view) => view.id === doc.focus)
+    if (focused?.type !== 'agent') return
+    const primary = views.find((view) => {
+      if (view.type !== 'object_table') return false
+      const source = view.state?.source as { kind?: string } | undefined
+      if (source?.kind === 'peer') return false
+      const token = String(view.state?.type_key ?? '')
+      return token === workspaceType || (!isTypeId(token) && token.length > 0 && token === workspaceType)
+    }) ?? views.find((view) => {
+      if (view.type !== 'object_table') return false
+      const source = view.state?.source as { kind?: string } | undefined
+      return source?.kind !== 'peer'
+    })
+    if (!primary || primary.id === doc.focus) return
+    applyRef.current('ui.open_view', { id: primary.id })
+  }, [workspaceId, workspace.data, doc, search])
 
   useEffect(() => {
     const surface = workspace.data
@@ -2335,11 +2407,14 @@ export function Shell() {
       return view?.type === 'structure_tree'
     })
     if (layoutFlushHeld()) {
-      docRef.current = next
-      setDoc(next)
-      openLayoutViewsRef.current = nextOpen
-      for (const treeId of addedTrees) void autoLinkStructureTreeRef.current(treeId)
-      return
+      if (!viewingAgentRunId()) holdLayoutFlush(false)
+      else {
+        docRef.current = next
+        setDoc(next)
+        openLayoutViewsRef.current = nextOpen
+        for (const treeId of addedTrees) void autoLinkStructureTreeRef.current(treeId)
+        return
+      }
     }
     docRef.current = next
     dirtyRef.current = true
@@ -2364,10 +2439,14 @@ export function Shell() {
     }
     applyLayoutDoc(next)
   }
+  commitDocRef.current = commitDoc
   applyRef.current = (name, args) => {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
     if (!current || !workspace.data) return
+    if (name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
+      requestDetailFieldFlush()
+    }
     let nextArgs = args
     if ((name === 'open_view' || name === 'ui.open_view') && typeof args.entity === 'string') {
       const entity = args.entity
@@ -2495,7 +2574,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = queryClient.getQueryData<Json>(['definitions'])
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
       const types = typeNames(defs)
       const type = types.find((item) => item.id === typeId)
       if (!type || type.kind === 'link') return
@@ -2593,7 +2672,7 @@ export function Shell() {
       const surfaceNow = workspaceRef.current
       const docNow = docRef.current
       if (!surfaceNow || surfaceNow.locked || !docNow) return
-      const defs = queryClient.getQueryData<Json>(['definitions'])
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
       const types = typeNames(defs)
       const openIds = layoutViews(docNow.layout)
       const views = viewRows(surfaceNow.views)
@@ -2660,8 +2739,7 @@ export function Shell() {
     try {
     const surfaceNow = workspaceRef.current
     if (!surfaceNow || surfaceNow.locked) return
-    const defs = queryClient.getQueryData<Json>(['definitions'])
-    const types = typeNames(defs)
+    const wsCatalog = workspaceCatalogRef(surfaceNow)
     const focus = viewId || docRef.current?.focus
     let views: View[] = viewRows(surfaceNow.views)
     const target = (viewId
@@ -2669,6 +2747,10 @@ export function Shell() {
       : undefined)
       ?? (views.find((view) => view.id === focus && view.type === 'object_table')
         ?? views.find((view) => view.type === 'object_table'))
+    // Workspace-catalog definitions still name every type; peer wiring needs
+    // both the source and target table types in one projection.
+    const defs = await loadDefinitions(queryClient, shellCatalogKey)
+    const types = typeNames(defs)
     const source = views.find((view) => view.id === peerViewId)
     if (!target || !source || source.id === target.id) return
     if (isSourceLocked(target.state)) return
@@ -2682,7 +2764,14 @@ export function Shell() {
     const fallback = sourceBound && targetBound
       ? defaultPeerLinkType(sourceBound.id, targetBound.id, defs)
       : undefined
-    const nextState = applyPeerSource(target.state, source.id, kind, linkType || fallback)
+    const sourceRows = kind === 'row' ? readSelection(peerViewId) : []
+    const nextState = applyPeerSource(
+      target.state,
+      source.id,
+      kind,
+      linkType || fallback,
+      sourceRows.map((row) => row.id),
+    )
     const updated: View = { ...target, state: freeObject(nextState) }
     await mergeViewRef.current(target, surfaceNow.id, nextState)
     views = views.map((view) => (view.id === updated.id ? updated : view))
@@ -2727,6 +2816,20 @@ export function Shell() {
         }
       }
       const views = viewRows(surfaceNow.views)
+      const openIds = new Set(layoutViews(docNow.layout))
+      const openAgentView = views.find((view) => view.type === 'agent' && openIds.has(view.id))
+      if (openAgentView && !pinnedContext) {
+        const runId = String(openAgentView.state.run_id ?? '')
+        if (runId) {
+          openAgentRunRef.current({
+            id: runId,
+            title: openAgentView.title,
+            view_id: openAgentView.id,
+            tab_open: true,
+          })
+          return
+        }
+      }
       const context = pinnedContext ?? readUiContext()
       const picked = pinnedContext
         ? null
@@ -3031,7 +3134,7 @@ export function Shell() {
       announce(copy.workspaceOpeningWhenReady)
       return
     }
-    const defs = queryClient.getQueryData<Json>(['definitions'])
+    const defs = cachedDefinitions(queryClient)
     void (async () => {
       try {
         let views: View[] = viewRows(surfaceNow.views)
@@ -3126,10 +3229,11 @@ export function Shell() {
       return
     }
     clearQueuedOpenTypeView()
-    const type = typeNames(queryClient.getQueryData<Json>(['definitions'])).find((item) => item.id === typeId)
-    if (!type || type.kind === 'link') return
     void (async () => {
       try {
+      const defs = await loadDefinitions(queryClient, shellCatalogKey)
+      const type = typeNames(defs).find((item) => item.id === typeId)
+      if (!type || type.kind === 'link') return
       let views: View[] = viewRows(surfaceNow.views)
       let current = docRef.current
       const openIds = current ? layoutViews(current.layout) : []
@@ -3633,7 +3737,12 @@ type TreeEntry = {
 }
 
 export function StructureTree({ session, view }: { session: Session; view: View }) {
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const treeCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', treeCatalogKey],
+    queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(treeCatalogKey),
+  })
   const counts = useQuery({
     queryKey: ['group-counts'],
     queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),

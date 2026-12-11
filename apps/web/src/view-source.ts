@@ -4,7 +4,14 @@ import { copy } from './i18n'
 import { typeOfView, type TypeName } from './type-labels'
 
 export type PeerSelection = 'row' | 'node'
-export type PeerSourceRef = { kind: 'peer'; viewId: string; selection: PeerSelection; linkType?: string }
+export type PeerSourceRef = {
+  kind: 'peer'
+  viewId: string
+  selection: PeerSelection
+  linkType?: string
+  /** Row ids in the source view when the peer link was chosen (reload replay). */
+  objectIds?: string[]
+}
 
 export type SourcePin =
   | { selection: 'node'; structureKey: string; groupKey: string; caption?: string }
@@ -106,8 +113,12 @@ export function applyPeerSource(
   viewId: string,
   selection: PeerSelection,
   linkType?: string,
+  objectIds?: readonly string[],
 ): Json {
   const base = stripSourceLock(state)
+  const ids = selection === 'row'
+    ? [...new Set((objectIds ?? []).map(String).filter(Boolean))]
+    : []
   return {
     ...base,
     source: {
@@ -115,6 +126,7 @@ export function applyPeerSource(
       viewId,
       selection,
       ...(linkType ? { linkType } : {}),
+      ...(ids.length > 0 ? { objectIds: ids } : {}),
     },
   }
 }
@@ -129,11 +141,15 @@ export function peerSourceOf(state: Json | undefined): PeerSourceRef | null {
   const viewId = typeof record.viewId === 'string' ? record.viewId : ''
   if (!viewId) return null
   const linkType = typeof record.linkType === 'string' && record.linkType ? record.linkType : undefined
+  const objectIds = record.selection === 'row' && Array.isArray(record.objectIds)
+    ? record.objectIds.map(String).filter(Boolean)
+    : undefined
   return {
     kind: 'peer',
     viewId,
     selection: record.selection === 'node' ? 'node' : 'row',
     ...(linkType ? { linkType } : {}),
+    ...(objectIds && objectIds.length > 0 ? { objectIds } : {}),
   }
 }
 

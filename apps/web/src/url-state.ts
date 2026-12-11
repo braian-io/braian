@@ -88,7 +88,7 @@ export function useUrlStateSync(input: {
   state: UrlStateValues
   ready: boolean
   valid: UrlStateValidity
-  /** Views already in the layout. On first load these are not opened again. */
+  /** When true, a view token is already in the layout (skip re-open on reload). */
   viewOpen?: (id: string) => boolean
   /** A resolution-driven write (for example a renamed key) replaces. */
   forceReplace?: boolean
@@ -162,15 +162,17 @@ export function useUrlStateSync(input: {
       if ((param === 'view' || param === 'catalog') && waitingForWorkspace) continue
       // Reload restores the layout and its active view from storage. Re-opening
       // a view that is already open would remount its table and reload column
-      // prefs; a stale URL view must not do that on first load.
+      // prefs. Still apply the URL view token when it names a different focus
+      // than persisted state (direct links beat last session).
+      const stateKey = VALUE_KEY[param]
       if (param === 'view' && !synced.current && viewOpenRef.current?.(value)) {
+        if (state[stateKey] !== value) changes[stateKey] = value
         pending.current.delete(param)
         continue
       }
       // A router write can lag behind fast table arrows. Do not pin a stale object
       // token from the URL while the outgoing navigation is still in flight.
       if (param === 'object' && navigationInFlight.current) continue
-      const stateKey = VALUE_KEY[param]
       if (state[stateKey] !== value) changes[stateKey] = value
       pending.current.delete(param)
     }

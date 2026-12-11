@@ -50,6 +50,8 @@ test.describe('detail field description tooltip and language tag alignment', () 
       hadDescription = original.trim().length > 0
 
       await stageAndSave(page, [{ op: 'update_attribute', key: 'ingredients', description: ingredientsHelp }])
+      await page.reload()
+      await expect(page.getByTestId('workspace')).toBeVisible()
       await openProductDetail(page)
 
       const detail = page.getByTestId('object-detail')

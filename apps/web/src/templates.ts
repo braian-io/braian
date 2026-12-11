@@ -1,4 +1,5 @@
 import { api, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { copy } from './i18n'
 import { splitPair, tabGroup, type Node } from './layout'
 import { typeNames, type TypeName } from './type-labels'
@@ -184,7 +185,9 @@ async function withTypeDefinitions(template: WorkspaceTemplate): Promise<Workspa
   if (!template.id.startsWith('type:')) return template
   const key = template.id.slice('type:'.length)
   try {
-    const defs = await api.get('/v1/definitions')
+    const catalogKey = activeCatalog()
+    if (!catalogKey) return template
+    const defs = await inCatalog(catalogKey, () => api.get('/v1/definitions'))
     const type = typeNames(defs, 'en').find((item) => item.key === key)
     return type ? typeWorkspaceTemplate(type, defs) : template
   } catch {

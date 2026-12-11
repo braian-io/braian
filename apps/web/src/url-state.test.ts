@@ -255,17 +255,15 @@ describe('URL sync', () => {
     expect(hook.apply).not.toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'gone' }))
   })
 
-  it('does not reopen a view that is already open on first load', () => {
+  it('focuses an open view from the URL without reopening it on first load', () => {
     const { navigate, apply } = setup({
       search: { ws: 'w1', view: 'v2', catalog: 'master' },
       state: base,
       viewOpen: (id) => id === 'v2',
     })
-    expect(apply).not.toHaveBeenCalled()
-    expect(navigate).toHaveBeenCalledWith({
-      search: { ws: 'w1', view: 'v1', catalog: 'master' },
-      replace: true,
-    })
+    expect(apply).toHaveBeenCalledWith({ viewId: 'v2' })
+    navigate.mockClear()
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('does not push history for state that came from the URL', () => {

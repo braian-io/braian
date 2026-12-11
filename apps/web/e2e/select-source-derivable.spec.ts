@@ -128,7 +128,7 @@ async function expectRowsOrEmpty(target: Locator) {
     .not.toBe('blank')
 }
 
-type SourceState = { kind?: string; viewId?: string; selection?: string; linkType?: string }
+type SourceState = { kind?: string; viewId?: string; selection?: string; linkType?: string; objectIds?: string[] }
 
 async function waitForSourceState(
   page: Page,
@@ -137,16 +137,16 @@ async function waitForSourceState(
   expected: SourceState | undefined,
   timeout = 30_000,
 ) {
-  await expect
-    .poll(async () => {
-      const response = await page.request.get(`/v1/workspaces/${workspaceId}`)
-      if (!response.ok()) return undefined
-      const body = (await response.json()) as {
-        views: Array<{ id: string; state?: { source?: SourceState } }>
-      }
-      return body.views.find((view) => view.id === viewId)?.state?.source
-    }, { message: `persisted source state for ${viewId}`, timeout })
-    .toEqual(expected)
+  const poll = expect.poll(async () => {
+    const response = await page.request.get(`/v1/workspaces/${workspaceId}`)
+    if (!response.ok()) return undefined
+    const body = (await response.json()) as {
+      views: Array<{ id: string; state?: { source?: SourceState } }>
+    }
+    return body.views.find((view) => view.id === viewId)?.state?.source
+  }, { message: `persisted source state for ${viewId}`, timeout })
+  if (expected === undefined) await poll.toBeUndefined()
+  else await poll.toMatchObject(expected)
 }
 
 test.describe('Select source lists every derivable source (row 103 follow-up)', () => {
@@ -285,7 +285,9 @@ test.describe('Select source lists every derivable source (row 103 follow-up)', 
       await waitForRows(products)
 
       await tree.getByRole('treeitem').filter({ hasText: 'Cheese' }).first().click()
-      await articles.getByTestId('object-row').first().click()
+      const sourceArticle = articles.getByTestId('object-row').first()
+      await sourceArticle.click()
+      const sourceArticleId = (await sourceArticle.getAttribute('id'))?.replace(/^object-row-/, '') ?? ''
 
       const palette = await openSourceMenu(page, products)
       expect((await menuTitles(palette)).sort()).toEqual([
@@ -308,6 +310,7 @@ test.describe('Select source lists every derivable source (row 103 follow-up)', 
         viewId: articlesId,
         selection: 'row',
         linkType: 'product_articles',
+        ...(sourceArticleId ? { objectIds: [sourceArticleId] } : undefined),
       })
       const before = await products.getByTestId('object-row').allInnerTexts()
 

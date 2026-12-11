@@ -10,7 +10,7 @@ import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './wri
 import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
-import { catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -68,6 +68,7 @@ import { assortmentDisplayName, jobTypeDisplayTitle } from './demo-labels'
 import { onFlash } from './flash'
 import { GraphMap } from './graph-map'
 import { exportPayload, runExport, saveWorkbook } from './export'
+import { openImport } from './import/controller'
 import { diffLines, historyWho, isCreate, proposedValues, relativeTime, sourceLabel, suggestionLines, valuesFromKept, type DiffLine } from './field-diff'
 import { formatCount, formatMeasure, formatMeasureEditNumber, formatMeasureStorageNumber, formatTimestamp, parseDecimalInput } from './format'
 import { PathMenu, type ListedPath } from './path-picker'
@@ -205,6 +206,7 @@ import { LinkSections } from './link-section'
 import { DetailMeta } from './detail-meta'
 import { applicableDetailKeys, splitDetailKeys } from './detail-fields'
 import { DetailFieldDraftHost, type DetailFieldDraftHandle } from './detail-field-draft'
+import { DETAIL_FLUSH_EVENT } from './detail-autosave'
 import { DetailCommitText } from './detail-commit-text'
 import { validateDetailField } from './detail-field-validate'
 import { DetailNumberMeasureField } from './detail-number-measure-field'
@@ -774,9 +776,26 @@ export function ObjectTable({
     ? { structureKey: sourcePin.structureKey, groupKey: sourcePin.groupKey }
     : null
   const peerNode = sourceLocked ? pinnedPeerNode : livePeerNode
+  const markedPeerRow = useSyncExternalStore(
+    subscribeUiSelections,
+    () => readMarkedSelection(),
+    () => readMarkedSelection(),
+  )
+  const storedPeerRows = peerSource?.selection === 'row' && (peerSource.objectIds?.length ?? 0) > 0
+    ? peerSource.objectIds!.map((id) => ({ id, key: '', name: '', type: '' }))
+    : []
+  const reloadPeerRows = peerRows.length > 0
+    ? peerRows
+    : storedPeerRows.length > 0
+      ? storedPeerRows
+      : (!markedPeerRow?.id || !peerSource || peerSource.selection !== 'row'
+          ? peerRows
+          : (markedPeerRow.type === peerSourceTypeId || markedPeerRow.type === peerSourceTypeKey
+              ? [markedPeerRow]
+              : peerRows))
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
-    : peerRows
+    : reloadPeerRows
   const sourceTypeKey = peerSourceView
     ? (typeOfView(peerSourceView, typeNames(baseDefs.data, uiLanguage))?.key
       ?? typeOfView(peerSourceView, names)?.key
@@ -943,11 +962,13 @@ export function ObjectTable({
     window.addEventListener(SELECTION_APPLIED_EVENT, onApply)
     return () => window.removeEventListener(SELECTION_APPLIED_EVENT, onApply)
   }, [applySavedSelection, typeKey, bound?.id])
+  const typeIdForPaths = bound?.id || (isTypeId(storedTypeToken) ? storedTypeToken : '')
   const attributePaths = useQuery({
-    queryKey: ['attribute-paths', typeKey],
+    queryKey: ['attribute-paths', catalogKey, typeIdForPaths],
     queryFn: () =>
-      api.get('/v1/types/{id}/attribute-paths', { params: { path: { id: typeKey } } }),
-    enabled: Boolean(typeKey),
+      inCatalog(catalogKey, () =>
+        api.get('/v1/types/{id}/attribute-paths', { params: { path: { id: typeIdForPaths } } })),
+    enabled: Boolean(catalogReady && typeIdForPaths),
   })
   const systemColumns = attributePaths.data?.system_columns ?? []
 
@@ -955,7 +976,7 @@ export function ObjectTable({
   useEffect(() => {
     if (prefs.isPending || prefs.isFetching) return
     // Wait for system_columns when the type is known so injection uses the API allowlist.
-    if (typeKey && attributePaths.isPending) return
+    if (typeIdForPaths && attributePaths.isPending) return
     // Local edits and in-flight saves win over a refetch that landed mid-edit.
     if (prefsDirtyRef.current) return
     if (queryClient.isMutating({ mutationKey: columnPrefsMutationKey(view.id) }) > 0) return
@@ -2753,7 +2774,7 @@ export function ObjectTable({
     const proposal = (openProposals.byObject.get(row.id) ?? []).find(
       (item) => item.attribute === attribute && (item.language ?? '') === (language ?? ''),
     )
-    if (!proposal) return local
+    if (!proposal || proposal.stale) return local
     return {
       text: proposal.proposedText,
       drafted: true,
@@ -4389,7 +4410,12 @@ export function ClassAttributes({ session }: { session: PanesSession }) {
     },
     enabled: Boolean(session.objectId),
   })
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const classCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', classCatalogKey],
+    queryFn: () => inCatalog(classCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(classCatalogKey),
+  })
   const types = typeNames(defs.data, uiLanguage)
   const listed = session.listType ? types.find((item) => item.key === session.listType) : undefined
   if (!session.objectId || !object.data) {
@@ -4465,13 +4491,11 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     staleTime: objectQueryStaleTime(previewCached),
   })
   const objectCatalog = typeof object.data?.catalog === 'string' ? object.data.catalog : ''
-  // A peer from another catalog carries its catalog key. Until that key is
-  // known, Detail keeps the session definitions so the form can render.
+  const catalogForDefs = objectCatalog || activeCatalog()
   const defs = useQuery({
-    queryKey: objectCatalog ? ['definitions', objectCatalog] : ['definitions'],
-    queryFn: () => objectCatalog
-      ? inCatalog(objectCatalog, () => api.get('/v1/definitions'))
-      : api.get('/v1/definitions'),
+    queryKey: ['definitions', catalogForDefs],
+    queryFn: () => inCatalog(catalogForDefs, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogForDefs),
   })
   const pendingSuggestions = usePendingSuggestionCounts()
   const drafts = useSyncExternalStore(subscribeObjectDrafts, getObjectDraftSnapshot, getObjectDraftSnapshot)
@@ -4503,6 +4527,17 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     return () => observer.disconnect()
   }, [session.objectId, object.data])
   useEffect(() => onFlash(setFlashId), [])
+  useEffect(() => {
+    const onFlush = () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && formRef.current?.contains(active)) {
+        active.blur()
+      }
+      fieldDraftRef.current?.flush()
+    }
+    window.addEventListener(DETAIL_FLUSH_EVENT, onFlush)
+    return () => window.removeEventListener(DETAIL_FLUSH_EVENT, onFlush)
+  }, [])
   useEffect(() => {
     setError('')
     setFieldUi({})
@@ -4959,7 +4994,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
         if (event.key === 'Escape') {
           if (target.closest('[role="listbox"]')) return
           fieldDraftRef.current?.discard()
-          discardObjectDraft(session.objectId ?? '')
           return
         }
         if (index < 0) return
@@ -5518,7 +5552,12 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
   catalogKeys.forEach((key, index) => {
     defsByKey[key] = catalogDefs[index]?.data
   })
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const graphCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', graphCatalogKey],
+    queryFn: () => inCatalog(graphCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(graphCatalogKey),
+  })
   const stats = useQuery({
     queryKey: ['stats'],
     queryFn: () => api.get('/v1/stats'),
@@ -5574,7 +5613,12 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
 
 export function HistoryView({ session }: { session: PanesSession }) {
   const queryClient = useQueryClient()
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const historyCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', historyCatalogKey],
+    queryFn: () => inCatalog(historyCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(historyCatalogKey),
+  })
   const changes = useQuery({
     queryKey: ['history', session.objectId],
     queryFn: () => api.get('/v1/objects/{id}/changes', { params: { path: { id: session.objectId ?? '' } } }),
@@ -5829,6 +5873,7 @@ function renderValue(value: unknown, field: string, defs: Json | undefined): Rea
 }
 
 export function JobHistory({ view }: { view: PanesView }) {
+  const importFile = copy.importFile
   const types = useQuery({
     queryKey: ['job-types'],
     queryFn: () => api.get('/v1/job-types'),
@@ -5847,6 +5892,9 @@ export function JobHistory({ view }: { view: PanesView }) {
   return (
     <div data-testid="jobs">
       <div className="toolbar">
+        <Button type="button" variant="primary" data-testid="import-start" onClick={() => openImport()}>
+          {importFile}
+        </Button>
         {(types.data?.job_types ?? []).map((item) => (
           <Button key={String(item.key)} variant={item.key === key ? 'primary' : 'default'} onClick={() => setKey(String(item.key))}>
             {jobTypeDisplayTitle(String(item.title))}
@@ -5880,7 +5928,12 @@ export function ProposalView({ session }: { session: PanesSession }) {
     queryFn: () => api.get('/v1/proposals/{id}', { params: { path: { id: session.proposalId ?? '' } } }),
     enabled: Boolean(session.proposalId),
   })
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
+  const reviewCatalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', reviewCatalogKey],
+    queryFn: () => inCatalog(reviewCatalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(reviewCatalogKey),
+  })
   const [dropped, setDropped] = useState<string[]>([])
   const [error, setError] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -5914,11 +5967,19 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
   const loaded = useQueries({
     queries: objectRows.map((row) => ({
+      ...objectFetchQueryOptions(),
       queryKey: ['object', String(row.object_id)],
       queryFn: () => api.get('/v1/objects/{id}', { params: { path: { id: String(row.object_id) } } }),
+      retry: (failureCount: number, error: unknown) => !objectGone(error) && failureCount < 1,
     })),
   })
   const objects = new Map(objectRows.map((row, index) => [String(row.object_id), loaded[index]?.data]))
+  const deletedObjectIds = new Set(
+    objectRows.flatMap((row, index) => {
+      const error = loaded[index]?.error
+      return error && objectGone(error) ? [String(row.object_id)] : []
+    }),
+  )
   const loadingObjects = loaded.some((query) => query.isLoading)
   const accept = useMutation({
     mutationFn: (body: { rows: string[]; patches: Record<string, Json> }) =>
@@ -5988,6 +6049,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const proposalStale = Boolean(proposal.data?.stale)
   const hasPendingRows = rows.some((row) => row.status === 'pending')
   const proposalLoading = proposal.isPending
+  const targetsDeleted = deletedObjectIds.size > 0
   const discardDisabled = accept.isPending || discard.isPending || !hasPendingRows
   const droppedIds = new Set(dropped)
   const saveAll = () => {
@@ -6013,7 +6075,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
           rows={rows}
           loading={proposalLoading}
           stale={proposalStale && hasPendingRows}
-          saveDisabled={loadingObjects || accept.isPending || discard.isPending || proposalStale || !hasPendingRows}
+          saveDisabled={loadingObjects || accept.isPending || discard.isPending || proposalStale || !hasPendingRows || targetsDeleted}
           discardDisabled={discardDisabled}
           saveVariant={hasPendingRows ? 'primary' : 'default'}
           onSave={saveAll}
@@ -6039,11 +6101,16 @@ export function ProposalView({ session }: { session: PanesSession }) {
           ))}
         </ul>
       ) : null}
+      {targetsDeleted ? (
+        <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="proposal-target-deleted" />
+      ) : null}
       {rows.map((row) => (
         <SuggestionCard
           key={String(row.id)}
           row={row}
-          current={(objects.get(String(row.object_id))?.values as Json | undefined) ?? {}}
+          current={deletedObjectIds.has(String(row.object_id))
+            ? {}
+            : ((objects.get(String(row.object_id))?.values as Json | undefined) ?? {})}
           defs={defs.data}
           dropped={droppedIds}
           onToggle={(lineId) =>

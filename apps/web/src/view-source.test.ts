@@ -86,6 +86,15 @@ describe('peer source (Notion 103 PR 2)', () => {
     const next = applyPeerSource({ type_key: 'product', object_type: 't-product' }, 'view-articles', 'row')
     expect(next.source).toEqual({ kind: 'peer', viewId: 'view-articles', selection: 'row' })
     expect(peerSourceOf(next)).toEqual({ kind: 'peer', viewId: 'view-articles', selection: 'row' })
+
+    const withRows = applyPeerSource({}, 'view-articles', 'row', 'product_articles', ['a1', 'a1'])
+    expect(withRows.source).toEqual({
+      kind: 'peer',
+      viewId: 'view-articles',
+      selection: 'row',
+      linkType: 'product_articles',
+      objectIds: ['a1'],
+    })
   })
 
   it('stores an optional link type and reads old sources without one', () => {

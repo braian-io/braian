@@ -25,6 +25,8 @@ export const en = {
   catalogTypeRequired: 'Choose an object type for this catalog.',
   catalogKeyInvalid:
     'Use lowercase letters, digits, hyphens and underscores. The key must start with a letter or digit.',
+  catalogDetailPick: 'Select a catalog to see its key, type, and object count.',
+  catalogObjectCount: 'Objects',
   loginTitle: 'Sign in',
   email: 'Email',
   password: 'Password',

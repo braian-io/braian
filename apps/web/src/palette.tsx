@@ -318,12 +318,11 @@ export function CommandPalette({
   const frecency = useMemo(() => readFrecency(), [query, turns.length, frecencyTick])
   const paletteMemory = useMemo(() => readPaletteMemory(), [query, turns.length, frecencyTick])
 
+  const defsKey = catalogKey ?? ''
   const defs = useQuery({
-    queryKey: catalogKey ? ['definitions', catalogKey] : ['definitions'],
-    queryFn: () => catalogKey
-      ? inCatalog(catalogKey, () => api.get('/v1/definitions'))
-      : api.get('/v1/definitions'),
-    enabled: catalogKey === undefined || catalogKey.length > 0,
+    queryKey: ['definitions', defsKey],
+    queryFn: () => inCatalog(defsKey, () => api.get('/v1/definitions')),
+    enabled: defsKey.length > 0,
     staleTime: 60_000,
   })
   const workspaceType = session.workspaceType || session.listType || ''
@@ -614,6 +613,19 @@ export function CommandPalette({
     // Re-run when catalogs finish loading so the submenu is not stuck on the
     // master-only fallback from the first paint.
   }, [startSwitchCatalog, catalogOptions])
+
+  useEffect(() => {
+    if (!defs.data) return
+    setStack((current) => {
+      const top = current.at(-1)
+      if (!top || !isOpenStructureSubmenuFrame(top.label)) return current
+      const rows = openStructureSubmenuRows(defs.data)
+      if (top.rows.length === rows.length && top.rows.every((row, index) => row.id === rows[index]?.id)) {
+        return current
+      }
+      return [...current.slice(0, -1), { ...top, rows }]
+    })
+  }, [defs.data])
 
   const rootRows = withModelCommand(query, visibleRows(query, catalog, stack.length === 0 ? hits : [], frecency, Date.now(), paletteMemory, stack.length === 0 ? session.objectId : null))
   const frameRows = topFrame

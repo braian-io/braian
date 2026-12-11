@@ -172,6 +172,7 @@ const specs = [
   'e2e/detail-measure-skip-blur.spec.ts',
   'e2e/detail-measure-unchanged-format.spec.ts',
   'e2e/detail-autosave.spec.ts',
+  'e2e/click-test-k1-k5.spec.ts',
   'e2e/row211-new-from-template.spec.ts',
   'e2e/row213-open-view.spec.ts',
   'e2e/row213b-add-view-clone.spec.ts',

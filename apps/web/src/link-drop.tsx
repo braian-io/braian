@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { copy } from './i18n'
 import { linkCountNoun, linkEndLabel, type LinkHit } from './link-choices'
 import { LinkCreateDialog, type LinkEndpoint } from './link-create-dialog'
@@ -15,7 +16,13 @@ export { dispatchLinkDrop }
 /** One dialog for a drop on a row, a Detail link section, or “Link selected to…”. */
 export function LinkDropHost() {
   const queryClient = useQueryClient()
-  const defs = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions'), staleTime: 60_000 })
+  const catalogKey = activeCatalog()
+  const defs = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
+    staleTime: 60_000,
+  })
   const [drop, setDrop] = useState<LinkDropDetail | null>(null)
   const [picking, setPicking] = useState<LinkEndpoint[] | null>(null)
   useEffect(() => {

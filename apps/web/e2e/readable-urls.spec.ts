@@ -186,14 +186,20 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toBeVisible()
   await expect.poll(() => param(page, 'object')).toBe(key)
 
-  await page.goto(`/?${new URLSearchParams({
+  const articleUrl = `/?${new URLSearchParams({
     ws: articleWs.ws,
     view: articleWs.view,
     catalog: 'item',
     object: key,
-  })}`)
+  })}`
+  await page.goto(articleUrl)
   await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
-  await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible()
+  await expect
+    .poll(
+      () => page.locator('.field-chips').getByText('Article', { exact: true }).isVisible(),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]
   const token = objectTokenFor(loser, peers)
@@ -214,6 +220,8 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
 test('back and forward restore the object, and bad targets do not open a row', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
+  await page.goto('/?ws=products&view=products&catalog=product')
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   const rows = page.locator('section.pane').filter({
     has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }),

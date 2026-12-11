@@ -48,7 +48,7 @@ export function useReadableUrl(input: {
   applyWorkspace: (id: string) => void
   applyView: (id: string) => void
   applyCatalog: (id: string) => void
-  applyObject: (id: string) => void
+  applyObject: (id: string | null) => void
   listObjects?: ListObjects
   listObjectsByIdSuffix?: ListObjectsByIdSuffix
   /** Former name for `listObjectsByIdSuffix`, kept for callers/tests. */
@@ -58,6 +58,11 @@ export function useReadableUrl(input: {
   const catalogRows = catalogNames(catalogs.data)
   const catalogKey = catalogApiKey(input.catalogId, catalogs.data)
   const parsed = parseUrlState(input.search)
+  const parsedCatalog = parsed.catalog?.trim() ?? ''
+  const urlCatalogKey = parsedCatalog && (!catalogs.isSuccess || (catalogs.data ?? []).some((row) => row.key === parsedCatalog))
+    ? parsedCatalog
+    : ''
+  const lookupCatalogKey = urlCatalogKey || catalogKey
   const wsToken = publicToken(input.workspaces, input.workspaceId)
   const viewToken = publicToken(input.views, input.viewId)
   const catalogToken = publicToken(catalogRows, input.catalogId)
@@ -71,11 +76,11 @@ export function useReadableUrl(input: {
 
   const peerCatalogKeys = (catalogs.data ?? []).flatMap((row) => (row.key ? [row.key] : []))
   const peers = useQuery({
-    queryKey: ['url-object-peers', catalogKey, input.objectKey, peerCatalogKeys.join(',')],
-    enabled: Boolean(input.ready && input.objectKey && !input.objectTypeKey && catalogKey && catalogs.isSuccess),
+    queryKey: ['url-object-peers', lookupCatalogKey, input.objectKey, peerCatalogKeys.join(',')],
+    enabled: Boolean(input.ready && input.objectKey && !input.objectTypeKey && lookupCatalogKey && catalogs.isSuccess),
     queryFn: async () => {
       const list = input.listObjects ?? listObjectsWithKey
-      const keys = [catalogKey, ...peerCatalogKeys.filter((key) => key !== catalogKey)]
+      const keys = [lookupCatalogKey, ...peerCatalogKeys.filter((key) => key !== lookupCatalogKey)]
       const pages = await Promise.all(keys.map((key) => list(key, input.objectKey ?? '')))
       if (pages.some((page) => !page.complete)) return { rows: [], complete: false }
       return { rows: pages.flatMap((page) => page.rows), complete: true }
@@ -86,9 +91,9 @@ export function useReadableUrl(input: {
   // is the shortest unique id suffix, so fetch every keyless row that shares
   // the base 8-hex tail. A complete answer extends the suffix when needed.
   const keylessPeers = useQuery({
-    queryKey: ['url-keyless-peers', catalogKey, input.objectId],
-    enabled: Boolean(input.ready && input.objectId && input.objectLoaded && !input.objectKey && catalogKey),
-    queryFn: () => (listById ?? listObjectsByIdSuffix)(catalogKey, shortId(input.objectId ?? ''), null),
+    queryKey: ['url-keyless-peers', lookupCatalogKey, input.objectId],
+    enabled: Boolean(input.ready && input.objectId && input.objectLoaded && !input.objectKey && lookupCatalogKey),
+    queryFn: () => (listById ?? listObjectsByIdSuffix)(lookupCatalogKey, shortId(input.objectId ?? ''), null),
     staleTime: 5_000,
   })
   const emitted = emittedObjectToken(
@@ -101,7 +106,7 @@ export function useReadableUrl(input: {
   )
   const held = useRef<{ objectId: string; token: string } | null>(null)
   const heldScope = useRef<string | null>(null)
-  const objectScope = `${wsToken ?? ''}\u0000${catalogKey ?? ''}`
+  const objectScope = `${wsToken ?? ''}\u0000${lookupCatalogKey ?? ''}`
   if (heldScope.current !== objectScope) {
     held.current = null
     heldScope.current = objectScope
@@ -127,6 +132,8 @@ export function useReadableUrl(input: {
   const appliedObject = useRef<string | null>(null)
   const applyObjectRef = useRef(input.applyObject)
   applyObjectRef.current = input.applyObject
+  const objectIdRef = useRef(input.objectId)
+  objectIdRef.current = input.objectId
   const listRef = useRef(input.listObjects)
   listRef.current = input.listObjects
   const listByIdRef = useRef(listById)
@@ -162,7 +169,13 @@ export function useReadableUrl(input: {
     ws: wsToken,
     view: viewToken,
     catalog: catalogToken,
-  }, catalogs.isSuccess)
+  }, catalogs.isSuccess, lookupCatalogKey)
+  const urlCatalogType = urlCatalogKey
+    ? (() => {
+      const raw = (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)?.type_key ?? null
+      return raw && !isTypeId(raw) ? raw : null
+    })()
+    : null
   const urlObject = useUrlObjectMirror(hookObject)
 
   useUrlStateSync({
@@ -178,7 +191,15 @@ export function useReadableUrl(input: {
       workspace: (token) => resolvePublicToken(input.workspaces, token) != null,
       view: (token) => switchingWorkspace || resolvePublicToken(input.views, token) != null,
       catalog: (token) => switchingWorkspace || resolvePublicToken(catalogRows, token) != null,
-      object: (token) => switchingWorkspace || !failed.current.has(failureKey(catalogKey, urlViewTypeKey ?? input.objectTypeKey, token)),
+      object: (token) => switchingWorkspace || !failed.current.has(failureKey(
+        lookupCatalogKey,
+        objectLookupTypeFilter(
+          token,
+          lookupViewTypeKey(token, urlViewTypeKey ?? input.objectTypeKey, urlCatalogKey, urlCatalogType),
+          urlCatalogType,
+        ),
+        token,
+      )),
     },
     viewOpen: (token) => {
       if (switchingWorkspace) return false
@@ -204,6 +225,15 @@ export function useReadableUrl(input: {
       if (next.objectId) {
         appliedObject.current = null
         pinnedView.current = next.viewId ? resolvePublicToken(input.views, next.viewId) : null
+        // Drop a previous object only when the URL changes workspace, view, or
+        // catalog. Object-only updates (table row -> URL) must not blank detail.
+        const contextChange = Boolean(next.workspaceId || next.viewId || next.catalogId)
+        if (contextChange) {
+          for (const entry of [...failed.current]) {
+            if (entry.endsWith(`|${next.objectId}`)) failed.current.delete(entry)
+          }
+          if (objectIdRef.current) applyObjectRef.current(null)
+        }
         setPinned(next.objectId)
       }
     },
@@ -218,19 +248,33 @@ export function useReadableUrl(input: {
     // workspace/view/type context is still settling. A table that selects a
     // row in that window must not drop the URL object.
     resolving.current = true
-    if (!input.ready || !catalogs.isSuccess || !contextSettled || !catalogKey) return
+    if (!input.ready || !catalogs.isSuccess || !contextSettled || !lookupCatalogKey) return
     const token = pinned
-    const typeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
+    const tokenSplitEarly = splitObjectToken(token)
+    // Bare keys scoped by `catalog=` wait until that catalog row is in the list.
+    if (urlCatalogKey && !tokenSplitEarly?.short) {
+      const catalogRow = (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)
+      if (!catalogRow) return
+    }
+    const viewTypeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
+    // When the URL names a catalog, its type scopes a bare key even if table
+    // focus or detail follow still point at another type during hydration.
+    const typeKey = lookupViewTypeKey(token, viewTypeKey, urlCatalogKey, urlCatalogType)
     // A saved view stores the type id. Catalogs are bound by the key, so an id
     // is not a list filter and does not pick a catalog on its own.
-    const typeFilter = typeKey && !isTypeId(typeKey) ? typeKey : null
-    const scope = catalogKeyForType(catalogs.data, catalogKey, typeFilter)
-    const keys = [
-      scope,
-      ...(catalogs.data ?? []).flatMap((row) => (row.key && row.key !== scope ? [row.key] : [])),
-    ]
+    const typeFilter = objectLookupTypeFilter(token, typeKey, urlCatalogType)
+    const scope = urlCatalogKey
+      ? urlCatalogKey
+      : catalogKeyForType(catalogs.data, lookupCatalogKey, typeFilter)
+    const suffixToken = Boolean(splitObjectToken(token)?.short)
+    const keys = urlCatalogKey && !suffixToken
+      ? [scope]
+      : [
+        scope,
+        ...(catalogs.data ?? []).flatMap((row) => (row.key && row.key !== scope ? [row.key] : [])),
+      ]
     const seq = lookupSeq.current + 1
     lookupSeq.current = seq
     let cancel = false
@@ -299,7 +343,7 @@ export function useReadableUrl(input: {
       // Leave the pin. A later catalog, type, or token change runs the lookup again.
     })
     return () => { cancel = true }
-  }, [pinned, input.ready, catalogs.isSuccess, catalogs.data, contextSettled, catalogKey, input.objectTypeKey, urlViewTypeKey])
+  }, [pinned, input.ready, catalogs.isSuccess, catalogs.data, contextSettled, lookupCatalogKey, urlCatalogKey, urlCatalogType, input.objectTypeKey, urlViewTypeKey])
 
   useEffect(() => {
     if (!input.objectId) return
@@ -378,16 +422,41 @@ function contextsMatch(
   parsed: { ws?: string; view?: string; catalog?: string },
   current: { ws: string | null; view: string | null; catalog: string | null },
   catalogsReady: boolean,
+  catalogKey = '',
 ): boolean {
   if (!catalogsReady) return false
   if (parsed.ws && parsed.ws !== current.ws) return false
   if (parsed.view && parsed.view !== current.view) return false
-  if (parsed.catalog && parsed.catalog !== current.catalog) return false
+  if (parsed.catalog && parsed.catalog !== current.catalog && parsed.catalog !== catalogKey) return false
   return true
 }
 
 function failureKey(catalogKey: string, typeKey: string | null, token: string): string {
   return `${catalogKey}|${typeKey ?? ''}|${token}`
+}
+
+/**
+ * Type key passed to object lookup. A URL catalog (for example `item` → article)
+ * wins for bare keys so duplicate keys resolve to the catalog the URL names.
+ */
+export function lookupViewTypeKey(
+  token: string,
+  viewTypeKey: string | null,
+  urlCatalogKey: string,
+  urlCatalogType: string | null,
+): string | null {
+  if (urlCatalogKey && !splitObjectToken(token)?.short) return urlCatalogType ?? viewTypeKey
+  return viewTypeKey
+}
+
+/** Type filter for key lookup. A collision suffix already disambiguates; do not narrow the peer group. */
+export function objectLookupTypeFilter(
+  token: string,
+  typeKey: string | null,
+  catalogType: string | null,
+): string | null {
+  if (splitObjectToken(token)?.short) return null
+  return (typeKey && !isTypeId(typeKey) ? typeKey : null) ?? catalogType
 }
 
 export function catalogNames(rows: readonly CatalogListRow[] | undefined): NamedId[] {
