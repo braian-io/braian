@@ -2493,7 +2493,7 @@ async fn an_agent_proposal_stays_fresh_when_a_person_edits_a_different_field() {
         Some(HUMAN),
         &[("content-type", "application/json")],
         Some(
-            r#"{"type":"item","values":{"sku":"SKU-FIELD","active":true,"name":{"en":"Before"}}}"#,
+            r#"{"type":"item","values":{"sku":"SKU-FIELD","active":true,"name":{"en-GB":"Before"}}}"#,
         ),
     )
     .await;
@@ -2507,7 +2507,7 @@ async fn an_agent_proposal_stays_fresh_when_a_person_edits_a_different_field() {
         Some(AGENT),
         &[("content-type", "application/json")],
         Some(&format!(
-            r#"{{"title":"Name","rows":[{{"object_id":"{id}","type_key":"item","base_version":1,"patch":{{"values":{{"name":{{"en":"After"}}}}}}}}]}}"#
+            r#"{{"title":"Name","rows":[{{"object_id":"{id}","type_key":"item","base_version":1,"patch":{{"values":{{"name":{{"en-GB":"After"}}}}}}}}]}}"#
         )),
     )
     .await;
@@ -2559,7 +2559,7 @@ async fn an_agent_proposal_stays_fresh_when_a_person_edits_a_different_field() {
     .await;
     assert_eq!(status, StatusCode::OK, "{object}");
     assert_eq!(object["values"]["active"], false, "{object}");
-    assert_eq!(object["values"]["name"]["en"], "After", "{object}");
+    assert_eq!(object["values"]["name"]["en-GB"], "After", "{object}");
 }
 
 #[tokio::test]

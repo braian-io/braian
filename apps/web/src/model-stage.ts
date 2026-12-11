@@ -214,7 +214,17 @@ async function stageStructures(name: string, args: Json): Promise<unknown> {
       }
       if (stage.cancelled) throw cancelledError()
 
-      const draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+      let draft: unknown
+      try {
+        draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+      } catch (reason: unknown) {
+        if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
+          await api.post('/v1/model/draft/rebase')
+          draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+        } else {
+          throw reason
+        }
+      }
       const record = rememberStructures(draft, name, args)
       if (record) stagedStructures = [...stagedStructures.filter((item) => item.typeKey !== typeKey), record]
 
