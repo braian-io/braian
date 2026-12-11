@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogKeyForType } from './use-readable-url'
+import { catalogKeyForType, objectLookupTypeFilter } from './use-readable-url'
 
 describe('URL catalog object lookup', () => {
   const rows = [
@@ -14,6 +14,12 @@ describe('URL catalog object lookup', () => {
     const lookup = urlKey || workspaceKey
     expect(lookup).toBe('item')
     expect(catalogKeyForType(rows, lookup, 'article')).toBe('item')
+  })
+
+  it('does not type-filter a collision suffix token', () => {
+    expect(objectLookupTypeFilter('KEY~deadbeef', null, 'article')).toBeNull()
+    expect(objectLookupTypeFilter('KEY', null, 'article')).toBe('article')
+    expect(objectLookupTypeFilter('KEY', 'product', 'article')).toBe('product')
   })
 
   it('searches only the URL catalog for a bare key, not a suffix token', () => {

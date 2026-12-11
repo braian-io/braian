@@ -2747,10 +2747,9 @@ export function Shell() {
       : undefined)
       ?? (views.find((view) => view.id === focus && view.type === 'object_table')
         ?? views.find((view) => view.type === 'object_table'))
-    const defs = await loadDefinitions(
-      queryClient,
-      tableCatalogKey(target?.state, wsCatalog, catalogRows.data) || shellCatalogKey,
-    )
+    // Workspace-catalog definitions still name every type; peer wiring needs
+    // both the source and target table types in one projection.
+    const defs = await loadDefinitions(queryClient, shellCatalogKey)
     const types = typeNames(defs)
     const source = views.find((view) => view.id === peerViewId)
     if (!target || !source || source.id === target.id) return

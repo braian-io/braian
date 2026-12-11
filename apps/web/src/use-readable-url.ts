@@ -170,6 +170,12 @@ export function useReadableUrl(input: {
     view: viewToken,
     catalog: catalogToken,
   }, catalogs.isSuccess, lookupCatalogKey)
+  const urlCatalogType = urlCatalogKey
+    ? (() => {
+      const raw = (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)?.type_key ?? null
+      return raw && !isTypeId(raw) ? raw : null
+    })()
+    : null
   const urlObject = useUrlObjectMirror(hookObject)
 
   useUrlStateSync({
@@ -185,7 +191,11 @@ export function useReadableUrl(input: {
       workspace: (token) => resolvePublicToken(input.workspaces, token) != null,
       view: (token) => switchingWorkspace || resolvePublicToken(input.views, token) != null,
       catalog: (token) => switchingWorkspace || resolvePublicToken(catalogRows, token) != null,
-      object: (token) => switchingWorkspace || !failed.current.has(failureKey(lookupCatalogKey, urlViewTypeKey ?? input.objectTypeKey, token)),
+      object: (token) => switchingWorkspace || !failed.current.has(failureKey(
+        lookupCatalogKey,
+        objectLookupTypeFilter(token, urlViewTypeKey ?? input.objectTypeKey, urlCatalogType),
+        token,
+      )),
     },
     viewOpen: (token) => {
       if (switchingWorkspace) return false
@@ -239,13 +249,9 @@ export function useReadableUrl(input: {
     const typeKey = (pinnedView.current ? viewTypeRef.current?.(pinnedView.current) ?? null : null)
       ?? urlViewTypeKey
       ?? input.objectTypeKey
-    const catalogTypeRaw = urlCatalogKey
-      ? (catalogs.data ?? []).find((row) => row.key === urlCatalogKey)?.type_key ?? null
-      : null
-    const catalogType = catalogTypeRaw && !isTypeId(catalogTypeRaw) ? catalogTypeRaw : null
     // A saved view stores the type id. Catalogs are bound by the key, so an id
     // is not a list filter and does not pick a catalog on its own.
-    const typeFilter = (typeKey && !isTypeId(typeKey) ? typeKey : null) ?? catalogType
+    const typeFilter = objectLookupTypeFilter(token, typeKey, urlCatalogType)
     const scope = urlCatalogKey
       ? urlCatalogKey
       : catalogKeyForType(catalogs.data, lookupCatalogKey, typeFilter)
@@ -324,7 +330,7 @@ export function useReadableUrl(input: {
       // Leave the pin. A later catalog, type, or token change runs the lookup again.
     })
     return () => { cancel = true }
-  }, [pinned, input.ready, catalogs.isSuccess, catalogs.data, contextSettled, lookupCatalogKey, urlCatalogKey, input.objectTypeKey, urlViewTypeKey])
+  }, [pinned, input.ready, catalogs.isSuccess, catalogs.data, contextSettled, lookupCatalogKey, urlCatalogKey, urlCatalogType, input.objectTypeKey, urlViewTypeKey])
 
   useEffect(() => {
     if (!input.objectId) return
@@ -414,6 +420,16 @@ function contextsMatch(
 
 function failureKey(catalogKey: string, typeKey: string | null, token: string): string {
   return `${catalogKey}|${typeKey ?? ''}|${token}`
+}
+
+/** Type filter for key lookup. A collision suffix already disambiguates; do not narrow the peer group. */
+export function objectLookupTypeFilter(
+  token: string,
+  typeKey: string | null,
+  catalogType: string | null,
+): string | null {
+  if (splitObjectToken(token)?.short) return null
+  return (typeKey && !isTypeId(typeKey) ? typeKey : null) ?? catalogType
 }
 
 export function catalogNames(rows: readonly CatalogListRow[] | undefined): NamedId[] {

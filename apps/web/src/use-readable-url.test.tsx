@@ -233,6 +233,39 @@ describe('readable URL sync', () => {
     expect(hook.applyObject).not.toHaveBeenCalledWith(product)
   })
 
+  it('resolves a collision suffix without narrowing the peer group by catalog type', async () => {
+    const rows = [
+      { id: product, key: 'DUP' },
+      { id: article, key: 'DUP' },
+    ]
+    const token = objectTokenFor({ id: article, key: 'DUP' }, rows)
+    expect(token).toContain('~')
+    const list = vi.fn(async (catalog: string, key: string, typeKey?: string | null) => {
+      if (!typeKey && key === 'DUP') {
+        if (catalog === 'product') return page([{ id: product, key: 'DUP' }])
+        if (catalog === 'item') return page([{ id: article, key: 'DUP' }])
+      }
+      return page([])
+    })
+    const hook = setup({
+      ws: 'products',
+      view: 'products',
+      catalog: 'item',
+      object: token!,
+    }, list, async () => page([]), {
+      objectTypeKey: null,
+      viewTypeKey: () => null,
+      catalogId: '018f1000-0000-7000-8000-00000000c011',
+      catalogRows: [
+        { id: MASTER_CATALOG_ID, key: 'product', name: 'Product', type_key: 'product' },
+        { id: '018f1000-0000-7000-8000-00000000c011', key: 'item', name: 'Item', type_key: 'article' },
+      ],
+    })
+    await waitFor(() => expect(hook.applyObject).toHaveBeenCalledWith(article))
+    expect(list).toHaveBeenCalledWith('item', 'DUP', null)
+    expect(list).toHaveBeenCalledWith('product', 'DUP', null)
+  })
+
   it('opens a keyless row through its short id fallback', async () => {
     const link = '018f0000-0000-7000-8000-00000000abcd'
     const token = `~${shortId(link)}`
