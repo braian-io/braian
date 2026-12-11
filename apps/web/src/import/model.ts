@@ -152,6 +152,17 @@ export function targetForStored<T extends StoredTarget>(targets: T[], stored: st
   })
 }
 
+export function importTypeOptions(types: Array<{ key: string; label: string; id?: string }> | undefined) {
+  const byKey = new Map<string, { key: string; label: string; id?: string }>()
+  for (const item of types ?? []) {
+    const key = item.key?.trim()
+    if (!key || byKey.has(key)) continue
+    if (key.includes(':') || key.startsWith('model.') || key.startsWith('type:')) continue
+    byKey.set(key, item)
+  }
+  return [...byKey.values()].sort((left, right) => left.label.localeCompare(right.label) || left.key.localeCompare(right.key))
+}
+
 export function dedupedTargets<T extends { id: string; label: string }>(targets: T[]): T[] {
   const seen = new Set<string>()
   const out: T[] = []

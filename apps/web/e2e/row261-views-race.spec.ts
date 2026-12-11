@@ -5,7 +5,6 @@ import {
   PRODUCTS_VIEW_ID,
   PRODUCTS_WORKSPACE_ID,
   setProductsViewCatalogOverride,
-  storedProductsViewOverride,
 } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -54,7 +53,7 @@ test.afterEach(async ({ page }) => {
   }
 })
 
-test('rapid catalog switches keep the last view override after reload', async ({ page }) => {
+test('rapid catalog switches keep the last workspace catalog after reload', async ({ page }) => {
   await login(page)
   await setProductsViewCatalogOverride(page, null)
   await page.reload()
@@ -66,7 +65,15 @@ test('rapid catalog switches keep the last view override after reload', async ({
   await switchFocusedCatalog(page, /^Product\b/)
 
   await expect
-    .poll(async () => (await storedProductsViewOverride(page)).override, { timeout: 30_000 })
+    .poll(async () => {
+      const res = await page.evaluate(async (workspaceId) => {
+        const wsRes = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
+        if (!wsRes.ok) return null
+        const ws = (await wsRes.json()) as { catalog?: { catalogId?: string } }
+        return ws.catalog?.catalogId ?? null
+      }, PRODUCTS_WORKSPACE_ID)
+      return res
+    }, { timeout: 30_000 })
     .toBe(MASTER_CATALOG_ID)
 
   await page.reload()
@@ -77,15 +84,17 @@ test('rapid catalog switches keep the last view override after reload', async ({
     const res = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
     if (!res.ok) return { ok: false as const, status: res.status }
     const ws = await res.json() as {
+      catalog?: { catalogId?: string }
       views?: { id?: string; state?: { catalogOverride?: { catalogId?: string } | null } }[]
     }
     const view = (ws.views ?? []).find((row) => row.id === viewId)
     return {
       ok: true as const,
+      workspaceCatalog: ws.catalog?.catalogId ?? null,
       override: view?.state?.catalogOverride?.catalogId ?? null,
     }
   }, { workspaceId: PRODUCTS_WORKSPACE_ID, viewId: PRODUCTS_VIEW_ID })
 
-  expect(stored).toEqual({ ok: true, override: MASTER_CATALOG_ID })
+  expect(stored).toEqual({ ok: true, workspaceCatalog: MASTER_CATALOG_ID, override: null })
   await expect(page.locator('.pane.focused').getByTestId('view-source-label')).toHaveText('All Products · Food')
 })

@@ -7,7 +7,8 @@ import { ensureAskAgentCommandRunner, requestAskAgent } from './ask-agent'
 import { toast } from 'sonner'
 import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recordNumber, recordTitle, searchQuery, textValue, type Json } from './api'
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
-import { acknowledgeWriteError } from './write-status'
+import { acknowledgeWriteError, writeSettled } from './write-status'
+import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogsQuery } from './catalog-list'
@@ -460,6 +461,7 @@ export function ObjectTable({
   const draftSaving = useObjectDraftSaving()
   const openProposals = useOpenObjectProposals()
   const queryClient = useQueryClient()
+  const online = useOnline()
   const objectNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Object id when the current arrow burst started. Returning to it drops a pending URL replace. */
   const navBurstOrigin = useRef<string | null | undefined>(undefined)
@@ -1093,9 +1095,22 @@ export function ObjectTable({
   const probe = useQuery({
     queryKey: ['objects', catalogKey, queryText, filterBy, sortBy, groupField, 1],
     queryFn: () => inCatalog(catalogKey, () => loadPage(queryText, filterBy, sortBy, groupField, 1)),
-    enabled: catalogReady,
+    enabled: catalogReady && online,
     placeholderData: (previous) => previous,
   })
+  const wasOffline = useRef(false)
+  useEffect(() => {
+    if (!online) {
+      wasOffline.current = true
+      return
+    }
+    if (!wasOffline.current) return
+    wasOffline.current = false
+    if (probe.isError || probe.isFetched) {
+      void probe.refetch()
+      void queryClient.invalidateQueries({ queryKey: ['objects', catalogKey] })
+    }
+  }, [online, probe, queryClient, catalogKey])
   const found = Number(probe.data?.found ?? 0)
   const virtualizer = useVirtualizer({
     count: groupBy ? 0 : found,
@@ -2419,7 +2434,7 @@ export function ObjectTable({
         })
       } catch (reason: unknown) {
         console.error('table copy rows resolve failed', reason)
-        reportWriteError(new Error(copy.copyTableTextIncomplete))
+        writeSettled(copy.copyTableTextIncomplete)
         return
       }
       let pathData = pathValues.data as PathValuesResponse | undefined
@@ -3683,7 +3698,7 @@ export function ObjectTable({
             className="table-status"
             tone="error"
             title={copy.objectsError}
-            detail={(probe.error as Error).message}
+            detail={online ? (probe.error as Error).message : undefined}
             testId="object-table-error"
           />
         ) : probeLoading ? (
@@ -3871,7 +3886,7 @@ export function ObjectTable({
         count={copyTableConfirm?.count ?? 0}
         title={copy.copyAsTableText}
         impact={copyTableConfirm ? tableCopyConfirmMessage(copyTableConfirm.count) : ''}
-        confirmLabel={copy.confirm}
+        confirmLabel={copy.copyRows}
         onCancel={() => setCopyTableConfirm(null)}
         onConfirm={() => {
           const pending = copyTableConfirm

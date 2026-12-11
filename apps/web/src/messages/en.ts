@@ -199,6 +199,7 @@ export const en = {
   deleteGroup: 'Delete',
   deleteMenu: 'Delete…',
   copyAsTableText: 'Copy as table text',
+  copyRows: 'Copy',
   copyTableTextConfirm: 'Copy {count} rows as tab-separated text to the clipboard?',
   copyTableTextIncomplete: 'Could not load every selected row. Nothing was copied.',
   copyTableTextTooMany: 'Too many rows to copy as table text (limit {max}). Narrow the filter or export instead.',

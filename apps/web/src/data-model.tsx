@@ -1199,6 +1199,21 @@ function sameStructureSet(left: string[], right: string[]) {
   return left.every((id) => have.has(id))
 }
 
+/** Type defs store structure ids; checkboxes stage structure keys. */
+function allowedStructureKeys(defs: Json | undefined, typeKey: string): string[] {
+  const structures = ((defs?.structures as Json[]) ?? [])
+  const keyByToken = new Map<string, string>()
+  for (const row of structures) {
+    const id = String(row.id ?? '')
+    const key = String(row.key ?? id)
+    if (id) keyByToken.set(id, key)
+    if (key) keyByToken.set(key, key)
+  }
+  const raw = ((defs?.types as Json[]) ?? []).find((item) => String(item.key) === typeKey)
+  const allowed = Array.isArray(raw?.structures) ? raw.structures.map((id) => String(id)) : []
+  return allowed.map((token) => keyByToken.get(token) ?? token)
+}
+
 function AllowedTrees({
   defs,
   typeKey,
@@ -1208,8 +1223,7 @@ function AllowedTrees({
   typeKey: string
   onError: (message: string) => void
 }) {
-  const raw = ((defs?.types as Json[]) ?? []).find((item) => String(item.key) === typeKey)
-  const base = Array.isArray(raw?.structures) ? raw.structures.map((id) => String(id)) : []
+  const base = useMemo(() => allowedStructureKeys(defs, typeKey), [defs, typeKey])
   const baseRef = useRef(base)
   baseRef.current = base
   // The box shows the gesture immediately. Review opens only after the burst
@@ -1247,8 +1261,9 @@ function AllowedTrees({
       <p className="hint">{copy.allowedTreesHint}</p>
       {structures.map((structure, index) => {
         const id = String(structure.id ?? structure.key)
-        const checked = selected.has(id) || selected.has(String(structure.key))
-        const label = textValue(structure.labels as Json, uiLanguage) || String(structure.key)
+        const token = String(structure.key ?? id)
+        const checked = selected.has(token) || selected.has(id) || selected.has(String(structure.key))
+        const label = textValue(structure.labels as Json, uiLanguage) || token
         return (
           <label key={id}>
             <input
@@ -1260,8 +1275,11 @@ function AllowedTrees({
                 noteAllowedTreesFocus(event.currentTarget)
                 onError('')
                 const current = new Set(burstRef.current ?? baseRef.current)
-                if (event.target.checked) current.add(id)
-                else current.delete(id)
+                if (event.target.checked) current.add(token)
+                else {
+                  current.delete(token)
+                  current.delete(id)
+                }
                 const next = [...current]
                 burstRef.current = next
                 setBurst(next)

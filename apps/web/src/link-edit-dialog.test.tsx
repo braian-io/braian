@@ -68,8 +68,7 @@ describe('LinkEditDialog version conflicts', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(onClose).not.toHaveBeenCalled()
     const error = await screen.findByTestId('link-edit-error')
-    expect(error.textContent).toContain(copy.cellVersionConflict)
-    expect(error.textContent).toContain('version mismatch')
+    expect(error.textContent).toBe(copy.cellVersionConflict)
     expect(field.value).toBe('7')
 
     rerender(
@@ -82,5 +81,27 @@ describe('LinkEditDialog version conflicts', () => {
       />,
     )
     await waitFor(() => expect(field.value).toBe('9'))
+  })
+
+  it('closes from the overlay after a version conflict without saving again', async () => {
+    const onClose = vi.fn()
+    const conflict = new ApiError(412, 'version mismatch', { detail: 'the edit overlaps a newer change' })
+    patch.mockRejectedValueOnce(conflict)
+    render(
+      <LinkEditDialog
+        link={{ id: 'link-1', peer_key: 'ART-1', version: 2, sort_order: 3 }}
+        linkType="product_articles"
+        defs={defs}
+        onClose={onClose}
+        onSaved={vi.fn()}
+      />,
+    )
+    const field = screen.getByTestId('link-field-sort_order') as HTMLInputElement
+    fireEvent.change(field, { target: { value: '7' } })
+    fireEvent.submit(document.querySelector('form.create-form')!)
+    await screen.findByTestId('link-edit-error')
+    fireEvent.click(screen.getByRole('button', { name: copy.cancel }))
+    expect(onClose).toHaveBeenCalled()
+    expect(patch).toHaveBeenCalledTimes(1)
   })
 })

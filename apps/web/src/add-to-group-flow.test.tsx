@@ -78,7 +78,7 @@ describe('add to group flow', () => {
     expect(mock.patch).toHaveBeenCalledTimes(1)
   })
 
-  it('asks before writing several rows and cancels without patching', async () => {
+  it('shows the bulk question in one dialog before writing several rows', async () => {
     const onClose = vi.fn()
     render(
       <AddToGroupFlow
@@ -90,14 +90,9 @@ describe('add to group flow', () => {
         onClose={onClose}
       />,
     )
+    expect(screen.getByRole('heading', { name: 'Add 2 products to cheese?' })).toBeTruthy()
     fireEvent.click(screen.getByTestId('add-to-group-apply'))
-    expect(screen.getByTestId('bulk-write-impact').textContent).toBe('Add 2 products to cheese?')
-    fireEvent.click(within(screen.getByTestId('bulk-write-confirm')).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByTestId('bulk-write-confirm')).toBeNull()
-    expect(mock.patch).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('add-to-group-apply'))
-    fireEvent.click(screen.getByTestId('bulk-write-confirm-button'))
     await waitFor(() => expect(mock.patch).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('bulk-write-confirm')).toBeNull()
   })
 })

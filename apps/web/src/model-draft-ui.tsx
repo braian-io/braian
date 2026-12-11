@@ -24,6 +24,7 @@ import {
   stageModel,
   structuresStageInFlight,
   structuresStageTarget,
+  takeFastConfirmReview,
   takeStagedStructures,
   type StagedStructures,
 } from './model-stage'
@@ -281,6 +282,14 @@ export function ModelDraftHost() {
   useEffect(() => onDraftChange(() => {
     void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
   }), [queryClient])
+  useEffect(() => {
+    const onSnapshot = (event: Event) => {
+      const detail = (event as CustomEvent<Json | undefined>).detail
+      if (detail) queryClient.setQueryData(['model-draft'], detail)
+    }
+    window.addEventListener('braian-model-draft-snapshot', onSnapshot)
+    return () => window.removeEventListener('braian-model-draft-snapshot', onSnapshot)
+  }, [queryClient])
   // Validate the stored selection against the definitions the model views use,
   // including unsaved draft types. data-model.tsx stays untouched.
   useEffect(() => {
@@ -459,6 +468,7 @@ export function ModelDraftHost() {
     if (showProgress) setReviewLoading(true)
     setError('')
     let posted = ''
+    const fastConfirm = takeFastConfirmReview()
     try {
       const flushed = await flushModelTableDraftToStaged()
       if (!flushed) {
@@ -474,7 +484,14 @@ export function ModelDraftHost() {
         activeCreated.current = mergeStaged(activeCreated.current, takeStagedStructures())
         // Steps can be staged right before the request, so the cached count may
         // still be zero. Read the draft again before saving or confirming.
-        const result = await draft.refetch()
+        let body = draft.data
+        if (showProgress && fastConfirm && body && draftSaveGate(body) === 'confirm') {
+          // A destructive review only needs the draft snapshot from staging; refetching
+          // rebuilds a heavy consequence analysis and leaves Saving… up for seconds.
+        } else {
+          const result = await draft.refetch()
+          body = result.data
+        }
         if (token !== reviewToken.current) {
           // Cancelled while the draft was loading: remove what this loop created.
           const created = activeCreated.current
@@ -482,7 +499,6 @@ export function ModelDraftHost() {
           revertReviewSteps(created)
           return
         }
-        const body = result.data
         const gate = draftSaveGate(body)
         if ((gate === 'confirm' || gate === 'blocked') && body) {
           setReviewLoading(false)

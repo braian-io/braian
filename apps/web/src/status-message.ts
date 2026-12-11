@@ -47,7 +47,9 @@ export function statusMessage(
 ): StatusMessage | null {
   if (!isConnected(input.online, input.live)) return { kind: 'offline', text: text.reconnecting }
   if (input.saveError) {
-    return { kind: 'error', text: `${text.saveFailed}: ${shortError(input.saveError)}`, title: input.saveError }
+    const httpish = /^\d{3}\s/.test(input.saveError)
+    const line = httpish ? `${text.saveFailed}: ${shortError(input.saveError)}` : shortError(input.saveError)
+    return { kind: 'error', text: line, title: input.saveError }
   }
   if (input.locked) return { kind: 'locked', text: text.locked }
   if (input.saving) return { kind: 'saving', text: text.saving }

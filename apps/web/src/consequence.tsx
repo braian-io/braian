@@ -43,6 +43,17 @@ export function typesLosingAllowedTree(defs: Json | undefined, steps: Json[]): s
   return [...new Set(names)]
 }
 
+function pendingDialogTitle(operation: string | undefined, body: Json | undefined, defs: Json | undefined): string {
+  if (operation === 'rollback') return copy.rollback
+  const rows = (body?.rows as Json[] | undefined) ?? []
+  const steps = rows
+    .filter((row) => String(row.type_key ?? '') === 'model' && row.patch && typeof row.patch === 'object')
+    .map((row) => row.patch as Json)
+  const described = describeModelSteps(steps, defs)
+  if (described.length === 1 && described[0]?.sentence) return described[0].sentence
+  return loadingTitle(operation)
+}
+
 function loadingTitle(operation: string | undefined): string {
   switch (operation) {
     case 'model.delete_structure':
@@ -122,7 +133,7 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
     : []
   const restoreEmpty = isRollback && !proposal.isPending && !proposal.isError && restoreDiff.length === 0
   const title = proposal.isPending
-    ? (operation === 'rollback' ? copy.rollback : loadingTitle(operation))
+    ? pendingDialogTitle(operation, body, defs.data)
   : isRollback
     ? String(body?.title ?? copy.rollback)
     : loadedTitle

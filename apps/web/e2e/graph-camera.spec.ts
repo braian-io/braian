@@ -1245,6 +1245,8 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     expect(paneStage.width).toBeGreaterThan(800)
     const chip = page.getByTestId('legend-value')
     if ((await chip.count()) > 0) await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await waitGraph(page)
+    await waitCameraStill(page)
     await expectMenuHugs(page, `object:${ARTICLE.id}`, ARTICLE_MENU)
     await expectMenuHugs(page, `object:${SUPPLIER.id}`, SUPPLIER_MENU)
     await expectMenuHugs(page, valueId!, await menuEntriesFor(page, valueId!))

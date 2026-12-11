@@ -275,10 +275,8 @@ export function isVersionConflict(reason: unknown): boolean {
   return reason instanceof ApiError && (reason.status === 412 || reason.status === 409)
 }
 
-export function versionConflictMessage(reason: unknown): string {
-  const detail = writeErrorMessage(reason) ?? ''
-  if (!detail || detail === copy.cellVersionConflict) return copy.cellVersionConflict
-  return `${copy.cellVersionConflict} ${detail}`
+export function versionConflictMessage(_reason: unknown): string {
+  return copy.cellVersionConflict
 }
 
 export async function runDraftSave(

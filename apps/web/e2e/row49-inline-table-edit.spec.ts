@@ -109,7 +109,6 @@ test('a version conflict reloads the stored value and does not overwrite it', as
   const note = nameCell.getByTestId('cell-save-state')
   await expect(note).toHaveAttribute('data-state', 'error')
   await expect(note).toContainText(copy.cellVersionConflict)
-  await expect(note).toContainText('version mismatch')
   await expect(nameCell.getByTestId('cell-diff')).toHaveCount(0)
   await expect(nameCell).toContainText(original)
   await expect(nameCell).not.toContainText(`${original} conflict`)

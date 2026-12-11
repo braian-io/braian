@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, type Json } from './api'
+import { copy } from './i18n'
 import {
   objectDraftCells,
   resetObjectDrafts,
@@ -197,8 +198,7 @@ describe('partial and transport failures', () => {
     stage('obj-1', 'One')
     mock.methods.patch.mockRejectedValue(new ApiError(412, 'version mismatch', { detail: 'version mismatch' }))
     const reason = await runDraftSave(humanPlan(['obj-1'], { 'obj-1': 1 }), new QueryClient(), '', { dropOnConflict: true })
-    expect(reason).toContain('This row changed since you started')
-    expect(reason).toContain('version mismatch')
+    expect(reason).toBe(copy.cellVersionConflict)
     expect(objectDraftCells('obj-1')).toHaveLength(0)
   })
 

@@ -64,6 +64,13 @@ async fn a_single_agent_draft_keeps_its_version_and_blocks_a_stale_save() {
     let edit = edits(&defs, Tier::Light, 11, EditKind::OneLanguage, 0..1)
         .next()
         .unwrap();
+    let edited_key = edit
+        .patch
+        .attributes
+        .keys()
+        .next()
+        .expect("edit patch")
+        .to_string();
     let patch = serde_json::to_value(ObjectPatch {
         values: edit.patch.clone(),
         groups: BTreeMap::new(),
@@ -192,7 +199,7 @@ async fn a_single_agent_draft_keeps_its_version_and_blocks_a_stale_save() {
             &StaleEdit {
                 who: "Ada".into(),
                 at: Utc::now(),
-                fields: vec![("Name".into(), "After".into())],
+                fields: vec![(edited_key.clone(), "After".into())],
             },
         )
         .await
@@ -214,7 +221,7 @@ async fn a_single_agent_draft_keeps_its_version_and_blocks_a_stale_save() {
     match authorize_review(person(), ReviewAction::Save, Some(&gate)).unwrap_err() {
         ReviewRefusal::Stale { reason } => {
             assert!(reason.contains("Ada"), "{reason}");
-            assert!(reason.contains("Name"), "{reason}");
+            assert!(reason.contains(&edited_key), "{reason}");
         }
         other => panic!("expected stale, got {other:?}"),
     }

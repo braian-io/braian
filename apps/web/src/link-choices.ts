@@ -366,12 +366,20 @@ export function linkTypeName(defs: Json | undefined, typeKey: string) {
   return (typeLabel(defs, typeKey, uiLanguage) || typeKey).toLowerCase()
 }
 
-/** Wire values for the link attributes the person filled in. Empty fields are omitted. */
-export function linkFieldValues(fields: LinkField[], draft: Record<string, string>): Json {
+/** Wire values for link attributes. Cleared fields (were set at open, now empty) send JSON null. */
+export function linkFieldValues(
+  fields: LinkField[],
+  draft: Record<string, string>,
+  opened: Record<string, string> = {},
+): Json {
   const values: Json = {}
   for (const field of fields) {
     const raw = (draft[field.key] ?? '').trim()
-    if (!raw) continue
+    const previous = (opened[field.key] ?? '').trim()
+    if (!raw) {
+      if (previous) values[field.key] = null
+      continue
+    }
     if (field.kind === 'number' || field.kind === 'range') {
       values[field.key] = field.units.length > 0 ? { value: raw, unit: field.units[0] } : { value: raw }
       continue

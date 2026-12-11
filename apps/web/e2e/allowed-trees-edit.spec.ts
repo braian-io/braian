@@ -174,7 +174,7 @@ import { openSignedIn } from './session'
       expect(after.steps).toHaveLength(1)
       expect(after.steps?.[0]?.op).toBe('set_structures')
       expect(after.steps?.[0]?.type_key).toBe('product')
-      expect(after.steps?.[0]?.structures).toContain(fixture.id)
+      expect(after.steps?.[0]?.structures).toContain(fixture.structureKey)
       // The dialog names the change once, and the lead is neutral.
       await expect(dialog.getByText(/Allowed trees for Product:/)).toHaveCount(1)
       await expect(dialog).not.toContainText(fixture.structureKey)

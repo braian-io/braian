@@ -831,7 +831,7 @@ export function CommandPalette({
         // workspace default (the header picker stays workspace-global).
         window.dispatchEvent(
           new CustomEvent('braian-set-catalog', {
-            detail: switchCatalogEventDetail(catalogId, focusViewId),
+            detail: { scope: 'workspace', catalogId },
           }),
         )
         onClose()

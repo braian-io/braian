@@ -6045,6 +6045,19 @@ async fn apply_selected_locked(
     patches: &BTreeMap<Uuid, Value>,
     claim: Uuid,
 ) -> Result<AcceptTally, Problem> {
+    let proposal_record = state
+        .store
+        .proposal(proposal_id)
+        .await
+        .map_err(store_status)?;
+    let proposal_fresh = proposal_record
+        .as_ref()
+        .and_then(|proposal| proposal.get("stale").and_then(Value::as_bool))
+        != Some(true);
+    let proposal_agent = proposal_record
+        .as_ref()
+        .and_then(|proposal| proposal.get("source").and_then(Value::as_str))
+        == Some("agent");
     let total = i32::try_from(rows.len()).unwrap_or(i32::MAX);
     let mut done = 0i32;
     let mut accepted = Vec::new();
@@ -6090,7 +6103,17 @@ async fn apply_selected_locked(
                 object.insert("patch".to_owned(), replacement.clone());
             }
         }
-        match apply_row(state, identity, proposal_id, row_id, &row, claim).await {
+        match apply_row(
+            state,
+            identity,
+            proposal_id,
+            row_id,
+            &row,
+            claim,
+            proposal_fresh && proposal_agent,
+        )
+        .await
+        {
             Ok(Some(applied)) => {
                 let mut item = json!({ "id": row_id, "seq": applied.seq });
                 if let Some(version) = applied.version
@@ -6466,6 +6489,7 @@ async fn apply_row(
     row_id: Uuid,
     row: &Value,
     claim: Uuid,
+    allow_agent_rebase: bool,
 ) -> Result<Option<AppliedRow>, Problem> {
     if crate::model_proposal::is_model_row(row) {
         return crate::model_proposal::apply_row(state, identity, proposal_id, row_id, row, claim)
@@ -6527,6 +6551,12 @@ async fn apply_row(
             return Err(base_version_required());
         };
         let base = base as u64;
+        let head = stored.version;
+        let write_version = if allow_agent_rebase && head > base {
+            head
+        } else {
+            base
+        };
         let Some(receipt) = finish_row(
             state,
             identity,
@@ -6537,10 +6567,10 @@ async fn apply_row(
                 ops: vec![ObjectOp::Update {
                     id,
                     patch,
-                    base_version: base,
-                    read_version: base,
+                    base_version: write_version,
+                    read_version: head,
                 }],
-                expect_version: Some((id, base)),
+                expect_version: Some((id, write_version)),
             },
             claim,
         )

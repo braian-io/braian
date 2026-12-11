@@ -197,7 +197,6 @@ test('a conflicting Detail edit shows on the field and keeps the stored value', 
   const status = detail.getByTestId('detail-field-status').filter({ hasText: 'This row changed since you started' })
   await expect(status).toBeVisible()
   await expect(status).toHaveAttribute('data-state', 'error')
-  await expect(status).toContainText('version mismatch')
   await expect(editor).toHaveValue(original)
   await expect(editor).toHaveAttribute('aria-invalid', 'true')
   await expect(detail.getByTestId('review-and-save')).toHaveCount(0)

@@ -18,7 +18,8 @@ describe('bulk write confirm', () => {
     )
 
     expect(screen.getByTestId('bulk-write-impact').textContent).toBe('This changes status on 3 objects')
-    expect(screen.getByTestId('bulk-write-confirm-button').className).toContain('btn-danger')
+    expect(screen.getByTestId('bulk-write-confirm-button').className).toContain('btn-accent')
+    expect(screen.getByTestId('bulk-write-confirm-button').className).not.toContain('btn-danger')
     expect(onConfirm).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

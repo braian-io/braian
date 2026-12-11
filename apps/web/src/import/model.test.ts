@@ -19,6 +19,7 @@ import {
   matchBanner,
   matchSummary,
   showTypeConfidence,
+  importTypeOptions,
   redoColumns,
   rowClass,
   saveLabel,
@@ -161,5 +162,17 @@ describe('import mapping helpers', () => {
     expect(targetForStored(targets, '018f0000-0000-7000-8000-000000000100')?.label).toBe('Article number')
     expect(targetForStored(targets, 'type:018f0000-0000-7000-8000-000000000100')?.label).toBe('Article number')
     expect(targetForStored(targets, 'type:sku')?.id).toBe('type:sku')
+  })
+
+  it('dedupes import type options and drops model paths', () => {
+    const options = importTypeOptions([
+      { key: 'article', label: 'Article' },
+      { key: 'article', label: 'Article duplicate' },
+      { key: 'model.attributes', label: 'Data model: Attributes' },
+      { key: 'product', label: 'Product' },
+      { key: 'supplier', label: 'Supplier' },
+      { key: 'product', label: 'Product again' },
+    ])
+    expect(options.map((row) => row.key)).toEqual(['article', 'product', 'supplier'])
   })
 })

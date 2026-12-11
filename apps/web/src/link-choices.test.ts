@@ -208,6 +208,7 @@ describe('link field values', () => {
     const fields = allowedLinks(defs, 'product', 'article')[0]?.fields ?? []
     expect(linkFieldValues(fields, { sort_order: ' 4 ' })).toEqual({ sort_order: { value: '4' } })
     expect(linkFieldValues(fields, { sort_order: '  ' })).toEqual({})
+    expect(linkFieldValues(fields, { sort_order: '  ' }, { sort_order: '7' })).toEqual({ sort_order: null })
   })
 
   it('rejects text in a number field before submit but allows a blank', () => {

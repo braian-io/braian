@@ -1,5 +1,6 @@
-import { api, jsonRecord, type Json } from './api'
+import { ApiError, api, jsonRecord, type Json } from './api'
 import { publishProposal } from './proposal-bus'
+import { errorCodeFromBody } from './write-error'
 
 export type ModelFocus =
   | { kind: 'type'; key: string }
@@ -213,7 +214,17 @@ async function stageStructures(name: string, args: Json): Promise<unknown> {
       }
       if (stage.cancelled) throw cancelledError()
 
-      const draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+      let draft: unknown
+      try {
+        draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+      } catch (reason: unknown) {
+        if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
+          await api.post('/v1/model/draft/rebase')
+          draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+        } else {
+          throw reason
+        }
+      }
       const record = rememberStructures(draft, name, args)
       if (record) stagedStructures = [...stagedStructures.filter((item) => item.typeKey !== typeKey), record]
 
@@ -260,10 +271,31 @@ export async function stageModel(name: string, args: Json = {}) {
   return draft
 }
 
+async function rebaseDraftIfConflict(): Promise<void> {
+  try {
+    const current = await api.get('/v1/model/draft') as Json
+    if (current.conflict !== true) return
+    await api.post('/v1/model/draft/rebase')
+  } catch {
+    // No draft yet, or rebase is not needed.
+  }
+}
+
 /** Raw steps collected in the draft. Deletes use this because the operation cannot. */
 export async function stageModelSteps(steps: Array<{ op: string } & Record<string, unknown>>) {
   if (steps.some((step) => step.op === 'set_structures')) dispatch('braian-review-pending')
-  const draft = await api.post('/v1/model/draft/steps', { body: { steps } })
+  await rebaseDraftIfConflict()
+  let draft: unknown
+  try {
+    draft = await api.post('/v1/model/draft/steps', { body: { steps } })
+  } catch (reason: unknown) {
+    if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
+      await api.post('/v1/model/draft/rebase')
+      draft = await api.post('/v1/model/draft/steps', { body: { steps } })
+    } else {
+      throw reason
+    }
+  }
   for (const step of steps) {
     if (step.op !== 'set_structures') continue
     const args: Json = {
@@ -278,6 +310,9 @@ export async function stageModelSteps(steps: Array<{ op: string } & Record<strin
     emitStructuresLock()
   }
   emitDraft()
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('braian-model-draft-snapshot', { detail: draft }))
+  }
   return draft
 }
 
@@ -296,10 +331,20 @@ export function openModelDialog(kind: 'type' | 'list' | 'family' | 'tree' | 'lin
   window.dispatchEvent(new CustomEvent('braian-model-dialog', { detail: kind }))
 }
 
-export function requestReview() {
+let fastConfirmReview = false
+
+/** When true, the next review skips a heavy draft refetch before a confirm dialog. */
+export function requestReview(options?: { fastConfirm?: boolean }) {
   if (typeof window === 'undefined') return
+  fastConfirmReview = options?.fastConfirm === true
   window.dispatchEvent(new Event('braian-review-pending'))
   window.dispatchEvent(new Event('braian-review-save'))
+}
+
+export function takeFastConfirmReview(): boolean {
+  const fast = fastConfirmReview
+  fastConfirmReview = false
+  return fast
 }
 
 export function requestDiscardDraft() {
