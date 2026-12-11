@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
+import { mainTable } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
