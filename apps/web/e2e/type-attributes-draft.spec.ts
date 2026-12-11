@@ -631,7 +631,13 @@ import { openSignedIn } from './session'
       const trees = page.getByTestId('allowed-trees')
       const checkbox = trees.getByRole('checkbox', { name: structureLabel, exact: true })
       const before = await checkbox.isChecked()
+      const treeStage = page.waitForResponse(
+        (response) => response.request().method() === 'POST'
+          && response.url().includes('/model/draft/steps')
+          && response.ok(),
+      )
       await checkbox.click()
+      await treeStage
       await saveAttributeTableDraft(page)
       const treeReview = page.getByTestId('review-dialog')
       await expect(treeReview).toBeVisible()
