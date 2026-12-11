@@ -457,14 +457,16 @@ fn failed_row_with_params(
             json!({ "value": cell.clone().unwrap_or_default(), "state": "same" }),
         );
     }
-    let mut error = json!({ "code": code, "message": message });
-    if let Some(obj) = error.as_object_mut() {
-        if let Some(extra) = params.as_object() {
-            for (key, value) in extra {
-                obj.insert(key.clone(), value.clone());
-            }
+    let mut error = Map::from_iter([
+        ("code".to_owned(), json!(code)),
+        ("message".to_owned(), json!(message)),
+    ]);
+    if let Some(extra) = params.as_object() {
+        for (key, value) in extra {
+            error.insert(key.clone(), value.clone());
         }
     }
+    let error = Value::Object(error);
     Classified {
         key: None,
         outcome: RowOutcome {
