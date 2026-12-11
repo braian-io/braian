@@ -330,14 +330,11 @@ impl Typesense {
             query.language.as_str()
         };
         let query_by = format!("key,search_{}", field_language(language));
+        let q = typesense_query_text(&query.text);
         let mut params = vec![
             (
                 "q",
-                if query.text.is_empty() {
-                    "*".to_owned()
-                } else {
-                    query.text.clone()
-                },
+                if q.is_empty() { "*".to_owned() } else { q },
             ),
             ("query_by", query_by),
             ("page", query.page.max(1).to_string()),
@@ -1243,12 +1240,37 @@ fn scalar_number(
     normalized.to_f64()
 }
 
+/// Punctuation-only queries are quoted so Typesense treats them literally.
+fn typesense_query_text(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Some(exact) = trimmed.strip_prefix('=') {
+        return exact.trim().to_owned();
+    }
+    let needs_quote = !trimmed.chars().any(|c| c.is_alphanumeric());
+    if needs_quote {
+        let escaped = trimmed.replace('\\', "\\\\").replace('"', "\\\"");
+        return format!("\"{escaped}\"");
+    }
+    trimmed.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn punctuation_only_queries_are_quoted_for_typesense() {
+        assert_eq!(typesense_query_text("%"), "\"%\"");
+        assert_eq!(typesense_query_text("\"'; --"), "\"\\\"'; --\"");
+        assert_eq!(typesense_query_text("oat"), "oat");
+        assert_eq!(typesense_query_text("=SKU-1"), "SKU-1");
+    }
 
     #[test]
     fn a_string_array_group_key_is_the_facet_token() {

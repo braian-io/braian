@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { views as layoutViews, type LayoutDoc } from './layout'
-import { readSelection, type SelectedObject } from './ui-context'
+import { readSelection, subscribeUiSelections, uiSelectionVersion, type SelectedObject } from './ui-context'
 
 export type DetailFollowDoc = Pick<LayoutDoc, 'layout' | 'focus' | 'zoom'>
 export type DetailFollowView = { id: string; type: string }
@@ -44,6 +44,7 @@ export function useDetailFollow(
 ) {
   const previousList = useRef<string | null>(null)
   const boundList = useRef<string | null>(null)
+  const selectionVersion = useSyncExternalStore(subscribeUiSelections, uiSelectionVersion, uiSelectionVersion)
   const listId = useMemo(() => {
     if (!doc || !ready) return null
     const next = activeListOf(doc, viewList, previousList.current)
@@ -73,5 +74,21 @@ export function useDetailFollow(
       return detailForSelection(current, selection)
     })
   }, [listId, doc, setObjectId, holdRef])
+  const listIdForSelection = useRef<string | null>(null)
+  const seenSelectionVersion = useRef<number | null>(null)
+  useEffect(() => {
+    listIdForSelection.current = listId
+  }, [listId])
+  useEffect(() => {
+    const activeList = listIdForSelection.current
+    if (!activeList) return
+    if (seenSelectionVersion.current === null) {
+      seenSelectionVersion.current = selectionVersion
+      return
+    }
+    if (seenSelectionVersion.current === selectionVersion) return
+    seenSelectionVersion.current = selectionVersion
+    setObjectId((current) => detailForSelection(current, readSelection(activeList)))
+  }, [selectionVersion, setObjectId])
   return listId
 }

@@ -41,6 +41,15 @@ describe('detail follows the active list', () => {
     await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('new'))
   })
 
+  it('clears the detail when the active list selection is cleared', async () => {
+    publishSelection('products', [{ id: 'old', key: 'OLD', name: 'Old', type: 'product' }])
+    const view = render(<Harness current={doc('products')} />)
+    await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('old'))
+
+    publishSelection('products', [])
+    await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('empty'))
+  })
+
   it('shows the empty state when the new list has no selected row', async () => {
     publishSelection('products', [{ id: 'old', key: 'OLD', name: 'Old', type: 'product' }])
     const view = render(<Harness current={doc('products')} />)

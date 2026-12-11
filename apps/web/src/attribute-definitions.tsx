@@ -8,7 +8,8 @@ import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { formatCount } from './format'
 import { copy } from './i18n'
-import { CreateDialog, requireText } from './create-dialog'
+import { CreateDialog, requiredFieldErrors, requireText } from './create-dialog'
+import { applyModelNameAutoFill } from './model-create-helpers'
 import { attributeKey } from './model-view'
 import { onDraftChange, requestReview, setModelFocus, stageModel } from './model-stage'
 import { commitModelOperation, dropSavedDraftRow } from './model-commit'
@@ -58,6 +59,7 @@ export function AttributeDefinitions() {
   const [draftRows, setDraftRows] = useState<Record<string, AttributeDefinitionRow>>({})
   const [editRequest, setEditRequest] = useState<EditRequest | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const createKeyTouched = useRef(false)
   const [createName, setCreateName] = useState('')
   const [createKey, setCreateKey] = useState('')
   const [createKind, setCreateKind] = useState('text')
@@ -171,6 +173,7 @@ export function AttributeDefinitions() {
       header: copy.attributeName,
       editable: true,
       truncate: true,
+      width: 160,
       read: (row) => row.label,
       write: (row, value) => ({ ...row, label: value }),
       cellTestId: (row) => (row.key ? `attr-label-${row.key}` : `attr-label-${row.id}`),
@@ -180,6 +183,7 @@ export function AttributeDefinitions() {
       header: copy.key,
       editable: true,
       truncate: true,
+      width: 120,
       read: (row) => row.key,
       write: (row, value) => ({ ...row, key: value }),
       cellTestId: (row) => (row.key ? `attr-key-${row.key}` : `attr-key-${row.id}`),
@@ -191,6 +195,7 @@ export function AttributeDefinitions() {
       type: 'text',
       editable: true,
       truncate: true,
+      width: 200,
       read: (row) => row.description,
       write: (row, value) => ({ ...row, description: value }),
       cellTestId: (row) => (row.key ? `attr-desc-${row.key}` : `attr-desc-${row.id}`),
@@ -348,7 +353,7 @@ export function AttributeDefinitions() {
       <CreateDialog
         open={createOpen}
         title={copy.newAttribute}
-        description={copy.createNameHint}
+        description={copy.createDialogIntro}
         fields={[
           { id: 'name', label: copy.name, value: createName, testId: 'new-name', autoFocus: true },
           { id: 'key', label: copy.key, value: createKey, testId: 'new-key' },
@@ -360,12 +365,28 @@ export function AttributeDefinitions() {
             options: KINDS.map(([value, label]) => ({ value, label })),
           },
         ]}
+        validate={() => requiredFieldErrors([
+          { id: 'name', value: createName },
+          { id: 'key', value: createKey || createName },
+        ])}
         onField={(id, value) => {
-          if (id === 'name') setCreateName(value)
-          else if (id === 'key') setCreateKey(value)
-          else setCreateKind(value)
+          if (id === 'name') {
+            const next = applyModelNameAutoFill(value, { name: value, key: createKey, plural: '' }, { key: createKeyTouched.current, plural: true })
+            setCreateName(next.name)
+            if (!createKeyTouched.current) setCreateKey(next.key)
+            return
+          }
+          if (id === 'key') {
+            createKeyTouched.current = true
+            setCreateKey(value)
+            return
+          }
+          setCreateKind(value)
         }}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          createKeyTouched.current = false
+          setCreateOpen(false)
+        }}
         onSubmit={async () => {
           const label = requireText(createName)
           const key = attributeKey(createKey || label)

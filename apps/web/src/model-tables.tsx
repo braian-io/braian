@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, textValue, type Json } from './api'
 import { activeCatalog, inCatalog } from './catalog-scope'
-import { CreateDialog, requireText } from './create-dialog'
+import { CreateDialog, requiredFieldErrors, requireText } from './create-dialog'
+import { applyModelNameAutoFill } from './model-create-helpers'
 import { copy, uiLanguage } from './i18n'
 import { attributeKey, objectTypes } from './model-view'
 import { onDraftChange, setModelFocus } from './model-stage'
@@ -102,6 +103,8 @@ export function ObjectTypesTable() {
   const [draftRows, setDraftRows] = useState<Record<string, TypeRow>>({})
   const [createOpen, setCreateOpen] = useState(false)
   const [singularName, setSingularName] = useState('')
+  const typeKeyTouched = useRef(false)
+  const typePluralTouched = useRef(false)
   const [pluralName, setPluralName] = useState('')
   const [typeKey, setTypeKey] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
@@ -190,6 +193,8 @@ export function ObjectTypesTable() {
         setSingularName('')
         setPluralName('')
         setTypeKey('')
+        typeKeyTouched.current = false
+        typePluralTouched.current = false
         setCreateOpen(true)
       }}
       newRowLabel={copy.newType}
@@ -223,16 +228,34 @@ export function ObjectTypesTable() {
     <CreateDialog
       open={createOpen}
       title={copy.newType}
-      description={copy.createNameHint}
+      description={copy.createDialogIntro}
       fields={[
         { id: 'singular', label: copy.singular, value: singularName, testId: 'new-name', autoFocus: true },
         { id: 'plural', label: copy.plural, value: pluralName, testId: 'new-plural' },
         { id: 'key', label: copy.key, value: typeKey, testId: 'new-key' },
       ]}
+      validate={() => requiredFieldErrors([
+        { id: 'singular', value: singularName },
+        { id: 'key', value: typeKey || singularName },
+      ])}
       onField={(id, value) => {
-        if (id === 'singular') setSingularName(value)
-        else if (id === 'plural') setPluralName(value)
-        else setTypeKey(value)
+        if (id === 'singular') {
+          const next = applyModelNameAutoFill(value, { name: value, key: typeKey, plural: pluralName }, {
+            key: typeKeyTouched.current,
+            plural: typePluralTouched.current,
+          })
+          setSingularName(next.name)
+          if (!typeKeyTouched.current) setTypeKey(next.key)
+          if (!typePluralTouched.current) setPluralName(next.plural)
+          return
+        }
+        if (id === 'plural') {
+          typePluralTouched.current = true
+          setPluralName(value)
+          return
+        }
+        typeKeyTouched.current = true
+        setTypeKey(value)
       }}
       onClose={() => setCreateOpen(false)}
       onSubmit={async () => {
@@ -365,6 +388,7 @@ export function LinkTypesTable({ draftScope }: { draftScope?: ModelTableDraftSco
       header: copy.key,
       editable: true,
       truncate: true,
+      width: 120,
       read: (row) => row.key,
       write: (row, value) => ({ ...row, key: value }),
       validate: (value) => (attributeKey(value) ? undefined : copy.validation),
@@ -394,6 +418,7 @@ export function LinkTypesTable({ draftScope }: { draftScope?: ModelTableDraftSco
       header: copy.linkForwardLabel,
       editable: true,
       truncate: true,
+      width: 150,
       read: (row) => row.fromLabel,
       write: (row, value) => ({ ...row, fromLabel: value }),
     },
@@ -402,6 +427,7 @@ export function LinkTypesTable({ draftScope }: { draftScope?: ModelTableDraftSco
       header: copy.linkReverseLabel,
       editable: true,
       truncate: true,
+      width: 150,
       read: (row) => row.toLabel,
       write: (row, value) => ({ ...row, toLabel: value }),
     },
@@ -470,7 +496,7 @@ export function LinkTypesTable({ draftScope }: { draftScope?: ModelTableDraftSco
     <CreateDialog
       open={createOpen}
       title={copy.newLinkType}
-      description={copy.createNameHint}
+      description={copy.createDialogIntro}
       fields={[
         { id: 'name', label: copy.name, value: linkName, testId: 'new-name', autoFocus: true },
         { id: 'from', label: copy.fromType, value: fromType, testId: 'link-type-from', options: entityChoices },
@@ -480,8 +506,18 @@ export function LinkTypesTable({ draftScope }: { draftScope?: ModelTableDraftSco
         { id: 'fromCardinality', label: `${copy.fromType} ${copy.cardinality}`, value: fromCardinality, testId: 'link-type-from-cardinality', options: cardinalityOptions },
         { id: 'toCardinality', label: `${copy.toType} ${copy.cardinality}`, value: toCardinality, testId: 'link-type-to-cardinality', options: cardinalityOptions },
       ]}
+      validate={() => requiredFieldErrors([
+        { id: 'name', value: linkName },
+        { id: 'from', value: fromType },
+        { id: 'to', value: toType },
+      ])}
       onField={(id, value) => {
-        if (id === 'name') setLinkName(value)
+        if (id === 'name') {
+          const slug = attributeKey(value.trim())
+          if (slug && !fromLabel.trim()) setFromLabel(value.trim())
+          if (slug && !toLabel.trim()) setToLabel(value.trim())
+          setLinkName(value)
+        }
         else if (id === 'from') setFromType(value)
         else if (id === 'to') setToType(value)
         else if (id === 'fromLabel') setFromLabel(value)
@@ -521,6 +557,7 @@ export function ValueListsTable({ onOpenList }: { onOpenList?: (key: string) => 
   const { activeRowId, setActiveRowId } = useActiveRowId()
   const [draftRows, setDraftRows] = useState<Record<string, ListRow>>({})
   const [createOpen, setCreateOpen] = useState(false)
+  const listKeyTouched = useRef(false)
   const [listName, setListName] = useState('')
   const [listKeyField, setListKeyField] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
@@ -618,16 +655,29 @@ export function ValueListsTable({ onOpenList }: { onOpenList?: (key: string) => 
     <CreateDialog
       open={createOpen}
       title={copy.newValueList}
-      description={copy.createNameHint}
+      description={copy.createDialogIntro}
       fields={[
         { id: 'name', label: copy.name, value: listName, testId: 'new-name', autoFocus: true },
         { id: 'key', label: copy.key, value: listKeyField, testId: 'new-key' },
       ]}
+      validate={() => requiredFieldErrors([
+        { id: 'name', value: listName },
+        { id: 'key', value: listKeyField || listName },
+      ])}
       onField={(id, value) => {
-        if (id === 'name') setListName(value)
-        else setListKeyField(value)
+        if (id === 'name') {
+          const next = applyModelNameAutoFill(value, { name: value, key: listKeyField, plural: '' }, { key: listKeyTouched.current, plural: true })
+          setListName(next.name)
+          if (!listKeyTouched.current) setListKeyField(next.key)
+          return
+        }
+        listKeyTouched.current = true
+        setListKeyField(value)
       }}
-      onClose={() => setCreateOpen(false)}
+      onClose={() => {
+        listKeyTouched.current = false
+        setCreateOpen(false)
+      }}
       onSubmit={async () => {
         const label = requireText(listName)
         const key = attributeKey(listKeyField || label)
@@ -729,7 +779,7 @@ export function ValueListValuesTable({ listKey }: { listKey: string }) {
     <CreateDialog
       open={createOpen}
       title={copy.newListValue}
-      description={copy.createNameHint}
+      description={copy.createDialogIntro}
       fields={[
         { id: 'name', label: copy.name, value: optionName, testId: 'new-name', autoFocus: true },
         { id: 'code', label: copy.key, value: optionCode, testId: 'new-key' },
@@ -937,6 +987,10 @@ export function UnitsTable() {
         { id: 'offset', label: copy.offset, value: offset, testId: 'new-offset' },
         { id: 'labels', label: copy.labels, value: unitLabel, testId: 'new-labels' },
       ]}
+      validate={() => requiredFieldErrors([
+        { id: 'family', value: familyName },
+        { id: 'code', value: unitCode || familyName },
+      ])}
       onField={(id, value) => {
         if (id === 'family') setFamilyName(value)
         else if (id === 'code') setUnitCode(value)

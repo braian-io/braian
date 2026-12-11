@@ -53,7 +53,7 @@ import {
 import { buildAttributeCreateSteps, buildAttributeUpdateSteps } from './attribute-table-steps'
 import { MODEL_RELOADED_EVENT } from './model-reload-banner'
 import { stashModelPaneNotice, takeModelPaneNotice } from './model-pane-notice'
-import { CreateDialog, requireText } from './create-dialog'
+import { CreateDialog, requiredFieldErrors, requireText } from './create-dialog'
 import { onAttributeAction, type AttributeAction } from './attribute-actions'
 import { writeErrorMessage } from './write-error'
 import { ROW_ORDER_KEY, StandardEditableTable, type StandardColumn } from './standard-editable-table'
@@ -1132,7 +1132,7 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
       <CreateDialog
         open={createOpen}
         title={copy.newAttribute}
-        description={copy.createNameHint}
+        description={copy.createDialogIntro}
         fields={[
           { id: 'name', label: copy.name, value: createName, testId: 'new-name', autoFocus: true },
           {
@@ -1152,6 +1152,13 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
             }]
             : []),
         ]}
+        validate={() => {
+          const errors = requiredFieldErrors([{ id: 'name', value: createName }])
+          if (createKind === 'value_list' && !createValueList.trim()) {
+            return { ...(errors ?? {}), valueList: copy.validation }
+          }
+          return errors
+        }}
         onField={(id, value) => {
           if (id === 'name') setCreateName(value)
           else if (id === 'kind') {

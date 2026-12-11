@@ -62,7 +62,7 @@ import {
   queueOpenTypeView,
   takeQueuedOpenTypeView,
 } from './open-type-view-queue'
-import { bindUiLocaleUser, copy, hydrateUiLocale, setUiLocale, useUiLocale, type UiLocale } from './i18n'
+import { bindUiLocaleUser, copy, hydrateUiLocale, getUiLocale, setUiLocale, useUiLocale, type UiLocale } from './i18n'
 import { agentDockShare, applyLayoutCommand, findTabs, focusView, migrateLayout, views as layoutViews, type LayoutDoc, type Place } from './layout'
 import { cloneObjectTableView, draftTypeRef, objectTableForTypeToken, objectTableTemplateForType, objectTableViewForPeerRetarget, objectTableViewForType } from './open-type-view'
 import { ConsequenceHost } from './consequence'
@@ -127,6 +127,8 @@ import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-ba
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
 import { persistWorkspaceMigration } from './workspace-migration-persist'
 import { commandPlaceholder, displayViewTitle, migrateSavedWorkspace, singularOf, typeNames, typeNamesFromSets, typeOfView } from './type-labels'
+import { workspaceTabLabel } from './demo-labels'
+import { uiTypeLanguage } from './view-titles'
 import {
   applyPeerSource,
   applyTypeSource,
@@ -228,6 +230,7 @@ type Session = {
   workspaceType?: string
   setListType: (value: string | null) => void
   push: (line: string) => void
+  clearActivity: () => void
   openWorkspace: (id: string) => void
   openTypeView: (typeId: string) => void
   openStructureView: (structureKey: string, placement?: { zone: 'center' | 'right'; target?: string }) => void
@@ -609,6 +612,7 @@ export function Shell() {
     return () => cancelAnimationFrame(frame)
   }, [theme, booted])
 
+  const clearActivity = () => setLogText('')
   const push = (line: string) => {
     const stamp = formatTimestamp(new Date())
     const text = `${stamp} ${line}`
@@ -648,6 +652,10 @@ export function Shell() {
 
   workspaceIdRef.current = workspaceId
   workspacesRef.current = workspaces.data?.workspaces ?? []
+
+  useEffect(() => {
+    clearActivity()
+  }, [workspaceId, doc?.focus])
 
   const requestWorkspaceChange = useCallback((id: string) => {
     if (!id || id === workspaceIdRef.current) return
@@ -2249,6 +2257,7 @@ export function Shell() {
     setListType,
     setProposalId,
     push,
+    clearActivity,
     openWorkspace: requestWorkspaceChange,
     openTypeView: (typeId) => openTypeViewRef.current(typeId),
     openStructureView: (structureKey, placement) => openStructureViewRef.current(structureKey, placement),
@@ -2507,7 +2516,7 @@ export function Shell() {
     }
     runLayout()
   }
-  const typeCatalog = typeNamesFromSets([defs.data, ...otherDefs.map((query) => query.data)])
+  const typeCatalog = typeNamesFromSets([defs.data, ...otherDefs.map((query) => query.data)], uiTypeLanguage())
   const openTypeKey = String(opened.data?.type ?? '')
 
   const peerLabelFor = (view: View) => {
@@ -3350,7 +3359,7 @@ export function Shell() {
                 setTabMenu({ x: box.left, y: box.bottom, id: item.id })
               }}
             >
-              {workspaceDisplayName(item.name, item.share_token)}
+              {workspaceTabLabel(item.name, item.share_token, typeCatalog)}
               {index < 9 ? <span className="tab-index">{index + 1}</span> : null}
             </button>
           ))}

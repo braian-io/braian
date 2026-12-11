@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { viewDisplayTitle } from './demo-labels'
 import { copy, getUiLocale } from './i18n'
+import { localizedViewTitle } from './view-titles'
 import type { PaletteItem } from './palette-model'
 
 export type TypeName = {
@@ -231,17 +232,7 @@ export function displayViewTitle(
   types: TypeName[],
   openTypeKey?: string | null,
 ) {
-  if (view.type === 'object_table') {
-    const bound = typeOfView(view, types)
-    if (bound) return bound.plural
-    if (isGenericObjectTitle(view.title) && types[0]) return types[0].plural
-  }
-  if (view.type === 'object_detail') {
-    const open = openTypeKey ? types.find((item) => item.key === openTypeKey) : undefined
-    if (open) return open.singular
-    if (types.length === 1 && types[0]) return types[0].singular
-  }
-  return viewDisplayTitle(view.title)
+  return localizedViewTitle(view, types, openTypeKey)
 }
 
 export function typeViewPaletteItems(types: TypeName[]): PaletteItem[] {

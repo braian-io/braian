@@ -1014,6 +1014,7 @@
       "labels": {
         "en": "Brand"
       },
+      "description": "Manufacturer or product line name shown to customers.",
       "language_dependent": false,
       "multiple": false,
       "kind": {
@@ -1779,13 +1780,16 @@
       "id": "018f0000-0000-7000-8000-000000000200",
       "key": "product",
       "labels": {
-        "en": "Product"
+        "en": "Product",
+        "sv": "Produkt"
       },
       "singular": {
-        "en": "Product"
+        "en": "Product",
+        "sv": "Produkt"
       },
       "plural": {
-        "en": "Products"
+        "en": "Products",
+        "sv": "Produkter"
       },
       "key_attribute": "018f0000-0000-7000-8000-000000000100",
       "attributes": [
@@ -1824,13 +1828,16 @@
       "id": "018f0000-0000-7000-8000-000000000201",
       "key": "article",
       "labels": {
-        "en": "Article"
+        "en": "Article",
+        "sv": "Artikel"
       },
       "singular": {
-        "en": "Article"
+        "en": "Article",
+        "sv": "Artikel"
       },
       "plural": {
-        "en": "Articles"
+        "en": "Articles",
+        "sv": "Artiklar"
       },
       "key_attribute": "018f0000-0000-7000-8000-000000000100",
       "attributes": [
@@ -1870,13 +1877,16 @@
       "id": "018f0000-0000-7000-8000-000000000202",
       "key": "supplier",
       "labels": {
-        "en": "Supplier"
+        "en": "Supplier",
+        "sv": "Leverantör"
       },
       "singular": {
-        "en": "Supplier"
+        "en": "Supplier",
+        "sv": "Leverantör"
       },
       "plural": {
-        "en": "Suppliers"
+        "en": "Suppliers",
+        "sv": "Leverantörer"
       },
       "key_attribute": "018f0000-0000-7000-8000-000000000100",
       "attributes": [

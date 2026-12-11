@@ -70,6 +70,7 @@ export const en = {
   newObject: 'New object',
   createObjectHint: 'Enter a number and a name.',
   createNameHint: 'Enter a name.',
+  createDialogIntro: 'Fill in the required fields and save.',
   newListValue: 'New value',
   newUnit: 'New unit',
   newUnitHint:
@@ -305,6 +306,9 @@ export const en = {
   asOf: 'As it was',
   viewAsItWas: 'View as it was',
   timeTravel: 'Time travel',
+  backToLive: 'Back to live',
+  objectTypes: 'Object types',
+  noTypeRowsYet: 'No {type} yet.',
   createdBy: 'Created by',
   created: 'Created',
   oneChange: 'change',

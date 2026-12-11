@@ -74,8 +74,9 @@ test('Swedish covers the main surfaces and English comes back', async ({ page })
   await dialog.getByTestId('cancel-delete-object').click()
   await expect(dialog).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'History' }).click()
+  await page.locator('.pane-tab').filter({ hasText: 'Historik' }).first().click()
   await expect(page.getByTestId('history')).toContainText('Tidsresa')
+  await expect(page.locator('nav.tabs button.tab').filter({ hasText: 'Produkter' })).toBeVisible()
 
   await chooseLanguage(page, 'Byt språk', 'Byt språk ›', 'English')
   await expect(page.getByTestId('quick-filter').first()).toHaveAttribute('placeholder', 'Search')

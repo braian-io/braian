@@ -537,6 +537,9 @@ export function AssortmentList({ session }: { session: SelectionSession }) {
   })
   const items = (list.data?.assortments ?? []).filter((item) => selectionMatchesType(item, typeKey, typeId))
   const [openId, setOpenId] = useState<string | null>(null)
+  useEffect(() => {
+    if (openId && !items.some((item) => String(item.id) === openId)) setOpenId(null)
+  }, [items, openId])
   const open = items.find((item) => String(item.id) === openId)
   const query = (open?.query as Json) ?? {}
   const dynamicFilter = open ? selectionFilterText(query) : ''
