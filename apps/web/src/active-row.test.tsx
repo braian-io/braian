@@ -15,6 +15,7 @@ import { registerCommandRunner } from './command-registry'
 import { SharedContextMenuHost } from './shared-context-menu'
 import { publishColumns, readUiContext, resetUiContext } from './ui-context'
 import { copy } from './i18n'
+import { bindCatalog } from './catalog-scope'
 
 const { scrollToIndex } = vi.hoisted(() => ({ scrollToIndex: vi.fn() }))
 
@@ -163,6 +164,7 @@ function PaletteHarness() {
 }
 
 beforeEach(() => {
+  bindCatalog('product')
   resetUiContext()
   scrollToIndex.mockClear()
   vi.stubGlobal(
