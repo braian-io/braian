@@ -265,7 +265,7 @@ async function rebaseDraftIfConflict(): Promise<void> {
   try {
     const current = await api.get('/v1/model/draft') as Json
     if (current.conflict !== true) return
-    await api.post('/v1/model/draft/rebase', { body: {} })
+    await api.post('/v1/model/draft/rebase')
   } catch {
     // No draft yet, or rebase is not needed.
   }
@@ -280,7 +280,7 @@ export async function stageModelSteps(steps: Array<{ op: string } & Record<strin
     draft = await api.post('/v1/model/draft/steps', { body: { steps } })
   } catch (reason: unknown) {
     if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
-      await api.post('/v1/model/draft/rebase', { body: {} })
+      await api.post('/v1/model/draft/rebase')
       draft = await api.post('/v1/model/draft/steps', { body: { steps } })
     } else {
       throw reason
