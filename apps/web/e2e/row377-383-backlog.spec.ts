@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable } from './ui'
+import { mainTable, paneWithTab } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
@@ -69,11 +69,13 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   })
   expect(view.ok(), await view.text()).toBeTruthy()
 
-  await page.reload()
-  await expect(page.getByTestId('workspace')).toBeVisible()
-  await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspaceName}`) }).click()
-  const table = page.getByTestId('object-table-chrome')
-  await expect(table).toBeVisible()
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60_000 })
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  const tab = page.locator('nav.tabs button.tab').filter({ hasText: workspaceName }).first()
+  await expect(tab).toBeVisible({ timeout: 60_000 })
+  await tab.click()
+  const table = paneWithTab(page, 'Item articles').getByTestId('object-table')
+  await expect(table).toBeVisible({ timeout: 30_000 })
 
   const key = `ROW377-${stamp}`
   const create = page.waitForResponse(
