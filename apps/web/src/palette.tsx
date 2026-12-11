@@ -319,11 +319,9 @@ export function CommandPalette({
   const paletteMemory = useMemo(() => readPaletteMemory(), [query, turns.length, frecencyTick])
 
   const defs = useQuery({
-    queryKey: catalogKey ? ['definitions', catalogKey] : ['definitions'],
-    queryFn: () => catalogKey
-      ? inCatalog(catalogKey, () => api.get('/v1/definitions'))
-      : api.get('/v1/definitions'),
-    enabled: catalogKey === undefined || catalogKey.length > 0,
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
     staleTime: 60_000,
   })
   const workspaceType = session.workspaceType || session.listType || ''

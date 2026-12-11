@@ -4474,13 +4474,11 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
     staleTime: objectQueryStaleTime(previewCached),
   })
   const objectCatalog = typeof object.data?.catalog === 'string' ? object.data.catalog : ''
-  // A peer from another catalog carries its catalog key. Until that key is
-  // known, Detail keeps the session definitions so the form can render.
+  const catalogForDefs = objectCatalog || activeCatalog()
   const defs = useQuery({
-    queryKey: objectCatalog ? ['definitions', objectCatalog] : ['definitions'],
-    queryFn: () => objectCatalog
-      ? inCatalog(objectCatalog, () => api.get('/v1/definitions'))
-      : api.get('/v1/definitions'),
+    queryKey: ['definitions', catalogForDefs],
+    queryFn: () => inCatalog(catalogForDefs, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogForDefs),
   })
   const pendingSuggestions = usePendingSuggestionCounts()
   const drafts = useSyncExternalStore(subscribeObjectDrafts, getObjectDraftSnapshot, getObjectDraftSnapshot)

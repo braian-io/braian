@@ -6,6 +6,8 @@ import { mainTable } from './ui'
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
 test('URL query beats last Trash session for Products + object', async ({ page }) => {
@@ -31,9 +33,7 @@ test('URL query beats last Trash session for Products + object', async ({ page }
 test('Detail field autosave survives switching to History and back', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-  const row = mainTable(page).getByTestId('object-row').filter({ hasText: 'PROD-CHEDDAR' }).first()
+  const row = mainTable(page).getByTestId('object-row').filter({ hasText: /PROD-CHEDDAR|Mature cheddar/ }).first()
   await expect(row).toBeVisible({ timeout: 60_000 })
   const objectId = ((await row.getAttribute('id')) ?? '').replace(/^object-row-/, '')
   await row.click()

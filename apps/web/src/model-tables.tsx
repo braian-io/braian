@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, textValue, type Json } from './api'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { CreateDialog, requireText } from './create-dialog'
 import { copy, uiLanguage } from './i18n'
 import { attributeKey, objectTypes } from './model-view'
@@ -64,11 +65,20 @@ export function valueListOptions(defs: Json | undefined, listKey: string): Optio
 
 function useModelDefs() {
   const queryClient = useQueryClient()
-  const stored = useQuery({ queryKey: ['definitions'], queryFn: () => api.get('/v1/definitions') })
-  const draft = useQuery({ queryKey: ['model-draft'], queryFn: () => api.get('/v1/model/draft') })
+  const catalogKey = activeCatalog()
+  const stored = useQuery({
+    queryKey: ['definitions', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/definitions')),
+    enabled: Boolean(catalogKey),
+  })
+  const draft = useQuery({
+    queryKey: ['model-draft', catalogKey],
+    queryFn: () => inCatalog(catalogKey, () => api.get('/v1/model/draft')),
+    enabled: Boolean(catalogKey),
+  })
   useEffect(() => onDraftChange(() => {
-    void queryClient.invalidateQueries({ queryKey: ['model-draft'] })
-  }), [queryClient])
+    void queryClient.invalidateQueries({ queryKey: ['model-draft', catalogKey] })
+  }), [queryClient, catalogKey])
   const preview = draft.data?.conflict === true ? undefined : (draft.data?.definitions as Json | undefined)
   return { stored, defs: preview ?? stored.data, draft }
 }
