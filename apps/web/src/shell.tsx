@@ -668,12 +668,17 @@ export function Shell() {
   useEffect(() => {
     const user = me.data?.user_id ?? ''
     if (!user || orderedWorkspaces.length === 0) return
+    const named = orderedWorkspaces.map((item) => ({
+      id: item.id,
+      label: workspaceDisplayName(item.name, item.share_token),
+    }))
     const urlWs = parseUrlState(search).ws
-    if (urlWs && resolvePublicToken(
-      orderedWorkspaces.map((item) => ({ id: item.id, label: workspaceDisplayName(item.name, item.share_token) })),
-      urlWs,
-    )) {
-      return
+    if (urlWs) {
+      const fromUrl = resolvePublicToken(named, urlWs)
+      if (fromUrl) {
+        if (fromUrl !== workspaceId) setWorkspaceId(fromUrl)
+        return
+      }
     }
     const stored = readActiveWorkspaceId(user)
     const next = resolveActiveWorkspaceId(orderedWorkspaces, workspaceId, stored)

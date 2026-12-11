@@ -128,7 +128,7 @@ describe('review dialog', () => {
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<Host client={client} />)
-    await waitFor(() => expect(client.getQueryData(['model-draft'])).toBeTruthy())
+    await waitFor(() => expect(client.getQueryData(['model-draft', 'product'])).toBeTruthy())
     count = 1
     requestReview()
     await waitFor(() => expect(saves()).toHaveLength(1))
