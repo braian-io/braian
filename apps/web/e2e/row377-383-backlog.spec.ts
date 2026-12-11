@@ -91,7 +91,7 @@ test('New in a peer-catalog table creates the object in that catalog', async ({ 
   await expect(dialog).toBeVisible()
   await dialog.getByTestId('new-number').fill(key)
   await dialog.getByTestId('new-name').fill(`Row377 article ${stamp}`)
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByTestId('create-object').click()
   await create
   await expect(dialog).toHaveCount(0)
 
