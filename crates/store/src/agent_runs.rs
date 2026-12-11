@@ -542,16 +542,25 @@ fn edit_field_key(field: &str) -> &str {
     field.split(" (").next().unwrap_or(field).trim()
 }
 
+fn patch_value_field_keys(values: &serde_json::Map<String, Value>) -> Vec<String> {
+    if let Some(attrs) = values.get("attributes").and_then(Value::as_object) {
+        return attrs.keys().cloned().collect();
+    }
+    values.keys().cloned().collect()
+}
+
 fn edit_overlaps_patch(edit: &StaleEdit, patch: &Value) -> bool {
     let Some(values) = patch.get("values").and_then(Value::as_object) else {
         return !edit.fields.is_empty();
     };
-    if values.is_empty() {
+    let keys = patch_value_field_keys(values);
+    if keys.is_empty() {
         return false;
     }
     edit.fields.iter().any(|(field, _)| {
         let key = edit_field_key(field);
-        values.contains_key(key) || values.contains_key(field)
+        keys.iter()
+            .any(|patch_key| patch_key == &key || patch_key == field)
     })
 }
 
