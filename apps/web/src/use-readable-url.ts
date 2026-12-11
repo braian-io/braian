@@ -58,8 +58,9 @@ export function useReadableUrl(input: {
   const catalogRows = catalogNames(catalogs.data)
   const catalogKey = catalogApiKey(input.catalogId, catalogs.data)
   const parsed = parseUrlState(input.search)
-  const urlCatalogKey = parsed.catalog && (catalogs.data ?? []).some((row) => row.key === parsed.catalog)
-    ? parsed.catalog
+  const parsedCatalog = parsed.catalog?.trim() ?? ''
+  const urlCatalogKey = parsedCatalog && (!catalogs.isSuccess || (catalogs.data ?? []).some((row) => row.key === parsedCatalog))
+    ? parsedCatalog
     : ''
   const lookupCatalogKey = urlCatalogKey || catalogKey
   const wsToken = publicToken(input.workspaces, input.workspaceId)
@@ -166,7 +167,7 @@ export function useReadableUrl(input: {
     ws: wsToken,
     view: viewToken,
     catalog: catalogToken,
-  }, catalogs.isSuccess)
+  }, catalogs.isSuccess, lookupCatalogKey)
   const urlObject = useUrlObjectMirror(hookObject)
 
   useUrlStateSync({
@@ -230,14 +231,16 @@ export function useReadableUrl(input: {
     // A saved view stores the type id. Catalogs are bound by the key, so an id
     // is not a list filter and does not pick a catalog on its own.
     const typeFilter = typeKey && !isTypeId(typeKey) ? typeKey : null
-    const scope = catalogKeyForType(catalogs.data, lookupCatalogKey, typeFilter)
-    const peerKeys = urlCatalogKey
+    const scope = urlCatalogKey
+      ? urlCatalogKey
+      : catalogKeyForType(catalogs.data, lookupCatalogKey, typeFilter)
+    const suffixToken = Boolean(splitObjectToken(token)?.short)
+    const keys = urlCatalogKey && !suffixToken
       ? [scope]
       : [
         scope,
         ...(catalogs.data ?? []).flatMap((row) => (row.key && row.key !== scope ? [row.key] : [])),
       ]
-    const keys = peerKeys
     const seq = lookupSeq.current + 1
     lookupSeq.current = seq
     let cancel = false
@@ -385,11 +388,12 @@ function contextsMatch(
   parsed: { ws?: string; view?: string; catalog?: string },
   current: { ws: string | null; view: string | null; catalog: string | null },
   catalogsReady: boolean,
+  catalogKey = '',
 ): boolean {
   if (!catalogsReady) return false
   if (parsed.ws && parsed.ws !== current.ws) return false
   if (parsed.view && parsed.view !== current.view) return false
-  if (parsed.catalog && parsed.catalog !== current.catalog) return false
+  if (parsed.catalog && parsed.catalog !== current.catalog && parsed.catalog !== catalogKey) return false
   return true
 }
 

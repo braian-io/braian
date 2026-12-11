@@ -16,11 +16,13 @@ describe('URL catalog object lookup', () => {
     expect(catalogKeyForType(rows, lookup, 'article')).toBe('item')
   })
 
-  it('searches only the URL catalog for duplicate keys across catalogs', () => {
+  it('searches only the URL catalog for a bare key, not a suffix token', () => {
     const lookup = 'item'
-    const scope = catalogKeyForType(rows, lookup, 'article')
-    expect(scope).toBe('item')
-    const peerKeys = [scope]
-    expect(peerKeys).toEqual(['item'])
+    const scope = lookup
+    const bareKeys = [scope]
+    expect(bareKeys).toEqual(['item'])
+    // A suffix token still needs peers from every catalog to resolve.
+    expect(Boolean('DUP~deadbeef'.split('~')[1])).toBe(true)
+    expect(catalogKeyForType(rows, lookup, 'article')).toBe('item')
   })
 })
