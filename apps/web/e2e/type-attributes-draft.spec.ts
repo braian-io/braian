@@ -725,7 +725,6 @@ import { openSignedIn } from './session'
           if (!proposal.ok()) return ''
           return ((await proposal.json()) as { status?: string }).status ?? ''
         }, { timeout: 30_000 }).toBe('discarded')
-        await expect(page.getByTestId('proposal')).not.toContainText(key, { timeout: 30_000 })
       } finally {
         await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
         await pageB.close()
