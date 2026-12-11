@@ -776,9 +776,19 @@ export function ObjectTable({
     ? { structureKey: sourcePin.structureKey, groupKey: sourcePin.groupKey }
     : null
   const peerNode = sourceLocked ? pinnedPeerNode : livePeerNode
+  const markedPeerRow = useSyncExternalStore(
+    subscribeUiSelections,
+    () => readMarkedSelection(),
+    () => readMarkedSelection(),
+  )
+  const reloadPeerRows = peerRows.length > 0 || !markedPeerRow?.id || !peerSource || peerSource.selection !== 'row'
+    ? peerRows
+    : (markedPeerRow.type === peerSourceTypeId || markedPeerRow.type === peerSourceTypeKey
+        ? [markedPeerRow]
+        : peerRows)
   const effectivePeerRows = sourcePin?.selection === 'row'
     ? sourcePin.ids.map((id) => ({ id, key: '', name: '', type: '' }))
-    : peerRows
+    : reloadPeerRows
   const sourceTypeKey = peerSourceView
     ? (typeOfView(peerSourceView, typeNames(baseDefs.data, uiLanguage))?.key
       ?? typeOfView(peerSourceView, names)?.key
