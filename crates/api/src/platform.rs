@@ -6045,13 +6045,19 @@ async fn apply_selected_locked(
     patches: &BTreeMap<Uuid, Value>,
     claim: Uuid,
 ) -> Result<AcceptTally, Problem> {
-    let proposal_fresh = state
+    let proposal_record = state
         .store
         .proposal(proposal_id)
         .await
-        .map_err(store_status)?
+        .map_err(store_status)?;
+    let proposal_fresh = proposal_record
+        .as_ref()
         .and_then(|proposal| proposal.get("stale").and_then(Value::as_bool))
         != Some(true);
+    let proposal_agent = proposal_record
+        .as_ref()
+        .and_then(|proposal| proposal.get("source").and_then(Value::as_str))
+        == Some("agent");
     let total = i32::try_from(rows.len()).unwrap_or(i32::MAX);
     let mut done = 0i32;
     let mut accepted = Vec::new();
@@ -6104,7 +6110,7 @@ async fn apply_selected_locked(
             row_id,
             &row,
             claim,
-            proposal_fresh,
+            proposal_fresh && proposal_agent,
         )
         .await
         {
@@ -6483,7 +6489,7 @@ async fn apply_row(
     row_id: Uuid,
     row: &Value,
     claim: Uuid,
-    proposal_fresh: bool,
+    allow_agent_rebase: bool,
 ) -> Result<Option<AppliedRow>, Problem> {
     if crate::model_proposal::is_model_row(row) {
         return crate::model_proposal::apply_row(state, identity, proposal_id, row_id, row, claim)
@@ -6546,7 +6552,7 @@ async fn apply_row(
         };
         let base = base as u64;
         let head = stored.version;
-        let write_version = if proposal_fresh && head > base {
+        let write_version = if allow_agent_rebase && head > base {
             head
         } else {
             base
