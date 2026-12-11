@@ -26,11 +26,13 @@ test('URL query beats last Trash session for Products + object', async ({ page }
     }
   }
   page.on('response', onResponse)
-  await page.goto('/?ws=products&view=products&catalog=product&object=SYN-000142')
+  // SYN-000020 is a product at the default seed shape (6 suppliers, 60 products).
+  const productKey = 'SYN-000020'
+  await page.goto(`/?ws=products&view=products&catalog=product&object=${productKey}`)
   page.off('response', onResponse)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('nav.tabs button.tab.active')).toContainText('Products')
-  await expect(page.locator('.detail-id')).toHaveText('SYN-000142', { timeout: 60_000 })
+  await expect(page.locator('.detail-id')).toHaveText(productKey, { timeout: 60_000 })
   expect(bad).toEqual([])
 })
 

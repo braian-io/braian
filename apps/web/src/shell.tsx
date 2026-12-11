@@ -1550,7 +1550,14 @@ export function Shell() {
         const serverHasPersonal = Boolean(server.document)
         setPersonalGate({ workspaceId, document: serverDoc })
         // An explicit edit landed while the personal document was in flight.
-        if (sharedLayoutDirtyRef.current) return
+        if (sharedLayoutDirtyRef.current) {
+          layoutBaseUpdatedAt.current = server.updated_at ?? null
+          layoutBaseDoc.current = serverDoc
+          layoutVersioned.current = true
+          layoutBaseReady.current = true
+          if (dirtyRef.current) setLayoutSaveKick((value) => value + 1)
+          return
+        }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
         if (!serverHasPersonal) {
