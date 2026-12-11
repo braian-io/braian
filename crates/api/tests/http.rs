@@ -2492,7 +2492,9 @@ async fn an_agent_proposal_stays_fresh_when_a_person_edits_a_different_field() {
         "/v1/objects",
         Some(HUMAN),
         &[("content-type", "application/json")],
-        Some(r#"{"type":"item","values":{"sku":"SKU-FIELD","active":true,"name":{"en":"Before"}}}"#),
+        Some(
+            r#"{"type":"item","values":{"sku":"SKU-FIELD","active":true,"name":{"en":"Before"}}}"#,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{created}");
@@ -5308,7 +5310,10 @@ async fn links_round_trip_and_an_agent_cannot_delete_them() {
     .await;
     assert_eq!(status, StatusCode::OK, "{link_body}");
     assert!(
-        link_body.get("values").and_then(|values| values.get("note")).is_none(),
+        link_body
+            .get("values")
+            .and_then(|values| values.get("note"))
+            .is_none(),
         "{link_body}"
     );
 

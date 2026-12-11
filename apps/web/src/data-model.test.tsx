@@ -315,7 +315,7 @@ describe('type attributes table', () => {
     fireEvent.click(within(trees).getByRole('checkbox', { name: 'Food' }))
     await waitFor(() => expect(stageModel).toHaveBeenCalledWith('model.set_structures', {
       type_key: 'recipe',
-      structures: ['structure-food'],
+      structures: ['food'],
     }))
     expect(screen.queryByTestId('review-and-save')).toBeNull()
     expect(stageModelSteps).not.toHaveBeenCalled()
@@ -331,7 +331,7 @@ describe('type attributes table', () => {
     expect(screen.queryByTestId('review-and-save')).toBeNull()
     await waitFor(() => expect(stageModel).toHaveBeenCalledWith('model.set_structures', {
       type_key: 'recipe',
-      structures: ['structure-food'],
+      structures: ['food'],
     }))
     expect(stageModelSteps).not.toHaveBeenCalled()
     await waitFor(() => expect(requestReview).toHaveBeenCalled())

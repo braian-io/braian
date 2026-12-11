@@ -24,6 +24,7 @@ import {
   stageModel,
   structuresStageInFlight,
   structuresStageTarget,
+  takeFastConfirmReview,
   takeStagedStructures,
   type StagedStructures,
 } from './model-stage'
@@ -467,6 +468,7 @@ export function ModelDraftHost() {
     if (showProgress) setReviewLoading(true)
     setError('')
     let posted = ''
+    const fastConfirm = takeFastConfirmReview()
     try {
       const flushed = await flushModelTableDraftToStaged()
       if (!flushed) {
@@ -483,7 +485,7 @@ export function ModelDraftHost() {
         // Steps can be staged right before the request, so the cached count may
         // still be zero. Read the draft again before saving or confirming.
         let body = draft.data
-        if (showProgress && body && draftSaveGate(body) === 'confirm') {
+        if (showProgress && fastConfirm && body && draftSaveGate(body) === 'confirm') {
           // A destructive review only needs the draft snapshot from staging; refetching
           // rebuilds a heavy consequence analysis and leaves Saving… up for seconds.
         } else {

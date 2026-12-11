@@ -137,7 +137,7 @@ export function CatalogsTable() {
       try {
         const staged = await stageModelSteps([{ op: 'delete_catalog', key: row.key }])
         void staged
-        requestReview()
+        requestReview({ fastConfirm: true })
       } catch (reason: unknown) {
         reportWriteError(reason)
       }

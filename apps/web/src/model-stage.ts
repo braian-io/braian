@@ -321,10 +321,20 @@ export function openModelDialog(kind: 'type' | 'list' | 'family' | 'tree' | 'lin
   window.dispatchEvent(new CustomEvent('braian-model-dialog', { detail: kind }))
 }
 
-export function requestReview() {
+let fastConfirmReview = false
+
+/** When true, the next review skips a heavy draft refetch before a confirm dialog. */
+export function requestReview(options?: { fastConfirm?: boolean }) {
   if (typeof window === 'undefined') return
+  fastConfirmReview = options?.fastConfirm === true
   window.dispatchEvent(new Event('braian-review-pending'))
   window.dispatchEvent(new Event('braian-review-save'))
+}
+
+export function takeFastConfirmReview(): boolean {
+  const fast = fastConfirmReview
+  fastConfirmReview = false
+  return fast
 }
 
 export function requestDiscardDraft() {
