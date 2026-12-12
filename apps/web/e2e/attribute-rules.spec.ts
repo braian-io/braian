@@ -1,6 +1,6 @@
 // Attribute rules, link types, ordering, and leaving a type header draft.
 // Merged so these cases share one database reseed. Each block is the former spec.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
 
 {
@@ -205,7 +205,21 @@ import { openSignedIn } from './session'
     }
     return body.types?.find((item) => item.key === key)
   }
-  
+
+  async function scrollStandardGridToCell(cell: Locator) {
+    await cell.evaluate((cellEl) => {
+      if (!(cellEl instanceof HTMLElement)) return
+      const grid = cellEl.closest('.standard-grid')
+      if (!(grid instanceof HTMLElement)) return
+      const left = cellEl.offsetLeft
+      const right = left + cellEl.offsetWidth
+      const viewLeft = grid.scrollLeft
+      const viewRight = viewLeft + grid.clientWidth
+      if (left < viewLeft) grid.scrollLeft = Math.max(0, left - 8)
+      else if (right > viewRight) grid.scrollLeft = right - grid.clientWidth + 8
+    })
+  }
+
   test('link types are editable with blocking cardinality (row 47)', async ({ page }) => {
     test.setTimeout(240_000)
     const linkKey = `row47_${crypto.randomUUID().slice(0, 8)}`
@@ -234,7 +248,10 @@ import { openSignedIn } from './session'
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
     const row = table.locator('[data-key]').filter({ has: page.getByText('Suppliers') }).first()
     await expect(row).toBeVisible()
-    await row.locator('[data-column="key"]').dblclick()
+    const keyCell = row.locator('[data-column="key"]')
+    await scrollStandardGridToCell(keyCell)
+    await expect(keyCell).toBeVisible()
+    await keyCell.dblclick()
     await row.getByTestId('standard-cell-editor').fill(linkKey)
     const renamed = page.waitForResponse((response) =>
       response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
@@ -269,7 +286,9 @@ import { openSignedIn } from './session'
     await openDataModelTab(page, 'Link types')
     const reloaded = page.getByTestId('link-types-table').locator(`[data-row-id="${linkKey}"]`)
     await expect(reloaded).toBeVisible()
-    await reloaded.locator('[data-column="fromLabel"]').dblclick()
+    const fromLabelCell = reloaded.locator('[data-column="fromLabel"]')
+    await scrollStandardGridToCell(fromLabelCell)
+    await fromLabelCell.dblclick()
     await reloaded.getByTestId('standard-cell-editor').fill('Vendor list')
     const relabel = page.waitForResponse((response) =>
       response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
@@ -301,7 +320,9 @@ import { openSignedIn } from './session'
   
     await page.locator('.pane-tab', { hasText: 'Link types' }).first().click()
     const editRow = page.getByTestId('link-types-table').locator(`[data-row-id="${linkKey}"]`)
-    await editRow.locator('[data-column="fromCardinality"]').dblclick()
+    const cardinalityCell = editRow.locator('[data-column="fromCardinality"]')
+    await scrollStandardGridToCell(cardinalityCell)
+    await cardinalityCell.dblclick()
     await editRow.getByTestId('standard-cell-editor').click()
     const blocked = page.waitForResponse((response) =>
       response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')

@@ -66,6 +66,7 @@ import { Slider } from './components/ui/slider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Switch } from './components/ui/switch'
 import { assortmentDisplayName, jobTypeDisplayTitle } from './demo-labels'
+import { wireStatusLabel } from './wire-labels'
 import { onFlash } from './flash'
 import { GraphMap } from './graph-map'
 import { exportPayload, runExport, saveWorkbook } from './export'
@@ -104,7 +105,7 @@ import { createTablePrefsSaver, tablePrefsBody, type TablePrefsSnapshot } from '
 import { readPathFromDoc, summarizePathValues } from './path-cell'
 import { cellPathValues, fetchPathValues, type PathValuesResponse } from './path-values'
 import { applyObjectWrite, currentSearchWaitSeq, reconcileObjectWrite } from './object-write'
-import { clearObjectGone, markObjectGone, objectFetchQueryOptions, objectGone, objectQueryGone } from './object-gone'
+import { clearObjectGone, markObjectGone, objectFetchQueryOptions, objectGone, objectMissing, objectQueryGone } from './object-gone'
 import {
   buildListPreviewFromRow,
   isListPreview,
@@ -1870,7 +1871,7 @@ export function ObjectTable({
   useLayoutEffect(() => {
     if (active < 0 || !cellColumn) return
     scrollObjectTableActiveColumn(parent.current)
-  }, [active, activeColumn, cellColumn, visibleColumnsKey])
+  }, [activeColumn, cellColumn, visibleColumnsKey])
 
   const noteActiveScrollDir = (nextIndex: number) => {
     if (active < 0 || nextIndex === active) activeScrollDir.current = 'nearest'
@@ -5721,7 +5722,16 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
   if (objectGone(object.error) || objectGoneState) {
     return <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="graph" />
   }
-  if (graph.isError || object.isError) return <StateNote tone="error" title={copy.graphError} testId="graph" />
+  if (object.isError && objectMissing(object.error)) {
+    return <StateNote tone="empty" title={emptyGraph(graphTypes, session.listType)} testId="graph" />
+  }
+  if (graph.isError) {
+    if (objectMissing(graph.error)) {
+      return <StateNote tone="empty" title={emptyGraph(graphTypes, session.listType)} testId="graph" />
+    }
+    return <StateNote tone="error" title={copy.graphError} testId="graph" />
+  }
+  if (object.isError) return <StateNote tone="error" title={copy.graphError} testId="graph" />
   const peerDefsSettled = catalogs.isFetched && catalogKeys.every((_, index) => {
     const query = catalogDefs[index]
     return Boolean(query && (query.isSuccess || query.isError))
@@ -5742,6 +5752,7 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
 
 export function HistoryView({ session }: { session: PanesSession }) {
   const queryClient = useQueryClient()
+  const objectId = session.objectId?.trim() || null
   const historyCatalogKey = activeCatalog()
   const defs = useQuery({
     queryKey: ['definitions', historyCatalogKey],
@@ -5749,9 +5760,9 @@ export function HistoryView({ session }: { session: PanesSession }) {
     enabled: Boolean(historyCatalogKey),
   })
   const changes = useQuery({
-    queryKey: ['history', session.objectId],
-    queryFn: () => api.get('/v1/objects/{id}/changes', { params: { path: { id: session.objectId ?? '' } } }),
-    enabled: Boolean(session.objectId),
+    queryKey: ['history', objectId],
+    queryFn: () => api.get('/v1/objects/{id}/changes', { params: { path: { id: objectId ?? '' } } }),
+    enabled: Boolean(objectId),
   })
   const [open, setOpen] = useState<number | null>(null)
   const [travel, setTravel] = useState(false)
@@ -5759,14 +5770,14 @@ export function HistoryView({ session }: { session: PanesSession }) {
   const rows = [...(changes.data ?? [])].sort((left, right) => Number(right.seq) - Number(left.seq))
   const current = seq || Number(rows[0]?.seq ?? 0)
   const asOf = useQuery({
-    queryKey: ['asof', session.objectId, current],
-    queryFn: () => api.get('/v1/objects/{id}/as-of', { params: { path: { id: session.objectId ?? '' }, query: { seq: Number(current) } } }),
-    enabled: Boolean(session.objectId && current && travel),
+    queryKey: ['asof', objectId, current],
+    queryFn: () => api.get('/v1/objects/{id}/as-of', { params: { path: { id: objectId ?? '' }, query: { seq: Number(current) } } }),
+    enabled: Boolean(objectId && current && travel),
   })
   const rollback = useMutation({
     mutationFn: async ({ targetSeq, when }: { targetSeq: number; when: unknown }) => {
-      const objectId = session.objectId ?? ''
-      const result = await restoreHistoryVersion(objectId, targetSeq, defs.data)
+      const id = objectId ?? ''
+      const result = await restoreHistoryVersion(id, targetSeq, defs.data)
       return { ...result, when }
     },
     onSuccess: (result) => {
@@ -5792,7 +5803,27 @@ export function HistoryView({ session }: { session: PanesSession }) {
   const seqs = rows.map((row) => Number(row.seq)).sort((left, right) => left - right)
   const minSeq = seqs[0] ?? 0
   const maxSeq = seqs.at(-1) ?? 0
-  if (!session.objectId) return <StateNote tone="empty" title={copy.historyEmpty} testId="history" />
+  if (!objectId) {
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+      </div>
+    )
+  }
+  if (objectQueryGone(queryClient, objectId)) {
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="history-empty" />
+      </div>
+    )
+  }
+  if (changes.isError && (objectGone(changes.error) || objectMissing(changes.error))) {
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+      </div>
+    )
+  }
   return (
     <div data-testid="history">
       <div className="history-head">
@@ -6055,13 +6086,20 @@ export function JobHistory({ view }: { view: PanesView }) {
       ) : runRows.length === 0 ? (
         <StateNote tone="empty" title={copy.noRuns} testId="jobs-empty" />
       ) : null}
-      {!runs.isError && !runs.isPending ? runRows.map((row) => (
-        <article key={String(row.id)}>
-          <MetaChip tone={statusTone(String(row.status))}>{String(row.status)}</MetaChip>{' '}
-          {String(row.progress_done ?? '')}/{String(row.progress_total ?? '')}
-          {row.log && String(row.log) !== 'synthetic run' ? ` ${String(row.log)}` : ''}
-        </article>
-      )) : null}
+      {!runs.isError && !runs.isPending ? runRows.map((row) => {
+        const runTypeKey = String(row.type_key ?? key)
+        const runTitle = jobTypeDisplayTitle(String(
+          types.data?.job_types.find((item) => String(item.key) === runTypeKey)?.title ?? runTypeKey,
+        ))
+        return (
+          <article key={String(row.id)} data-testid="job-run">
+            <strong data-testid="job-run-title">{runTitle}</strong>{' '}
+            <MetaChip tone={statusTone(String(row.status))}>{wireStatusLabel(String(row.status))}</MetaChip>{' '}
+            {String(row.progress_done ?? '')}/{String(row.progress_total ?? '')}
+            {row.log && String(row.log) !== 'synthetic run' ? ` ${String(row.log)}` : ''}
+          </article>
+        )
+      }) : null}
     </div>
   )
 }
@@ -6243,7 +6281,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
       <div className="toolbar">
         <strong>{String(proposal.data?.title ?? '')}</strong>
         {proposal.data ? <span className="meta-chip neutral" data-testid="source-badge">{sourceLabel(proposal.data)}</span> : null}
-        {proposal.data?.status ? <MetaChip tone={statusTone(String(proposal.data.status))}>{String(proposal.data.status)}</MetaChip> : null}
+        {proposal.data?.status ? <MetaChip tone={statusTone(String(proposal.data.status))}>{wireStatusLabel(String(proposal.data.status))}</MetaChip> : null}
         {proposalStale ? <span className="meta-chip" data-testid="proposal-stale">{copy.proposalStale}</span> : null}
         {bulkHidden ? null : (
           <ProposalBulkActions
@@ -6327,18 +6365,18 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     }
   })
   const columns: Array<StandardColumn<ProposalRow>> = [
-    { id: 'title', header: copy.columnProposal, type: 'readonly', truncate: true, width: 220, read: (row) => row.title },
-    { id: 'source', header: copy.columnSource, type: 'readonly', truncate: true, width: 110, read: (row) => row.source },
+    { id: 'title', header: copy.columnProposal, type: 'readonly', truncate: true, width: 280, read: (row) => row.title },
+    { id: 'source', header: copy.columnSource, type: 'readonly', truncate: true, width: 130, read: (row) => row.source },
     {
       id: 'status',
       header: copy.status,
       type: 'readonly',
-      width: 90,
+      width: 110,
       read: (row) => row.status,
-      display: (row) => <MetaChip tone={statusTone(row.status)}>{row.status}</MetaChip>,
+      display: (row) => <MetaChip tone={statusTone(row.status)}>{wireStatusLabel(row.status)}</MetaChip>,
     },
-    { id: 'changes', header: copy.columnChanges, type: 'readonly', truncate: true, width: 190, read: (row) => row.changes },
-    { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 110, read: (row) => row.by },
+    { id: 'changes', header: copy.columnChanges, type: 'readonly', truncate: true, width: 240, read: (row) => row.changes },
+    { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 160, read: (row) => row.by },
     { id: 'created', header: copy.created, type: 'readonly', truncate: true, width: 130, read: (row) => row.created },
   ]
   const shown = rows.length

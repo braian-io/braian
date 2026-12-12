@@ -308,7 +308,7 @@ async fn delete_workspace_foreign_member_is_not_found() {
 }
 
 #[tokio::test]
-async fn deleted_workspace_is_in_the_trash_and_can_be_restored() {
+async fn deleted_workspace_is_restored_from_trash_without_listing_workspace_rows() {
     let (db, app) = app().await;
     let (user, cookie) = login(&app, &db, "trash@braian.local", "secret-del").await;
     let keep = save_ws(&db, user, "Keep", false).await;
@@ -336,10 +336,10 @@ async fn deleted_workspace_is_in_the_trash_and_can_be_restored() {
     assert_eq!(status, StatusCode::OK, "{trash}");
     let items = trash["items"].as_array().unwrap();
     assert!(
-        items
+        !items
             .iter()
             .any(|item| item["kind"] == "workspace" && item["id"] == remove.to_string()),
-        "{trash}"
+        "internal workspace rows stay out of user trash: {trash}"
     );
 
     let (status, body) = call(

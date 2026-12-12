@@ -518,3 +518,58 @@ async fn purge_removes_a_soft_deleted_object_permanently() {
         "{trash:?}"
     );
 }
+
+#[tokio::test]
+async fn trash_list_omits_workspace_and_catalog_rows() {
+    let db = TestDb::create().await;
+    let user = db
+        .store()
+        .create_user("trash-filter@example.com", "hash", "editor", "Trash filter")
+        .await
+        .unwrap();
+    let workspace = Uuid::now_v7();
+    db.store()
+        .save_workspace(
+            workspace,
+            user.id,
+            "Gone workspace",
+            false,
+            None,
+            &serde_json::json!({}),
+        )
+        .await
+        .unwrap();
+    db.store().delete_workspace(workspace).await.unwrap();
+    let catalog = CatalogId::new();
+    let who = actor(
+        db.store()
+            .create_principal(PrincipalKind::Human, "trash-filter")
+            .await
+            .unwrap(),
+    );
+    let defs = definitions(Tier::Light, 3);
+    db.store().put_definitions(&who, &defs).await.unwrap();
+    db.store()
+        .create_catalog(&who, catalog, "trash-me", "Trash me", "item", true)
+        .await
+        .unwrap();
+    let (client, connection) = tokio_postgres::connect(&db.database_url(), tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    client
+        .execute(
+            "UPDATE catalogs SET deleted_at = now() WHERE id = $1",
+            &[&catalog.as_uuid()],
+        )
+        .await
+        .unwrap();
+    let trash = db.store().list_trash(Some(user.id)).await.unwrap();
+    assert!(
+        !trash.iter().any(|row| row.kind == "workspace"),
+        "{trash:?}"
+    );
+    assert!(!trash.iter().any(|row| row.kind == "catalog"), "{trash:?}");
+}

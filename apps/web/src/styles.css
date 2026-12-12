@@ -593,7 +593,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
     animation-timeline: scroll(self inline);
   }
 }
-.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: 200px; min-width: 4.5rem; overflow: hidden; }
+.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: min(280px, 42vw); min-width: 7rem; overflow: hidden; }
 .pane-tab:not(.active) { color: var(--muted); }
 .pane-tab:not(.active) .pane-tab-open,
 .pane-tab:not(.active) .pane-tab-open > span { color: var(--muted); -webkit-text-fill-color: var(--muted); }
@@ -1539,7 +1539,8 @@ button.filter-chip:hover:not(.on) {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 :root[data-theme='dark'] .row.selected {
-  background: color-mix(in srgb, var(--accent) 35%, var(--bg));
+  background: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .row.picked { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .row[data-draft-elsewhere='true'] { outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
@@ -3884,6 +3885,25 @@ button.primary[aria-disabled='true'] {
   flex: 0 0 120px;
   width: 120px;
   min-width: 120px;
+}
+[data-testid='link-types-table'] .standard-grid-cell[data-column='key'] {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 132px;
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
+  background: var(--panel);
+}
+[data-testid='link-types-table'] .standard-grid-head .standard-grid-cell[data-column='key'] {
+  z-index: 3;
+}
+[data-testid='link-types-table'] .standard-grid-row.on .standard-grid-cell[data-column='key'] {
+  background: var(--accent-dim);
+}
+[data-testid='link-types-table'] .standard-grid-row:hover:not(.on):not(.draft) .standard-grid-cell[data-column='key'] {
+  background: var(--hover);
 }
 .standard-grid-cell[data-disabled='true']:not(.standard-grid-cell-bool) {
   cursor: default;

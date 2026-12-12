@@ -9,6 +9,13 @@ export function objectGone(error: unknown): boolean {
   return error.status === 404 && errorCodeFromBody(error.body) === 'deleted'
 }
 
+/** Object read/graph/history 404 that is not a soft-delete marker. */
+export function objectMissing(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  if (error.status === 404) return !objectGone(error)
+  return false
+}
+
 export function objectQueryGone(queryClient: QueryClient, id: string | null | undefined): boolean {
   if (!id) return false
   return objectGone(queryClient.getQueryState(['object', id])?.error)
