@@ -50,11 +50,11 @@ export function isKnownViewType(type: string) {
 export function modelWorkspaceLayout(ids: string[]): Node {
   return splitPair(
     'horizontal',
-    0.22,
+    0.28,
     tabGroup([ids[0] ?? '', ids[1] ?? '', ids[2] ?? '', ids[3] ?? '', ids[5] ?? ''].filter(Boolean)),
     splitPair(
       'horizontal',
-      0.55,
+      0.6,
       // Type attributes first so it stays the active center tab after a legacy reset
       // (same order as the seed: Attributes @0, Attribute definitions @1).
       tabGroup([ids[6] ?? '', ids[7] ?? ''].filter(Boolean)),

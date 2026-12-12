@@ -2,17 +2,24 @@ import { copy, getUiLocale } from './i18n'
 import type { TypeName } from './type-labels'
 import { typeKeyFromShare } from './type-workspaces'
 
-const WORKSPACE_BY_SHARE: Record<string, string> = {
-  'braian-model': copy.dataModel,
-  'braian-enrich': copy.enrichObjects,
-  'braian-review': copy.reviewWorkspace,
-  'braian-catalogs': copy.catalogs,
+const WORKSPACE_SHARE_KEYS: Record<string, keyof typeof copy> = {
+  'braian-model': 'dataModel',
+  'braian-enrich': 'enrichObjects',
+  'braian-review': 'reviewWorkspace',
+  'braian-catalogs': 'catalogs',
+}
+
+function localizedWorkspaceShareLabel(shareToken: string): string | undefined {
+  const key = WORKSPACE_SHARE_KEYS[shareToken]
+  if (!key) return undefined
+  const value = copy[key]
+  return typeof value === 'string' ? value : String(value)
 }
 
 export function workspaceDisplayName(name: string, shareToken?: string | null): string {
-  if (shareToken && WORKSPACE_BY_SHARE[shareToken]) {
-    const canonical = WORKSPACE_BY_SHARE[shareToken]
-    if (!name || name === canonical) return canonical
+  if (shareToken) {
+    const localized = localizedWorkspaceShareLabel(shareToken)
+    if (localized) return localized
   }
   return name
 }

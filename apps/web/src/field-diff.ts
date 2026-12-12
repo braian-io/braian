@@ -174,6 +174,7 @@ export function sourceLabel(row: { source?: unknown; actor_name?: unknown; behal
   if (source === 'agent') return name ? copy.agentWithName.replace('{name}', name) : copy.agent
   if (source === 'import') return copy.importJob
   if (source === 'mass_edit') return copy.massEdit
+  if (source === 'bulk_write') return copy.bulkWrite
   return name || source
 }
 

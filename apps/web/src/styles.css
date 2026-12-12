@@ -593,7 +593,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
     animation-timeline: scroll(self inline);
   }
 }
-.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: 200px; min-width: 4.5rem; overflow: hidden; }
+.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: min(280px, 42vw); min-width: 7rem; overflow: hidden; }
 .pane-tab:not(.active) { color: var(--muted); }
 .pane-tab:not(.active) .pane-tab-open,
 .pane-tab:not(.active) .pane-tab-open > span { color: var(--muted); -webkit-text-fill-color: var(--muted); }
@@ -1539,7 +1539,8 @@ button.filter-chip:hover:not(.on) {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 :root[data-theme='dark'] .row.selected {
-  background: color-mix(in srgb, var(--accent) 35%, var(--bg));
+  background: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .row.picked { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .row[data-draft-elsewhere='true'] { outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }

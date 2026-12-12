@@ -14,6 +14,7 @@ import {
   memberIdFilter,
   memberIdsOf,
   NEW_SELECTION_EVENT,
+  publishSelectionLabels,
   requestDeleteSelection,
   requestEditSelection,
   selectionFilterText,
@@ -584,7 +585,7 @@ export function AssortmentList({ session }: { session: SelectionSession }) {
   return (
     <div className="assortment-list" data-testid="assortment-list">
       <div className="toolbar">
-        <Button type="button" data-testid="new-selection-button" onClick={() => startAndShow(session)}>
+        <Button type="button" data-testid="new-selection-button" onClick={() => startAndShow(session, setOpenId)}>
           {copy.newSelection}
         </Button>
       </div>
@@ -678,7 +679,10 @@ export function AssortmentList({ session }: { session: SelectionSession }) {
   )
 }
 
-function startAndShow(session: SelectionSession) {
+function startAndShow(session: SelectionSession, setOpenId: (value: string | null) => void) {
+  setOpenId(null)
+  publishSelectionLabels([])
+  session.setGroup(null)
   startNewSelection({}, session.workspaceType || session.listType || '')
   showSelectionView()
 }
