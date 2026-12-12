@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetViewClocksForTests } from './view-save-clock'
 import {
   applyViewPatch,
   createViewKeySaver,
@@ -12,6 +13,10 @@ import {
 } from './view-state-save'
 
 const base = { object_type: 'article', catalogOverride: { catalogId: 'master' }, table: { sort: 'a_number:asc' } }
+
+beforeEach(() => {
+  resetViewClocksForTests()
+})
 
 describe('viewStatePatch', () => {
   it('keeps only keys the user changed and marks a removed key as null', () => {

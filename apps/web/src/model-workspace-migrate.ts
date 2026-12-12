@@ -99,7 +99,7 @@ export function healLayoutDocument(
   const removed = new Set(unknown.removed)
   let layout = doc.layout
   if (duplicateAgentTabsOpenInLayout(nextViews, layout)) {
-    const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined)
+    const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined, layout)
     if (agentDedupe.removed.length > 0) {
       nextViews = agentDedupe.views
       for (const id of agentDedupe.removed) removed.add(id)

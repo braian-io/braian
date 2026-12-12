@@ -1,3 +1,5 @@
+import { recordViewClock, resolveViewExpectedAt } from './view-save-clock'
+
 /** Top-level view state. A null value removes that key on the server. */
 export type ViewState = Record<string, unknown>
 
@@ -114,15 +116,23 @@ export async function saveVersionedViewKeys(
 async function postVersionedViewKeys(
   input: VersionedViewKeys,
 ): Promise<{ updated_at: string; pending: ViewState }> {
+  const expectedForPost = () => (
+    input.viewId
+      ? resolveViewExpectedAt(input.viewId, input.baseUpdatedAt)
+      : input.baseUpdatedAt
+  )
   try {
-    const saved = await input.post(input.pending, input.baseUpdatedAt)
+    const saved = await input.post(input.pending, expectedForPost())
+    if (input.viewId) recordViewClock(input.viewId, saved.updated_at)
     return { updated_at: saved.updated_at, pending: input.pending }
   } catch (error) {
     if (!input.isConflict(error)) throw error
     try {
       const fresh = await input.refetch()
+      if (input.viewId) recordViewClock(input.viewId, fresh.updated_at)
       const pending = input.latestPending()
       const saved = await input.post(pending, fresh.updated_at)
+      if (input.viewId) recordViewClock(input.viewId, saved.updated_at)
       return { updated_at: saved.updated_at, pending }
     } catch (retryError) {
       input.onConflict?.()
@@ -168,9 +178,11 @@ export async function saveViewChange(input: ViewChange): Promise<{ state: ViewSt
   if (Object.keys(pending).length === 0 && !metadataChanged(input)) {
     return { state: input.nextState, updated_at: input.updatedAt ?? null }
   }
-  let expected = input.updatedAt
+  let expected = resolveViewExpectedAt(input.id, input.updatedAt)
   if (expected === undefined) {
-    expected = (await input.refetch()).updated_at
+    const fresh = await input.refetch()
+    expected = fresh.updated_at
+    recordViewClock(input.id, fresh.updated_at)
   }
   const saved = await saveVersionedViewKeys({
     viewId: input.id,
@@ -191,6 +203,7 @@ export async function saveViewChange(input: ViewChange): Promise<{ state: ViewSt
     isConflict: input.isConflict,
     onConflict: input.onConflict,
   })
+  recordViewClock(input.id, saved.updated_at)
   return {
     state: applyViewPatch(input.baseState, saved.pending),
     updated_at: saved.updated_at,
@@ -266,7 +279,8 @@ export function createViewKeySaver(options: {
       if (Object.keys(slot.patch).length > 0) send(id)
     }
     const run = async () => {
-      const clock = options.readViewClock?.(id)
+      const shared = resolveViewExpectedAt(id, undefined)
+      const clock = shared !== undefined ? shared : options.readViewClock?.(id)
       if (clock !== undefined) {
         slot.baseUpdatedAt = clock
         slot.knownVersion = true
@@ -274,6 +288,7 @@ export function createViewKeySaver(options: {
         const fresh = await options.refetch(id)
         slot.baseUpdatedAt = fresh.updated_at
         slot.knownVersion = true
+        recordViewClock(id, fresh.updated_at)
       }
       const saved = await saveVersionedViewKeys({
         viewId: id,
@@ -328,6 +343,11 @@ export function createViewKeySaver(options: {
       position: view.position ?? 0,
     }
     for (const [key, value] of Object.entries(patch)) slot.patch[key] = value
+    const freshClock = resolveViewExpectedAt(view.id, view.updatedAt)
+    if (freshClock !== undefined) {
+      slot.baseUpdatedAt = freshClock
+      slot.knownVersion = true
+    }
     if (slot.inflight) return
     if (slot.timer != null) clearTimeout(slot.timer)
     slot.timer = setTimeout(() => {

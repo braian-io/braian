@@ -7,7 +7,27 @@ export function agentRunKey(view: SavedView | undefined): string {
   return String(view?.state?.run_id ?? '').trim()
 }
 
-function pickAgentView(group: SavedView[], preferId?: string): SavedView {
+function agentPreferId(
+  group: SavedView[],
+  layout: Node | undefined,
+  preferId?: string,
+): string | undefined {
+  const agentIds = new Set(group.map((view) => view.id))
+  if (layout) {
+    const open = views(layout).filter((id) => agentIds.has(id))
+    if (preferId && open.includes(preferId)) return preferId
+    if (open.length > 0) return open[0]
+  }
+  if (preferId && agentIds.has(preferId)) return preferId
+  return undefined
+}
+
+function pickAgentView(group: SavedView[], preferId?: string, layout?: Node): SavedView {
+  const layoutPick = agentPreferId(group, layout, preferId)
+  if (layoutPick) {
+    const hit = group.find((view) => view.id === layoutPick)
+    if (hit) return hit
+  }
   if (preferId) {
     const hit = group.find((view) => view.id === preferId)
     if (hit) return hit
@@ -35,7 +55,7 @@ export function agentViewIds(views: SavedView[]): Set<string> {
 export function agentsNeedDockMigration(layout: Node, agentIds: Set<string>): boolean {
   if (agentIds.size === 0) return false
   const openAgents = views(layout).filter((id) => agentIds.has(id))
-  if (openAgents.length === 0) return false
+  if (openAgents.length === 0) return true
   const agentLeaves = leaves(layout).filter((leaf) => leaf.views.some((id) => agentIds.has(id)))
   if (agentLeaves.length === 0) return true
   for (const leaf of agentLeaves) {
@@ -100,7 +120,9 @@ export function dedupeAgentTabsInLayout(
     const agents = node.views.filter((id) => agentIds.has(id))
     if (agents.length <= 1) return node
     const viewsInGroup = agents.map((id) => viewById.get(id)).filter((view): view is SavedView => Boolean(view))
-    const winner = preferId && agents.includes(preferId) ? preferId : pickAgentView(viewsInGroup, preferId).id
+    const winner = preferId && agents.includes(preferId)
+      ? preferId
+      : pickAgentView(viewsInGroup, preferId, layout).id
     for (const id of agents) if (id !== winner) removed.add(id)
     const nextViews = node.views.filter((id) => !agentIds.has(id) || id === winner)
     const previousActive = node.views[node.active] ?? winner
@@ -111,11 +133,15 @@ export function dedupeAgentTabsInLayout(
   return { layout: normalize(visit(layout)), removed: [...removed] }
 }
 
-/** Keep a single agent view per workspace (focus wins), regardless of run_id. */
-export function dedupeAgentViews(viewsList: SavedView[], preferId?: string): { views: SavedView[]; removed: string[] } {
+/** Keep a single agent view per workspace (layout / focus wins), regardless of run_id. */
+export function dedupeAgentViews(
+  viewsList: SavedView[],
+  preferId?: string,
+  layout?: Node,
+): { views: SavedView[]; removed: string[] } {
   const agents = viewsList.filter((view) => view.type === 'agent')
   if (agents.length <= 1) return { views: viewsList, removed: [] }
-  const keep = pickAgentView(agents, preferId)
+  const keep = pickAgentView(agents, preferId, layout)
   const removed = new Set(agents.filter((view) => view.id !== keep.id).map((view) => view.id))
   return {
     views: viewsList.filter((view) => !removed.has(view.id)),
@@ -151,6 +177,6 @@ export function healAgentDockLayout(
   }
   return {
     changed: true,
-    layout: migrateAgentsToRightDock(next, [...agentIds].filter((id) => views(next).includes(id)), focus),
+    layout: migrateAgentsToRightDock(next, [...agentIds], focus),
   }
 }

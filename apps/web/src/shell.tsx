@@ -120,6 +120,7 @@ import { requestDetailFieldFlush } from './detail-autosave'
 import { cachedDefinitions, loadDefinitions } from './definitions-cache'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
+import { readViewClock, recordViewClock, syncViewClocksFromViews } from './view-save-clock'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
 import { acknowledgeWriteError } from './write-status'
 import {
@@ -749,6 +750,10 @@ export function Shell() {
     },
     enabled: Boolean(workspaceId),
   })
+  useEffect(() => {
+    if (!workspace.data) return
+    syncViewClocksFromViews(viewRows(workspace.data.views))
+  }, [workspace.data])
   const importFocus = viewRows(workspace.data?.views).find((view) => view.id === doc?.focus)
   setImportCatalog(catalogKeyOf(importFocus?.state ?? null, workspaceCatalogRef(catalogSource), catalogIdToKey))
   useEffect(() => {
@@ -1157,6 +1162,7 @@ export function Shell() {
   workspaceRef.current = workspace.data
   const refetchView = async (workspaceId: string, viewId: string) => {
     const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspaceId } } })
+    syncViewClocksFromViews(viewRows(fresh.views))
     const found = viewRows(fresh.views).find((view) => view.id === viewId)
     return { state: viewStateRecord(found?.state), updated_at: found?.updated_at ?? null }
   }
@@ -1166,9 +1172,10 @@ export function Shell() {
     const live = surfaceBefore?.id === workspaceId
       ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
       : undefined
-    const clock = workspaceRef.current?.id === workspaceId
+    const liveClock = workspaceRef.current?.id === workspaceId
       ? viewRows(workspaceRef.current.views).find((item) => item.id === view.id)?.updated_at
       : undefined
+    const clock = readViewClock(view.id) ?? liveClock
     const saved = await saveViewChange({
       id: view.id,
       workspaceId,
@@ -1187,18 +1194,22 @@ export function Shell() {
             position: previous.position ?? 0,
           }
         : undefined,
-      post: (body) => api.post('/v1/views', {
-        body: {
-          id: body.id,
-          workspace_id: body.workspace_id,
-          type: body.type,
-          title: body.title,
-          pane: body.pane,
-          position: body.position,
-          state: freeObject(body.state),
-          ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
-        },
-      }),
+      post: async (body) => {
+        const saved = await api.post('/v1/views', {
+          body: {
+            id: body.id,
+            workspace_id: body.workspace_id,
+            type: body.type,
+            title: body.title,
+            pane: body.pane,
+            position: body.position,
+            state: freeObject(body.state),
+            ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+          },
+        })
+        recordViewClock(body.id, saved.updated_at)
+        return saved
+      },
       refetch: () => refetchView(workspaceId, view.id),
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
@@ -1225,22 +1236,28 @@ export function Shell() {
   if (!viewKeySaver.current) {
     viewKeySaver.current = createViewKeySaver({
       readViewClock: (viewId) => {
+        const shared = readViewClock(viewId)
+        if (shared !== undefined) return shared
         const surface = workspaceRef.current
         if (!surface) return undefined
         return viewRows(surface.views).find((view) => view.id === viewId)?.updated_at
       },
-      post: (body) => api.post('/v1/views', {
-        body: {
-          id: body.id,
-          workspace_id: body.workspace_id,
-          type: body.type,
-          title: body.title,
-          pane: body.pane,
-          position: body.position,
-          state: freeObject(body.state),
-          ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
-        },
-      }),
+      post: async (body) => {
+        const saved = await api.post('/v1/views', {
+          body: {
+            id: body.id,
+            workspace_id: body.workspace_id,
+            type: body.type,
+            title: body.title,
+            pane: body.pane,
+            position: body.position,
+            state: freeObject(body.state),
+            ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+          },
+        })
+        recordViewClock(body.id, saved.updated_at)
+        return saved
+      },
       refetch: (viewId) => refetchView(workspaceRef.current?.id ?? '', viewId),
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
