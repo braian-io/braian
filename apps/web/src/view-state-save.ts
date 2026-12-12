@@ -119,11 +119,15 @@ async function postVersionedViewKeys(
     return { updated_at: saved.updated_at, pending: input.pending }
   } catch (error) {
     if (!input.isConflict(error)) throw error
-    input.onConflict?.()
-    const fresh = await input.refetch()
-    const pending = input.latestPending()
-    const saved = await input.post(pending, fresh.updated_at)
-    return { updated_at: saved.updated_at, pending }
+    try {
+      const fresh = await input.refetch()
+      const pending = input.latestPending()
+      const saved = await input.post(pending, fresh.updated_at)
+      return { updated_at: saved.updated_at, pending }
+    } catch (retryError) {
+      input.onConflict?.()
+      throw retryError
+    }
   }
 }
 

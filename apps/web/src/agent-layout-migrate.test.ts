@@ -11,17 +11,36 @@ const agentB = 'agent-b'
 const catalog: SavedView[] = [
   { id: table, type: 'object_table', title: 'Products', state: {} },
   { id: detail, type: 'object_detail', title: 'Detail', state: {} },
-  { id: agentA, type: 'agent', title: 'Ask', state: {} },
-  { id: agentB, type: 'agent', title: 'Ask again', state: {} },
+  { id: agentA, type: 'agent', title: 'Ask', state: { run_id: 'run-a' } },
+  { id: agentB, type: 'agent', title: 'Ask again', state: { run_id: 'run-b' } },
 ]
 
 describe('dedupeAgentViews', () => {
-  it('keeps one agent view record when several are saved', () => {
-    const extra: SavedView = { id: 'agent-c', type: 'agent', title: 'Third', state: {} }
-    const all = [...catalog, extra]
-    const deduped = dedupeAgentViews(all, agentB)
-    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentB])
-    expect(deduped.removed).toEqual(expect.arrayContaining([agentA, 'agent-c']))
+  it('keeps distinct agent sessions when run_id differs', () => {
+    const deduped = dedupeAgentViews(catalog, agentB)
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentA, agentB])
+    expect(deduped.removed).toEqual([])
+  })
+
+  it('drops duplicate agent records that share the same run_id', () => {
+    const clone: SavedView = {
+      id: 'agent-c',
+      type: 'agent',
+      title: 'Third',
+      state: { run_id: 'run-a' },
+    }
+    const deduped = dedupeAgentViews([...catalog, clone], agentA)
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id).sort()).toEqual([agentA, agentB].sort())
+    expect(deduped.removed).toEqual(['agent-c'])
+  })
+
+  it('collapses multiple agent views with no run_id to one', () => {
+    const emptyA: SavedView = { id: 'empty-a', type: 'agent', title: 'Agent', state: {} }
+    const emptyB: SavedView = { id: 'empty-b', type: 'agent', title: 'Agent', state: {} }
+    const withRuns = [...catalog, emptyA, emptyB]
+    const deduped = dedupeAgentViews(withRuns, 'empty-b')
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentA, agentB, 'empty-b'])
+    expect(deduped.removed).toEqual(['empty-a'])
   })
 })
 
@@ -47,17 +66,24 @@ describe('healAgentDockLayout', () => {
     expect(second.changed).toBe(false)
   })
 
-  it('keeps at most one agent tab in a tab group', () => {
-    const legacy = tabGroup([table, agentA, agentB], 2)
-    const healed = healAgentDockLayout(legacy, catalog, agentB)
+  it('keeps one tab per duplicate run in a tab group', () => {
+    const dup: SavedView = { id: 'agent-dup', type: 'agent', title: 'Agent', state: { run_id: 'run-a' } }
+    const viewsList = [...catalog, dup]
+    const legacy = tabGroup([table, agentA, agentB, 'agent-dup'], 3)
+    const healed = healAgentDockLayout(legacy, viewsList, agentA)
     const agentPane = leaves(healed.layout!).find((leaf) => leaf.views.includes(agentB))
-    expect(agentPane?.views.filter((id) => id === agentA || id === agentB)).toEqual([agentB])
+    expect(agentPane?.views.filter((id) => id === agentA || id === agentB || id === 'agent-dup')).toEqual([agentA, agentB])
   })
 
-  it('collapses multiple agent panes into one tab', () => {
-    const sideBySide = splitPair('horizontal', 0.5, tabGroup([agentA]), tabGroup([agentB]))
-    const healed = healAgentDockLayout(sideBySide, catalog, agentB)
-    expect(views(healed.layout!).filter((id) => id === agentA || id === agentB)).toEqual([agentB])
+  it('collapses multiple agent panes when every agent is a duplicate empty session', () => {
+    const emptyOnly: SavedView[] = [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+      { id: 'e1', type: 'agent', title: 'Agent', state: {} },
+      { id: 'e2', type: 'agent', title: 'Agent', state: {} },
+    ]
+    const sideBySide = splitPair('horizontal', 0.5, tabGroup(['e1']), tabGroup(['e2']))
+    const healed = healAgentDockLayout(sideBySide, emptyOnly, 'e2')
+    expect(views(healed.layout!).filter((id) => id === 'e1' || id === 'e2')).toEqual(['e2'])
   })
 
   it('keeps the products pane origin when docking on the right', () => {

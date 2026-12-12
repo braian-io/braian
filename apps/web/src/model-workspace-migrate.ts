@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
 import { normalize, remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import type { SavedView, WorkspaceMigration } from './type-labels'
 
@@ -45,6 +46,68 @@ export const KNOWN_VIEW_TYPES = new Set([
 
 export function isKnownViewType(type: string) {
   return KNOWN_VIEW_TYPES.has(type)
+}
+
+export type LayoutDocument = { layout: Node; focus?: string | null }
+
+/** Drop views the shell cannot render (stale types from older builds). */
+export function dropUnknownViewTypes(views: SavedView[]): { views: SavedView[]; removed: string[] } {
+  const removed: string[] = []
+  const kept = views.filter((view) => {
+    if (isKnownViewType(view.type)) return true
+    removed.push(view.id)
+    return false
+  })
+  return { views: kept, removed }
+}
+
+export function layoutHealNeeded(
+  workspace: { share_token?: string | null; name?: string },
+  views: SavedView[],
+  layout: Node | undefined,
+): boolean {
+  if (layoutHasMissingViews(layout, views)) return true
+  if (dropUnknownViewTypes(views).removed.length > 0) return true
+  if (dedupeAgentViews(views).removed.length > 0) return true
+  if (healAgentDockLayout(layout, views).changed) return true
+  if (healCatalogsWorkspace(workspace, views, layout).changed) return true
+  if (healDataModelWorkspace(workspace, views, layout).changed) return true
+  return false
+}
+
+/**
+ * Repair a personal or shared layout document: dedupe agent tabs, drop unknown
+ * views, reset catalogs/data-model templates, and prune dangling pane ids.
+ */
+export function healLayoutDocument(
+  workspace: { share_token?: string | null; name?: string },
+  views: SavedView[],
+  doc: LayoutDocument,
+): { changed: boolean; doc: LayoutDocument; views: SavedView[]; removedViewIds: string[] } {
+  const unknown = dropUnknownViewTypes(views)
+  let nextViews = unknown.views
+  const removed = new Set(unknown.removed)
+  const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined)
+  if (agentDedupe.removed.length > 0) {
+    nextViews = agentDedupe.views
+    for (const id of agentDedupe.removed) removed.add(id)
+  }
+  let layout = doc.layout
+  const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined)
+  if (agentHeal.changed && agentHeal.layout) layout = agentHeal.layout
+  const catalogsHeal = healCatalogsWorkspace(workspace, nextViews, layout)
+  if (catalogsHeal.changed && catalogsHeal.layout) layout = catalogsHeal.layout
+  for (const id of catalogsHeal.removed) removed.add(id)
+  const modelHeal = healDataModelWorkspace(workspace, nextViews, layout)
+  if (modelHeal.changed && modelHeal.layout) layout = modelHeal.layout
+  for (const id of modelHeal.removed) removed.add(id)
+  const allowed = new Set(nextViews.map((view) => view.id))
+  const pruned = pruneMissingViewIds(layout ?? tabGroup([]), allowed)
+  layout = pruned.layout
+  for (const id of pruned.removed) removed.add(id)
+  const nextDoc = { ...doc, layout }
+  const changed = JSON.stringify(normalize(layout)) !== JSON.stringify(normalize(doc.layout)) || removed.size > 0
+  return { changed, doc: nextDoc, views: nextViews, removedViewIds: [...removed] }
 }
 
 export function modelWorkspaceLayout(ids: string[]): Node {

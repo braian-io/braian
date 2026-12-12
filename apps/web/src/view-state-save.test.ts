@@ -71,7 +71,7 @@ describe('saveVersionedViewKeys', () => {
       isConflict: (error) => error instanceof Error && (error as { status?: number }).status === 409,
       onConflict,
     })
-    expect(onConflict).toHaveBeenCalledOnce()
+    expect(onConflict).not.toHaveBeenCalled()
     expect(post).toHaveBeenCalledTimes(2)
     expect(post.mock.calls[0]).toEqual([pending, '2026-11-26T07:00:00Z'])
     expect(post.mock.calls[1]).toEqual([pending, '2026-11-26T07:59:00Z'])
@@ -83,6 +83,7 @@ describe('saveVersionedViewKeys', () => {
     const conflict = Object.assign(new Error('conflict'), { status: 409 })
     const post = vi.fn().mockRejectedValue(conflict)
     const refetch = vi.fn().mockResolvedValue({ state: base, updated_at: '2026-11-26T07:59:00Z' })
+    const onConflict = vi.fn()
     await expect(
       saveVersionedViewKeys({
         baseUpdatedAt: '2026-11-26T07:00:00Z',
@@ -91,8 +92,10 @@ describe('saveVersionedViewKeys', () => {
         post,
         refetch,
         isConflict: () => true,
+        onConflict,
       }),
     ).rejects.toBe(conflict)
+    expect(onConflict).toHaveBeenCalledOnce()
     expect(post).toHaveBeenCalledTimes(2)
     expect(refetch).toHaveBeenCalledOnce()
   })

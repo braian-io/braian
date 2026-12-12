@@ -1,4 +1,5 @@
 import { copy, getUiLocale } from './i18n'
+import { wireSourceLabel } from './wire-labels'
 import type { TypeName } from './type-labels'
 import { typeKeyFromShare } from './type-workspaces'
 
@@ -44,6 +45,28 @@ export function assortmentDisplayName(name: string): string {
   return name
 }
 
+/** Seed proposal titles that stay English in the API. */
+export function proposalDisplayTitle(title: string): string {
+  if (getUiLocale() === 'sv' && title.trim() === 'Agent proposal') return copy.agentProposalTitle
+  return title
+}
+
+const JOB_TYPE_KEYS: Record<string, keyof typeof copy> = {
+  bulk_write: 'bulkWrite',
+  import: 'importJob',
+  mass_edit: 'massEdit',
+}
+
 export function jobTypeDisplayTitle(title: string): string {
+  const raw = title.trim()
+  const byKey = JOB_TYPE_KEYS[raw.toLowerCase()]
+  if (byKey) {
+    const value = copy[byKey]
+    if (typeof value === 'string') return value
+  }
+  const fromSource = wireSourceLabel(raw.toLowerCase())
+  if (fromSource !== raw.toLowerCase()) return fromSource
+  if (raw === 'Bulk write') return copy.bulkWrite
+  if (raw === 'Import') return copy.importJob
   return title
 }

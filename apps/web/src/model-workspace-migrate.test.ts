@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { leaves, splitPair, tabGroup, type Node } from './layout'
+import { leaves, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import {
   MODEL_WORKSPACE_VIEW_SPECS,
   healCatalogsWorkspace,
   healDataModelWorkspace,
+  healLayoutDocument,
   layoutHasMissingViews,
   hasFullModelTemplate,
   isKnownViewType,
@@ -275,5 +276,21 @@ describe('dangling Data model layout heal', () => {
     const views = [{ id: 'v-model', type: 'data_model', title: 'Structures', state: { mode: 'tree' } }]
     expect(layoutHasMissingViews(tabGroup(['v-model', ghost]), views)).toBe(true)
     expect(layoutHasMissingViews(tabGroup(['v-model']), views)).toBe(false)
+  })
+
+  it('healLayoutDocument dedupes agent tabs and prunes unknown view types', () => {
+    const agentA = 'agent-a'
+    const agentB = 'agent-b'
+    const ghost = 'ghost-unknown'
+    const views = [
+      { id: agentA, type: 'agent', title: 'Agent', state: {} },
+      { id: agentB, type: 'agent', title: 'Agent', state: {} },
+      { id: ghost, type: 'not_a_real_view', title: 'Unavailable', state: {} },
+    ]
+    const layout = tabGroup([agentA, agentB, ghost])
+    const healed = healLayoutDocument({ share_token: null }, views, { layout, focus: agentB })
+    expect(healed.changed).toBe(true)
+    expect(healed.removedViewIds).toEqual(expect.arrayContaining([agentA, ghost]))
+    expect(layoutViews(healed.doc.layout)).toEqual([agentB])
   })
 })

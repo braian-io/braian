@@ -12,6 +12,9 @@ import {
   objectGone,
   objectMissing,
   objectQueryGone,
+  objectQueryUnavailable,
+  objectReadUnavailable,
+  markObjectUnavailable,
 } from './object-gone'
 
 describe('objectGone', () => {
@@ -28,6 +31,14 @@ describe('objectMissing', () => {
     expect(objectMissing(new ApiError(404, 'not found', { code: 'not_found' }))).toBe(true)
     expect(objectMissing(new ApiError(404, 'not found', { code: 'deleted' }))).toBe(false)
     expect(objectMissing(new ApiError(410, 'gone', { code: 'deleted' }))).toBe(false)
+  })
+})
+
+describe('objectReadUnavailable', () => {
+  it('covers gone and plain not_found reads', () => {
+    expect(objectReadUnavailable(new ApiError(410, 'gone', { code: 'deleted' }))).toBe(true)
+    expect(objectReadUnavailable(new ApiError(404, 'x', { code: 'not_found' }))).toBe(true)
+    expect(objectReadUnavailable(new ApiError(422, 'bad', {}))).toBe(false)
   })
 })
 
@@ -74,5 +85,18 @@ describe('objectQueryGone', () => {
     expect(objectQueryGone(client, id)).toBe(true)
     clearObjectGone(client, id)
     expect(objectQueryGone(client, id)).toBe(false)
+  })
+})
+
+describe('markObjectUnavailable', () => {
+  it('pins not_found so proposal reads stop refetching', () => {
+    const client = new QueryClient()
+    const id = 'missing-object'
+    const missing = new ApiError(404, 'not found', { code: 'not_found' })
+    markObjectUnavailable(client, id, missing)
+    expect(objectQueryUnavailable(client, id)).toBe(true)
+    expect(objectFetchQueryOptions().retry(1, missing)).toBe(false)
+    clearObjectGone(client, id)
+    expect(objectQueryUnavailable(client, id)).toBe(false)
   })
 })

@@ -65,7 +65,7 @@ import { Dialog, DialogContent } from './components/ui/dialog'
 import { Slider } from './components/ui/slider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Switch } from './components/ui/switch'
-import { assortmentDisplayName, jobTypeDisplayTitle } from './demo-labels'
+import { assortmentDisplayName, jobTypeDisplayTitle, proposalDisplayTitle } from './demo-labels'
 import { wireStatusLabel } from './wire-labels'
 import { onFlash } from './flash'
 import { GraphMap } from './graph-map'
@@ -105,7 +105,17 @@ import { createTablePrefsSaver, tablePrefsBody, type TablePrefsSnapshot } from '
 import { readPathFromDoc, summarizePathValues } from './path-cell'
 import { cellPathValues, fetchPathValues, type PathValuesResponse } from './path-values'
 import { applyObjectWrite, currentSearchWaitSeq, reconcileObjectWrite } from './object-write'
-import { clearObjectGone, markObjectGone, objectFetchQueryOptions, objectGone, objectMissing, objectQueryGone } from './object-gone'
+import {
+  clearObjectGone,
+  markObjectGone,
+  markObjectUnavailable,
+  objectFetchQueryOptions,
+  objectGone,
+  objectMissing,
+  objectQueryGone,
+  objectQueryUnavailable,
+  objectReadUnavailable,
+} from './object-gone'
 import {
   buildListPreviewFromRow,
   isListPreview,
@@ -1278,8 +1288,13 @@ export function ObjectTable({
   const activeRow = active >= 0 ? rowAt(active) : undefined
   virtualizerRef.current = virtualizer
   locateRef.current = (id: string) => {
-    if (groupBy) return groupedRows.findIndex((row) => row.id === id)
-    for (const [index, row] of byIndex) if (row.id === id) return index
+    if (groupBy) {
+      const byGroup = groupedRows.findIndex((row) => row.id === id || row.key === id)
+      if (byGroup >= 0) return byGroup
+    }
+    for (const [index, row] of byIndex) {
+      if (row.id === id || row.key === id) return index
+    }
     return -1
   }
 
@@ -1320,18 +1335,22 @@ export function ObjectTable({
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
     if (openedKey && openedKey !== url.object && id !== url.object) return
-    const index = locateRef.current(id)
+    const rowIndex = locateRef.current(id)
+    const urlIndex = url.object && url.object !== id ? locateRef.current(url.object) : -1
+    const index = rowIndex >= 0 ? rowIndex : urlIndex
     if (index >= 0) {
+      const row = rowAt(index)
+      const rowId = row?.id ?? id
       if (clearedForUrlObject.current === id) {
         clearedForUrlObject.current = null
-        setSelected([id])
+        setSelected([rowId])
         setActive(index)
         virtualizerRef.current.scrollToIndex(index, { align: 'center' })
         return
       }
       if (!urlObjectBootSync.current) {
         urlObjectBootSync.current = true
-        setSelected([id])
+        setSelected([rowId])
         setActive(index)
         virtualizerRef.current.scrollToIndex(index, { align: 'center' })
       }
@@ -1339,26 +1358,28 @@ export function ObjectTable({
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
     const blockedByLabel = Boolean(labelFilter)
-    if ((!narrowed && !blockedByLabel) || clearedForUrlObject.current === id) return
+    const blockedBySelection = Boolean(selectionFilter) && !handPicked
+    const blockedByQuick = Boolean(queryText.trim() || filter.trim())
+    if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick) || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
-    if (narrowed) {
-      setLocalGroup(null)
-      commitSelection({
-        filter: '',
-        selectionFilter: '',
-        labelFilter: '',
-        selectionId: '',
-        localGroup: null,
-      })
-      return
-    }
-    setLabelFilter('')
+    setLocalGroup(null)
+    commitSelection({
+      filter: '',
+      selectionFilter: '',
+      labelFilter: '',
+      selectionId: '',
+      localGroup: null,
+    })
   }, [
     session.objectId,
     knownStamp,
     chipContext.activeGroup,
     chipContext.groupFilterApplies,
     labelFilter,
+    selectionFilter,
+    handPicked,
+    queryText,
+    filter,
     catalogKey,
     queryClient,
     session,
@@ -4216,7 +4237,7 @@ function Row({
   // Background and border share this class. Focus and selection are separate:
   // only selected rows carry the fill; the focused row gets the active-cell mark.
   const isSelected = selected.includes(row.id)
-  const tone = linkDrop ? '' : active && isSelected ? 'selected' : active ? 'active' : isSelected ? 'picked' : ''
+  const tone = linkDrop ? '' : isSelected ? (active ? 'selected' : 'picked') : active ? 'active' : ''
   const className = ['row', tone, flash ? 'flash' : '', linkDrop ? 'link-drop' : ''].filter(Boolean).join(' ')
   return (
     <div
@@ -6159,10 +6180,10 @@ export function ProposalView({ session }: { session: PanesSession }) {
         ...objectFetchQueryOptions(),
         queryKey: ['object', objectId],
         queryFn: () => api.get('/v1/objects/{id}', { params: { path: { id: objectId } } }),
-        enabled: Boolean(objectId) && !objectQueryGone(queryClient, objectId),
+        enabled: Boolean(objectId) && !objectQueryUnavailable(queryClient, objectId),
         retry: (failureCount: number, error: unknown) => {
-          if (objectGone(error)) {
-            markObjectGone(queryClient, objectId)
+          if (objectReadUnavailable(error)) {
+            markObjectUnavailable(queryClient, objectId, error)
             return false
           }
           return failureCount < 1
@@ -6174,15 +6195,15 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const deletedObjectIds = new Set(
     objectRows.flatMap((row, index) => {
       const objectId = String(row.object_id)
-      if (objectQueryGone(queryClient, objectId)) return [objectId]
+      if (objectQueryUnavailable(queryClient, objectId)) return [objectId]
       const error = loaded[index]?.error
-      return error && objectGone(error) ? [objectId] : []
+      return error && objectReadUnavailable(error) ? [objectId] : []
     }),
   )
   const loadingObjects = loaded.some((query) => query.isLoading)
-  const allTargetsDeleted = objectRows.length > 0 && deletedObjectIds.size === objectRows.length
+  const allTargetsUnavailable = objectRows.length > 0 && deletedObjectIds.size === objectRows.length
   useEffect(() => {
-    if (loadingObjects || !allTargetsDeleted || !session.proposalId) return
+    if (loadingObjects || !allTargetsUnavailable || !session.proposalId) return
     const id = session.proposalId
     void api
       .post('/v1/proposals/{id}/discard', { params: { path: { id } } })
@@ -6192,7 +6213,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })
       })
-  }, [allTargetsDeleted, loadingObjects, queryClient, session, session.proposalId])
+  }, [allTargetsUnavailable, loadingObjects, queryClient, session, session.proposalId])
   const accept = useMutation({
     mutationFn: (body: { rows: string[]; patches: Record<string, Json> }) =>
       acceptProposal(session.proposalId ?? '', body),
@@ -6263,7 +6284,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const proposalLoading = proposal.isPending
   const targetsDeleted = deletedObjectIds.size > 0
   const discardDisabled = accept.isPending || discard.isPending || !hasPendingRows
-  const bulkHidden = allTargetsDeleted || (targetsDeleted && !hasPendingRows)
+  const bulkHidden = targetsDeleted
   const droppedIds = new Set(dropped)
   const saveAll = () => {
     accept.mutate(acceptSelection(rows, objects, defs.data, droppedIds))
@@ -6279,7 +6300,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   return (
     <div data-testid="proposal">
       <div className="toolbar">
-        <strong>{String(proposal.data?.title ?? '')}</strong>
+        <strong>{proposalDisplayTitle(String(proposal.data?.title ?? ''))}</strong>
         {proposal.data ? <span className="meta-chip neutral" data-testid="source-badge">{sourceLabel(proposal.data)}</span> : null}
         {proposal.data?.status ? <MetaChip tone={statusTone(String(proposal.data.status))}>{wireStatusLabel(String(proposal.data.status))}</MetaChip> : null}
         {proposalStale ? <span className="meta-chip" data-testid="proposal-stale">{copy.proposalStale}</span> : null}
@@ -6351,7 +6372,7 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     const counters = row.counters as Json | undefined
     return {
       id: String(row.id),
-      title: String(row.title),
+      title: proposalDisplayTitle(String(row.title)),
       source: sourceLabel(row),
       status: String(row.status),
       changes: counters
@@ -6457,7 +6478,7 @@ function SuggestionCard({
       <h3>
         {model ? <MetaChip>{modelOpLabel(String((row.patch as Json | undefined)?.op ?? row.type_key ?? 'model'))}</MetaChip> : String(row.object_key ?? row.object_id)}
         {' '}
-        <MetaChip tone={statusTone(String(row.status))}>{String(row.status)}</MetaChip>
+        <MetaChip tone={statusTone(String(row.status))}>{wireStatusLabel(String(row.status))}</MetaChip>
         {row.conflict ? ` · ${copy.conflict}` : ''}
         {!model && row.object_id ? (
           <Button
