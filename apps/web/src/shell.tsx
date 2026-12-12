@@ -2442,7 +2442,13 @@ export function Shell() {
   }
   signOutRef.current = signOut
   const surface = workspace.data
-  const paintedViewRows = surface ? paintWorkspaceViews(viewRows(surface.views), doc?.focus) : []
+  const paintedViewRows = surface
+    ? (() => {
+        const paintable = paintWorkspaceViews(viewRows(surface.views), doc?.focus)
+        const ids = new Set(paintable.map((view) => view.id))
+        return viewRows(surface.views).filter((view) => ids.has(view.id))
+      })()
+    : []
 
   showAgentSessionRef.current = (run) => {
     const current = docRef.current
