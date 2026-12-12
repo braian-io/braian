@@ -109,7 +109,7 @@ export function typeWorkspaceTemplate(type: TypeName, defs?: Json): WorkspaceTem
       const main = tabGroup([ids[mainIndex] ?? ''].filter(Boolean))
       const right = tabGroup(ids.slice(rightIndex))
       if (!linked) {
-        return splitPair('horizontal', 0.22, left, splitPair('horizontal', 0.62, main, right))
+        return splitPair('horizontal', 0.22, left, splitPair('horizontal', 0.56, main, right))
       }
       const peer = tabGroup([ids[peerIndex] ?? ''].filter(Boolean))
       return splitPair(

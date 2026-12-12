@@ -5,7 +5,6 @@ import { ViewGlyph } from './chips'
 import { Button } from './components/ui/button'
 import { Kbd } from './components/ui/kbd'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip'
-import { viewDisplayTitle } from './demo-labels'
 import { layoutCommandLeavesTypeAttributes, layoutLeavesTypeAttributes } from './model-table-draft-nav'
 import { tryModelTableLeave } from './model-table-draft'
 import { looksLikeRawViewId } from './model-workspace-migrate'
@@ -851,7 +850,7 @@ function titleOf(list: DockView[], id: string) {
   if (!found) return copy.missingViewTab
   const title = found.title.trim()
   if (!title || looksLikeRawViewId(title)) return copy.missingViewTab
-  return viewDisplayTitle(title)
+  return title
 }
 
 function zoneLabel(zone: Zone) {

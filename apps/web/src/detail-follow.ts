@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { views as layoutViews, type LayoutDoc } from './layout'
-import { readSelection, type SelectedObject } from './ui-context'
+import {
+  readMarkedSelection,
+  readSelection,
+  subscribeUiSelections,
+  uiSelectionVersion,
+  type SelectedObject,
+} from './ui-context'
 
 export type DetailFollowDoc = Pick<LayoutDoc, 'layout' | 'focus' | 'zoom'>
 export type DetailFollowView = { id: string; type: string }
@@ -44,6 +50,7 @@ export function useDetailFollow(
 ) {
   const previousList = useRef<string | null>(null)
   const boundList = useRef<string | null>(null)
+  const selectionVersion = useSyncExternalStore(subscribeUiSelections, uiSelectionVersion, uiSelectionVersion)
   const listId = useMemo(() => {
     if (!doc || !ready) return null
     const next = activeListOf(doc, viewList, previousList.current)
@@ -73,5 +80,39 @@ export function useDetailFollow(
       return detailForSelection(current, selection)
     })
   }, [listId, doc, setObjectId, holdRef])
+  const listIdForSelection = useRef<string | null>(null)
+  const seenSelectionVersion = useRef<number | null>(null)
+  const previousSelectionIds = useRef<readonly string[]>([])
+  useEffect(() => {
+    listIdForSelection.current = listId
+  }, [listId])
+  useEffect(() => {
+    const activeList = listIdForSelection.current
+    if (!activeList) return
+    if (seenSelectionVersion.current === null) {
+      seenSelectionVersion.current = selectionVersion
+      previousSelectionIds.current = readSelection(activeList).map((row) => row.id)
+      return
+    }
+    if (seenSelectionVersion.current === selectionVersion) return
+    seenSelectionVersion.current = selectionVersion
+    setObjectId((current) => {
+      const selection = readSelection(activeList)
+      const selectionIds = selection.map((row) => row.id)
+      const prev = previousSelectionIds.current
+      previousSelectionIds.current = selectionIds
+      const selectionChanged =
+        selectionIds.length !== prev.length || selectionIds.some((id, index) => id !== prev[index])
+      if (selection.length === 0) {
+        if (!current) return null
+        const marked = readMarkedSelection()
+        if (marked?.id === current) return current
+        if (!marked) return null
+        return current
+      }
+      if (current && !selection.some((row) => row.id === current) && !selectionChanged) return current
+      return detailForSelection(current, selection)
+    })
+  }, [selectionVersion, setObjectId])
   return listId
 }

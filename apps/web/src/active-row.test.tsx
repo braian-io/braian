@@ -125,6 +125,7 @@ function TreeHarness() {
       listType: null,
       setListType: () => undefined,
       push: () => undefined,
+      clearActivity: () => undefined,
       openWorkspace: () => undefined,
       openTypeView: () => undefined,
       openStructureView: () => undefined,
@@ -246,7 +247,7 @@ function installRowStyles() {
   if (start < 0 || end < start) throw new Error('row selection styles missing')
   const rules = source.slice(start, end)
   // The selected row is a dim fill plus one full-accent left edge marker. Hover is a neutral surface.
-  expect(rules).toMatch(/\.row\.selected\s*\{[^}]*background:\s*var\(--accent-dim\)/)
+  expect(rules).toMatch(/\.row\.selected\s*\{[^}]*background:\s*color-mix/)
   expect(rules).toMatch(/\.row\.selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--accent\)/)
   expect(rules).toMatch(/\.row:hover:not\(\.selected\)\s*\{[^}]*background:\s*var\(--hover\)/)
   expect(rules).not.toMatch(/\.row:hover[^{]*\{[^}]*accent/)
@@ -265,7 +266,11 @@ function selectedLook(row: Element) {
     for (const rule of sheet.cssRules) {
       if (!(rule instanceof CSSStyleRule)) continue
       if (!row.matches(rule.selectorText)) continue
-      if (rule.style.backgroundColor.includes('accent-dim') || rule.style.background.includes('accent-dim')) fill = true
+      if (
+        rule.style.backgroundColor.includes('accent-dim')
+        || rule.style.background.includes('accent-dim')
+        || rule.style.background.includes('color-mix')
+      ) fill = true
       if (rule.style.boxShadow.includes('inset')) {
         if (!rule.style.boxShadow.includes('inset 3px 0 0 var(--accent)')) return false
         marker = true

@@ -1014,6 +1014,7 @@
       "labels": {
         "en": "Brand"
       },
+      "description": "Manufacturer or product line name shown to customers.",
       "language_dependent": false,
       "multiple": false,
       "kind": {

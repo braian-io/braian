@@ -33,6 +33,7 @@ export function CreateDialog({
   submitTestId = 'create-object',
   onField,
   onClose,
+  validate,
   onSubmit,
 }: {
   open: boolean
@@ -45,20 +46,26 @@ export function CreateDialog({
   submitTestId?: string
   onField: (id: string, value: string) => void
   onClose: () => void
+  /** When set, runs on submit before onSubmit. Return a field error map to block save. */
+  validate?: () => Record<string, string> | null
   /** Resolves when the row is saved. Throw to keep the dialog open and show the message. */
   onSubmit: () => Promise<void>
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [showMore, setShowMore] = useState(false)
   const generation = useRef(0)
   const wasOpen = useRef(false)
+  const submitAttempted = useRef(false)
 
   useEffect(() => {
     if (open && !wasOpen.current) {
       setError('')
+      setFieldErrors({})
       setSaving(false)
       setShowMore(false)
+      submitAttempted.current = false
     }
     wasOpen.current = open
   }, [open])
@@ -72,6 +79,14 @@ export function CreateDialog({
 
   const submit = () => {
     if (saving) return
+    submitAttempted.current = true
+    const clientErrors = validate?.() ?? null
+    if (clientErrors && Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors)
+      setError(copy.validation)
+      return
+    }
+    setFieldErrors({})
     const token = generation.current
     setSaving(true)
     setError('')
@@ -91,6 +106,7 @@ export function CreateDialog({
   const renderField = (field: CreateDialogField, index: number, list: CreateDialogField[]) => {
     const inputId = `${dialogTestId}-${field.id}`
     const focus = field.autoFocus || (index === 0 && !list.some((item) => item.autoFocus))
+    const fieldError = fieldErrors[field.id]
     return (
       <div className="create-field" key={field.id}>
         <AttributeFieldLabel
@@ -130,9 +146,21 @@ export function CreateDialog({
             data-testid={field.testId}
             autoFocus={focus}
             value={field.value}
+            aria-invalid={fieldError ? true : undefined}
+            aria-describedby={fieldError ? `${inputId}-error` : undefined}
             onChange={(event) => onField(field.id, event.target.value)}
+            onBlur={() => {
+              if (!submitAttempted.current && !field.value.trim()) return
+              const clientErrors = validate?.() ?? null
+              if (clientErrors?.[field.id]) {
+                setFieldErrors((current) => ({ ...current, [field.id]: clientErrors[field.id]! }))
+              }
+            }}
           />
         )}
+        {fieldError ? (
+          <p id={`${inputId}-error`} className="error" role="alert" data-testid={`${field.testId}-error`}>{fieldError}</p>
+        ) : null}
       </div>
     )
   }
@@ -197,6 +225,17 @@ export function CreateDialog({
 
 export function requireText(value: string | undefined) {
   const text = value?.trim() ?? ''
-  if (!text) throw new Error(copy.validation)
+  if (!text) throw new Error(copy.nameRequired)
   return text
+}
+
+export function requiredFieldErrors(
+  fields: Array<{ id: string; value: string }>,
+  message = copy.nameRequired,
+): Record<string, string> | null {
+  const errors: Record<string, string> = {}
+  for (const field of fields) {
+    if (!field.value.trim()) errors[field.id] = message
+  }
+  return Object.keys(errors).length > 0 ? errors : null
 }

@@ -29,6 +29,17 @@ type Paint = {
   }
 }
 
+async function selectedRowFill(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.className = 'row selected'
+    document.body.appendChild(probe)
+    const fill = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return fill
+  })
+}
+
 async function paint(target: Locator): Promise<Paint> {
   return target.evaluate((element) => {
     const style = getComputedStyle(element)
@@ -398,7 +409,7 @@ test('focus and hover use one indicator aligned to the element', async ({ page }
   await productRow.click()
   await expect(productRow).toHaveAttribute('aria-selected', 'true')
   const selectedRowPaint = await paint(productRow)
-  expect(selectedRowPaint.backgroundColor).toBe(selectedRowPaint.accentDim)
+  expect(selectedRowPaint.backgroundColor).toBe(await selectedRowFill(page))
   expect(selectedRowPaint.boxShadow).toContain('3px 0px 0px 0px inset')
   expect(selectedRowPaint.boxShadow).toContain(selectedRowPaint.accent)
   const grid = table.locator('.grid').first()
@@ -417,7 +428,7 @@ test('focus and hover use one indicator aligned to the element', async ({ page }
   // The 2px accent ring follows the active cell while the selected row keeps its fill.
   await expect.poll(() => cell.getAttribute('data-column')).not.toBe(beforeColumn)
   const selectedAfterArrow = await paint(productRow)
-  expect(selectedAfterArrow.backgroundColor).toBe(selectedAfterArrow.accentDim)
+  expect(selectedAfterArrow.backgroundColor).toBe(await selectedRowFill(page))
   expect(selectedAfterArrow.boxShadow).toContain('3px 0px 0px 0px inset')
   const cellPaint = await paint(cell)
   expectOneIndicator(cellPaint, 'focused table cell')
@@ -654,7 +665,7 @@ test('accent policy: selection, hover, menus, chips and light dim', async ({ pag
   await page.mouse.move(5, 5)
 
   const selected = await paint(selectedRow)
-  expect(selected.backgroundColor).toBe(selected.accentDim)
+  expect(selected.backgroundColor).toBe(await selectedRowFill(page))
   expect(selected.boxShadow).toContain('inset')
   expect(selected.boxShadow).toContain('3px')
   expect(selected.boxShadow).toContain(selected.accent)

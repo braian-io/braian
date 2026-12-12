@@ -466,7 +466,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
 /* Only a wide split can afford the floor, and only for an active table that does not wrap a nested split. */
 @container detail-split (min-width: 640px) {
   .split-cell:has(.pane-tab[data-view-type='object_table'].active):not(:has(.split)) {
-    min-width: 440px;
+    min-width: 520px;
   }
 }
 /* Edge-docked agent chat: catalog and agent share the dock width via flex splits. */
@@ -593,7 +593,10 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
     animation-timeline: scroll(self inline);
   }
 }
-.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: 180px; min-width: 0; overflow: hidden; }
+.pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: 200px; min-width: 4.5rem; overflow: hidden; }
+.pane-tab:not(.active) { color: var(--muted); }
+.pane-tab:not(.active) .pane-tab-open,
+.pane-tab:not(.active) .pane-tab-open > span { color: var(--muted); -webkit-text-fill-color: var(--muted); }
 .pane-tab-open {
   display: inline-flex;
   align-items: center;
@@ -1524,8 +1527,11 @@ button.filter-chip:hover:not(.on) {
 }
 /* Selected rows carry the dim fill and one full-accent edge marker. */
 .row.selected {
-  background: var(--accent-dim);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
   box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-theme='dark'] .row.selected {
+  background: color-mix(in srgb, var(--accent) 35%, var(--bg));
 }
 .row.picked { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .row[data-draft-elsewhere='true'] { outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }

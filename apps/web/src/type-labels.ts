@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { viewDisplayTitle } from './demo-labels'
 import { copy, getUiLocale } from './i18n'
+import { localizedViewTitle } from './view-titles'
 import type { PaletteItem } from './palette-model'
 
 export type TypeName = {
@@ -37,6 +38,23 @@ export type WorkspaceMigration = {
 }
 
 const GENERIC_TITLES = new Set(['objects'])
+
+/** Demo catalog keys: Swedish UI labels while seed definitions stay en-only. */
+const DEMO_CATALOG_TYPE_SV: Record<string, { singular: keyof typeof copy; plural: keyof typeof copy }> = {
+  product: { singular: 'demoCatalogProductSingular', plural: 'demoCatalogProductPlural' },
+  article: { singular: 'demoCatalogArticleSingular', plural: 'demoCatalogArticlePlural' },
+  supplier: { singular: 'demoCatalogSupplierSingular', plural: 'demoCatalogSupplierPlural' },
+}
+
+function demoCatalogTypeLabel(key: string, language: string) {
+  if (language !== 'sv') return undefined
+  const entry = DEMO_CATALOG_TYPE_SV[key]
+  if (!entry) return undefined
+  const singular = copy[entry.singular]
+  const plural = copy[entry.plural]
+  if (typeof singular !== 'string' || typeof plural !== 'string') return undefined
+  return { singular, plural }
+}
 
 /** English-style plural used when a type has no plural label. */
 export function defaultPlural(singular: string) {
@@ -148,6 +166,18 @@ export function typeNames(defs: Json | undefined, language = 'en'): TypeName[] {
       }
       linkFrom = linkSource(item, defs)
     }
+    if (
+      language === 'sv'
+      && !exactLabel(item.singular, 'sv')
+      && !exactLabel(item.plural, 'sv')
+      && !exactLabel(item.labels, 'sv')
+    ) {
+      const demoLabel = demoCatalogTypeLabel(key, language)
+      if (demoLabel) {
+        singular = demoLabel.singular
+        plural = demoLabel.plural
+      }
+    }
     return { id: String(item.id ?? ''), key, singular, plural, kind, structures, structureLabel, linkFrom }
   })
 }
@@ -231,17 +261,7 @@ export function displayViewTitle(
   types: TypeName[],
   openTypeKey?: string | null,
 ) {
-  if (view.type === 'object_table') {
-    const bound = typeOfView(view, types)
-    if (bound) return bound.plural
-    if (isGenericObjectTitle(view.title) && types[0]) return types[0].plural
-  }
-  if (view.type === 'object_detail') {
-    const open = openTypeKey ? types.find((item) => item.key === openTypeKey) : undefined
-    if (open) return open.singular
-    if (types.length === 1 && types[0]) return types[0].singular
-  }
-  return viewDisplayTitle(view.title)
+  return localizedViewTitle(view, types, openTypeKey)
 }
 
 export function typeViewPaletteItems(types: TypeName[]): PaletteItem[] {

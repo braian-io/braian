@@ -395,19 +395,6 @@ impl Store {
     }
 }
 
-fn push_simple(items: &mut Vec<TrashRow>, kind: &'static str, rows: &[tokio_postgres::Row]) {
-    for row in rows {
-        items.push(TrashRow {
-            kind,
-            id: row.get("id"),
-            label: row.get("label"),
-            number: String::new(),
-            type_key: String::new(),
-            deleted_at: row.get("deleted_at"),
-        });
-    }
-}
-
 async fn purge_row(store: &Store, table: &str, id: Uuid, missing: &str) -> Result<(), Error> {
     let client = store.checkout().await?;
     let row = client
@@ -482,5 +469,18 @@ fn catalog_key_conflict(error: tokio_postgres::Error, key: &str) -> Error {
         Error::RestoreBlocked(format!("A live catalog already uses the key {key}."))
     } else {
         Error::Db(error)
+    }
+}
+
+fn push_simple(items: &mut Vec<TrashRow>, kind: &'static str, rows: &[tokio_postgres::Row]) {
+    for row in rows {
+        items.push(TrashRow {
+            kind,
+            id: row.get("id"),
+            label: row.get("label"),
+            number: String::new(),
+            type_key: String::new(),
+            deleted_at: row.get("deleted_at"),
+        });
     }
 }

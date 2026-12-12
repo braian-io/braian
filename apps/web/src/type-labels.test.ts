@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { copy, resetUiLocaleForTests, setUiLocale } from './i18n'
 import type { Json } from './api'
 import { visibleRows } from './palette-model'
 import {
@@ -38,6 +39,18 @@ const defs: Json = {
 }
 
 describe('type labels', () => {
+  afterEach(() => {
+    resetUiLocaleForTests()
+  })
+
+  it('maps demo catalog types to Swedish UI copy without sv labels in definitions', () => {
+    setUiLocale('sv')
+    const demo: Json = {
+      types: [{ id: '200', key: 'product', labels: { en: 'Product' }, plural: { en: 'Products' } }],
+    }
+    expect(pluralOf(demo, 'product', 'sv')).toBe(copy.demoCatalogProductPlural)
+  })
+
   it('keeps a type that only the other catalog defines', () => {
     const item: Json = { types: [{ id: '201', key: 'article', labels: { en: 'Article' }, plural: { en: 'Articles' } }] }
     const product: Json = { types: [{ id: '200', key: 'product', labels: { en: 'Product' }, plural: { en: 'Products' } }] }

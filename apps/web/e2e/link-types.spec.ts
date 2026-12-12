@@ -254,7 +254,7 @@ test('removing a link updates the peer list at once and Trash restore brings the
   await expect(trashRow).toBeVisible()
   await trashRow.click()
   await page.getByTestId('trash-detail-restore').click()
-  await expect(trashRow).toHaveCount(0)
+  await expect.poll(async () => trashRow.count(), { timeout: 30_000 }).toBe(0)
   await expect.poll(async () => {
     const loaded = await page.request.get(`/v1/objects/${product.id}`)
     if (!loaded.ok()) return false

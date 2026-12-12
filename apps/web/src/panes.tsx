@@ -248,6 +248,7 @@ export type PanesSession = {
   setObjectId: (value: string | null) => void
   setProposalId: (value: string | null) => void
   push: (line: string) => void
+  clearActivity?: () => void
 }
 
 export type PanesView = {
@@ -272,7 +273,7 @@ type ObjRow = { id: string; key: string; type: string; version: string; name: st
 
 const columns = [
   { id: 'key', header: 'Number', size: 160, sort: 'a_number' },
-  { id: 'name', header: 'Name', size: 280, sort: 'a_name__en' },
+  { id: 'name', header: 'Name', size: 220, sort: 'a_name__en' },
   { id: 'type', header: 'Type', size: 108, sort: 'type_key' },
   { id: 'status', header: 'Status', size: 128, sort: 'a_status' },
   { id: 'version', header: 'Version', size: 72, sort: 'version' },
@@ -401,6 +402,16 @@ export function ObjectTable({
     setRangeBounds(null)
     setRangeSelectionError('')
   }
+  const clearPaintedSelection = useCallback((options?: { dropObject?: boolean }) => {
+    cancelPendingRange()
+    anchorIndex.current = -1
+    committedRange.current = null
+    setSelectAllOffer(false)
+    publishSelectionScope(view.id, null)
+    selectedRef.current = []
+    setSelected([])
+    if (options?.dropObject && session.objectId) session.setObjectId(null)
+  }, [view.id, session])
   const rememberRows = (rows: ObjRow[]) => {
     const next = new Map<string, ObjRow>()
     for (const row of rows) if (row.id) next.set(row.id, row)
@@ -1181,17 +1192,25 @@ export function ObjectTable({
       ? (peerNode ? structureCaption(peerNode.groupKey, defs.data, peerNode.structureKey) || peerNode.groupKey : '')
       : peerRowSelectionCaption(effectivePeerRows, peerSourceType?.plural))
   const peerHasSelection = peerSource?.selection === 'node' ? Boolean(peerNode) : effectivePeerRows.length > 0
+  const tableQueryLabel = (
+    queryText
+    || filter
+    || labelFilter
+    || (selectionFilter === EMPTY_MANUAL_FILTER ? '' : selectionFilter)
+  ).trim()
   const peerLinkedCount = peerSource?.selection === 'node'
     ? (probe.isSuccess && !probe.isFetching ? found : null)
     : (peerIds.isSuccess ? peerIds.data.length : null)
-  const peerEmpty = nodeAwaitingGroup ? null : peerEmptyState({
-    source: peerSource,
-    sourceView: peerSourceView,
-    targetType: bound,
-    hasSelection: peerHasSelection,
-    selectionLabel: peerSelectionLabel,
-    linkedCount: peerLinkedCount,
-  })
+  const peerEmpty = nodeAwaitingGroup || tableQueryLabel
+    ? null
+    : peerEmptyState({
+      source: peerSource,
+      sourceView: peerSourceView,
+      targetType: bound,
+      hasSelection: peerHasSelection,
+      selectionLabel: peerSelectionLabel,
+      linkedCount: peerLinkedCount,
+    })
   const listCount = groupBy ? groupedRows.length : found
   const matchCount = groupBy ? groups.reduce((sum, group) => sum + group.found, 0) : found
   const rowAt = (index: number) => (groupBy ? groupedRows[index] : byIndex.get(index))
@@ -1211,6 +1230,31 @@ export function ObjectTable({
     return rows
   }
   const selectionCount = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : selected.length
+  useEffect(() => {
+    let dialogOpenOnEscape = false
+    const onCapture = (event: KeyboardEvent) => {
+      dialogOpenOnEscape = event.key === 'Escape' && Boolean(document.querySelector('[role="dialog"]'))
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (dialogOpenOnEscape) return
+      const target = event.target
+      if (
+        target instanceof Element
+        && target.closest(
+          '.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"], [data-testid="object-detail"], [data-testid="context-menu"], [data-testid="standard-cell-editor"], .standard-cell-editor-stack, .cell-editor',
+        )
+      ) return
+      if (selected.length === 0 && selectionCount === 0) return
+      clearPaintedSelection({ dropObject: true })
+    }
+    window.addEventListener('keydown', onCapture, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onCapture, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [selected.length, selectionCount, clearPaintedSelection])
   const paintedSelection = (() => {
     if (!rangeBounds) return selected
     const ids: string[] = []
@@ -1384,10 +1428,11 @@ export function ObjectTable({
     publishTable(view.id, [queryText, filterBy].filter(Boolean).join(' '), sort, filterBy, queryText)
     publishSelection(view.id, marked)
     const dropped = (scopeChanged && !keepRestored) || dropForFilter
-    const activeId = !dropped && active >= 0 ? (rowAt(active)?.id ?? '') : ''
     const hintTotal = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : publishedIds.length
-    const hintCount = activeId && activeId === (session.objectId ?? '') ? hintTotal : 0
-    publishSelectionHint(view.id, activeId, hintCount)
+    const published = new Set(publishedIds)
+    const detailId = session.objectId && published.has(session.objectId) ? session.objectId : ''
+    const hintCount = detailId && hintTotal > 1 ? hintTotal : 0
+    publishSelectionHint(view.id, detailId, hintCount)
   }, [active, chipContext.activeGroup, filter, labelFilter, pathFilters, peerFilter, peerScope, peerSource, queryText, rangeBounds, selected, selectionFilter, session, sort, view.id, knownStamp, filterBy])
 
   const pathList = attributePaths.data?.paths ?? []
@@ -1397,7 +1442,7 @@ export function ObjectTable({
     if (builtin) return { ...builtin, header: builtinHeader(builtin.id), sort: sort || builtin.sort }
     // Prefs use `number`; the legacy builtin id is `key`.
     if (id === 'number' || parseColumnId(id).path === 'number') {
-      return { id, header: copy.number, size: 160, sort: sort || 'a_number' }
+      return { id, header: copy.number, size: 128, sort: sort || 'a_number' }
     }
     const { path, qualifiers } = parseColumnId(id)
     const pathLabel =
@@ -1895,13 +1940,16 @@ export function ObjectTable({
     if (event.metaKey || event.ctrlKey) {
       cancelPendingRange()
       publishSelectionScope(view.id, null)
+      const removing = selectedRef.current.includes(row.id)
       setSelected((current) => {
         const next = current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]
         selectedRef.current = next
         return next
       })
       committedRange.current = null
-      followRowImpl.current(row, index, 'immediate')
+      setRangeBounds(null)
+      rangeBoundsRef.current = null
+      if (!removing) followRowImpl.current(row, index, 'immediate')
       return
     }
     anchorIndex.current = index
@@ -2267,6 +2315,10 @@ export function ObjectTable({
     }
     if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', 'Enter', ' ', 'Escape'].includes(event.key)) return
     if (event.key === 'Escape') {
+      if (selectionCount > 0 || selected.length > 0) {
+        event.preventDefault()
+        clearPaintedSelection({ dropObject: true })
+      }
       return
     }
     event.preventDefault()
@@ -3819,15 +3871,7 @@ export function ObjectTable({
             size="icon"
             data-testid="table-selection-clear"
             aria-label={copy.clearSelection}
-            onClick={() => {
-              cancelPendingRange()
-              anchorIndex.current = -1
-              committedRange.current = null
-              setSelectAllOffer(false)
-              publishSelectionScope(view.id, null)
-              selectedRef.current = []
-              setSelected([])
-            }}
+            onClick={() => clearPaintedSelection()}
           >
             <X aria-hidden="true" size={14} />
           </Button>
@@ -5583,12 +5627,29 @@ export function GraphView({ session, view }: { session: PanesSession; view?: Pan
     enabled: Boolean(session.objectId) && !modelSource && !objectGoneState,
     ...objectFetchQueryOptions(),
   })
+  const graphTypeKey = session.listType || (view?.state && typeof view.state === 'object' ? String((view.state as { type_key?: string }).type_key ?? '') : '')
+  const graphCount = useQuery({
+    queryKey: ['graph-type-count', graphTypeKey, graphCatalogKey],
+    queryFn: () => {
+      const params = new URLSearchParams({ per_page: '1', page: '1' })
+      if (graphTypeKey) params.set('filter', `type_key:=${graphTypeKey}`)
+      return inCatalog(graphCatalogKey, () => api.get('/v1/search', { params: { query: searchQuery(params) } }))
+    },
+    enabled: !modelSource && !session.objectId && Boolean(graphTypeKey) && Boolean(graphCatalogKey),
+  })
   if (modelSource) {
     if (defs.isError || stats.isError) return <StateNote tone="error" title={copy.graphError} testId="graph" />
     if (!defs.data || !stats.data) return <StateNote tone="loading" title={copy.graphLoading} testId="graph" />
     return <GraphMap key="data-model" defs={defs.data} model={{ defs: defs.data, stats: stats.data }} />
   }
-  if (!session.objectId) return <StateNote tone="empty" title={emptyGraph(typeNames(defs.data, uiLanguage), session.listType)} testId="graph" />
+  const graphTypes = typeNames(defs.data, uiLanguage)
+  const graphType = graphTypes.find((item) => item.key === graphTypeKey)
+  if (!session.objectId) {
+    if (graphType && graphCount.isSuccess && Number(graphCount.data?.found ?? 0) === 0) {
+      return <StateNote tone="empty" title={copy.noTypeRowsYet.replace('{type}', graphType.plural)} testId="graph" />
+    }
+    return <StateNote tone="empty" title={emptyGraph(graphTypes, session.listType)} testId="graph" />
+  }
   if (objectGone(object.error) || objectGoneState) {
     return <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="graph" />
   }
@@ -5652,6 +5713,7 @@ export function HistoryView({ session }: { session: PanesSession }) {
         toast(copy.restoreAlreadyMatches)
         return
       }
+      session.clearActivity?.()
       toast(copy.restoredVersionFrom.replace('{time}', relativeTime(result.when)))
     },
     onError: (reason: unknown) => {
@@ -5671,10 +5733,27 @@ export function HistoryView({ session }: { session: PanesSession }) {
             ? copy.loading
             : `${formatCount(rows.length)} ${rows.length === 1 ? copy.oneChange : copy.manyChanges}`}
         </span>
-        <Button type="button" variant="default" data-testid="time-travel" aria-pressed={travel} onClick={() => setTravel((value) => !value)}>
+        <Button
+          type="button"
+          variant="default"
+          data-testid="time-travel"
+          aria-pressed={travel}
+          onClick={() => {
+            setTravel((value) => {
+              const next = !value
+              if (next && maxSeq) setSeq(maxSeq)
+              return next
+            })
+          }}
+        >
           <HistoryIcon size={14} aria-hidden="true" />
           {copy.timeTravel}
         </Button>
+        {travel ? (
+          <Button type="button" variant="primary" data-testid="back-to-live" onClick={() => { setTravel(false); setSeq(maxSeq) }}>
+            {copy.backToLive}
+          </Button>
+        ) : null}
       </div>
       {travel ? (
         <div className="history-asof">
@@ -5910,7 +5989,9 @@ export function JobHistory({ view }: { view: PanesView }) {
       ) : null}
       {!runs.isError && !runs.isPending ? runRows.map((row) => (
         <article key={String(row.id)}>
-          <MetaChip tone={statusTone(String(row.status))}>{String(row.status)}</MetaChip> {String(row.progress_done ?? '')}/{String(row.progress_total ?? '')} {String(row.log ?? '')}
+          <MetaChip tone={statusTone(String(row.status))}>{String(row.status)}</MetaChip>{' '}
+          {String(row.progress_done ?? '')}/{String(row.progress_total ?? '')}
+          {row.log && String(row.log) !== 'synthetic run' ? ` ${String(row.log)}` : ''}
         </article>
       )) : null}
     </div>
@@ -6149,8 +6230,8 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     }
   })
   const columns: Array<StandardColumn<ProposalRow>> = [
-    { id: 'title', header: copy.columnProposal, type: 'readonly', truncate: true, read: (row) => row.title },
-    { id: 'source', header: copy.columnSource, type: 'readonly', truncate: true, width: 90, read: (row) => row.source },
+    { id: 'title', header: copy.columnProposal, type: 'readonly', truncate: true, width: 220, read: (row) => row.title },
+    { id: 'source', header: copy.columnSource, type: 'readonly', truncate: true, width: 110, read: (row) => row.source },
     {
       id: 'status',
       header: copy.status,
@@ -6161,7 +6242,7 @@ export function ProposalListView({ session }: { session: PanesSession }) {
     },
     { id: 'changes', header: copy.columnChanges, type: 'readonly', truncate: true, width: 190, read: (row) => row.changes },
     { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 110, read: (row) => row.by },
-    { id: 'created', header: copy.created, type: 'readonly', truncate: true, width: 110, read: (row) => row.created },
+    { id: 'created', header: copy.created, type: 'readonly', truncate: true, width: 130, read: (row) => row.created },
   ]
   const shown = rows.length
   return (
