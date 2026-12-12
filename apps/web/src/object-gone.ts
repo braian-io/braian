@@ -16,9 +16,19 @@ export function objectMissing(error: unknown): boolean {
   return false
 }
 
+/** Soft-deleted or missing objects cannot be read for proposals/detail. */
+export function objectReadUnavailable(error: unknown): boolean {
+  return objectGone(error) || objectMissing(error)
+}
+
 export function objectQueryGone(queryClient: QueryClient, id: string | null | undefined): boolean {
   if (!id) return false
   return objectGone(queryClient.getQueryState(['object', id])?.error)
+}
+
+export function objectQueryUnavailable(queryClient: QueryClient, id: string | null | undefined): boolean {
+  if (!id) return false
+  return objectReadUnavailable(queryClient.getQueryState(['object', id])?.error)
 }
 
 function goneReadError(): ApiError {
@@ -31,9 +41,7 @@ const OBJECT_READ_QUERY_KEYS = (id: string): QueryKey[] => [
   ['history', id],
 ]
 
-/** Pin a deleted id so reads stop refetching and panes show the deleted empty state. */
-export function markObjectGone(queryClient: QueryClient, id: string): void {
-  const error = goneReadError()
+function pinObjectReadError(queryClient: QueryClient, id: string, error: ApiError): void {
   for (const queryKey of OBJECT_READ_QUERY_KEYS(id)) {
     void queryClient.cancelQueries({ queryKey, exact: true })
     const existing = queryClient.getQueryCache().find({ queryKey, exact: true })
@@ -48,6 +56,19 @@ export function markObjectGone(queryClient: QueryClient, id: string): void {
       fetchStatus: 'idle',
     })
   }
+}
+
+/** Pin a deleted id so reads stop refetching and panes show the deleted empty state. */
+export function markObjectGone(queryClient: QueryClient, id: string): void {
+  pinObjectReadError(queryClient, id, goneReadError())
+}
+
+/** Pin a 404/410 read failure so background refetches stop (deleted or missing). */
+export function markObjectUnavailable(queryClient: QueryClient, id: string, error?: unknown): void {
+  const pinned = error instanceof ApiError && objectReadUnavailable(error)
+    ? error
+    : goneReadError()
+  pinObjectReadError(queryClient, id, pinned)
 }
 
 export function clearObjectGone(queryClient: QueryClient, id: string): void {
@@ -80,7 +101,7 @@ export function objectFetchQueryOptions() {
   return {
     staleTime: OBJECT_FETCH_STALE_MS,
     retry: (count: number, error: Error) =>
-      !objectGone(error)
+      !objectReadUnavailable(error)
       && !isAbortedRequest(error)
       && !(error instanceof ObjectReadTimeoutError)
       && count < OBJECT_FETCH_MAX_RETRIES,

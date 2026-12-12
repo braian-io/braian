@@ -1,7 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { api, recordNumber, type Json } from './api'
 import { attributeByKey, readIndexed } from './index-fields'
-import { isAbortedRequest, markObjectGone, OBJECT_FETCH_STALE_MS, OBJECT_READ_TIMEOUT_MS, ObjectReadTimeoutError, objectFetchQueryOptions, objectGone } from './object-gone'
+import {
+  isAbortedRequest,
+  markObjectGone,
+  markObjectUnavailable,
+  OBJECT_FETCH_STALE_MS,
+  OBJECT_READ_TIMEOUT_MS,
+  ObjectReadTimeoutError,
+  objectFetchQueryOptions,
+  objectGone,
+  objectQueryUnavailable,
+  objectReadUnavailable,
+} from './object-gone'
 import { parseColumnId } from './fields/columns'
 import { reconcileObjectWrite } from './object-write'
 
@@ -120,7 +131,7 @@ export async function loadObjectDetail(
   } catch (reason) {
     if (timedOut || reason instanceof ObjectReadTimeoutError) throw reason instanceof ObjectReadTimeoutError ? reason : new ObjectReadTimeoutError()
     if (signal?.aborted || isAbortedRequest(reason)) throw reason
-    if (objectGone(reason)) markObjectGone(queryClient, id)
+    if (objectReadUnavailable(reason)) markObjectUnavailable(queryClient, id, reason)
     throw reason
   } finally {
     clearTimeout(timer)
@@ -132,6 +143,7 @@ export function prefetchObjectDetails(queryClient: QueryClient, ids: string[]): 
   const unique = [...new Set(ids.filter(Boolean))]
   const scheduled: string[] = []
   for (const id of unique) {
+    if (objectQueryUnavailable(queryClient, id)) continue
     const state = queryClient.getQueryState(['object', id])
     if (state?.fetchStatus === 'fetching') continue
     if (state?.data && !isListPreview(state.data)) continue

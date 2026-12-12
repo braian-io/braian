@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { formatTimestamp } from './format'
 import { copy } from './i18n'
+import { batchOpLabel } from './wire-labels'
 
 /** Local HH:mm from an API timestamp, reusing the UI's timestamp formatting. */
 function clock(value: unknown): string {
@@ -17,7 +18,7 @@ export function formatBatchLogLine(row: Json): string {
 
   const parts = [`${actor} ${copy.batchUpdatedVerb}`]
   if (count > 0) parts.push(String(count))
-  if (op) parts.push(op)
+  if (op) parts.push(batchOpLabel(op))
 
   const time = clock(row.at)
   const line = time ? `${parts.join(' ')} · ${time}` : parts.join(' ')

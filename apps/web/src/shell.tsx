@@ -122,7 +122,18 @@ import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restor
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
 import { acknowledgeWriteError } from './write-status'
-import { healCatalogsWorkspace, healDataModelWorkspace, isDataModelWorkspace, isCatalogsWorkspace, isKnownViewType, layoutHasMissingViews, migrateLegacyModelViews } from './model-workspace-migrate'
+import {
+  healCatalogsWorkspace,
+  healDataModelWorkspace,
+  dropUnknownViewTypes,
+  healLayoutDocument,
+  isDataModelWorkspace,
+  isCatalogsWorkspace,
+  isKnownViewType,
+  layoutHasMissingViews,
+  layoutHealNeeded,
+  migrateLegacyModelViews,
+} from './model-workspace-migrate'
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
 import { persistWorkspaceMigration } from './workspace-migration-persist'
@@ -1547,10 +1558,7 @@ export function Shell() {
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
     const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal =
-      layoutHasMissingViews(provisional.layout, listed)
-      || healDataModelWorkspace(current, listed, provisional.layout).changed
-      || healCatalogsWorkspace(current, listed, provisional.layout).changed
+    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout)
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1580,26 +1588,24 @@ export function Shell() {
         }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
-        if (!serverHasPersonal) {
-          const agentInline = healAgentDockLayout(next.layout, listed, next.focus)
-          if (agentInline.changed && agentInline.layout) {
-            next = { ...next, layout: agentInline.layout }
-            // Personal create only. sharedLayoutDirtyRef stays false.
-            dirtyRef.current = true
-            saveGen.current += 1
-            migratedRef.current.delete(current.id)
+        const inlineHeal = healLayoutDocument(current, listed, { layout: next.layout, focus: next.focus })
+        if (inlineHeal.changed) {
+          next = {
+            ...next,
+            layout: inlineHeal.doc.layout,
+            ...(inlineHeal.doc.focus ? { focus: inlineHeal.doc.focus } : {}),
           }
-          if (
-            layoutHasMissingViews(next.layout, listed)
-            || healDataModelWorkspace(current, listed, next.layout).changed
-          ) {
-            migratedRef.current.delete(current.id)
-            healPendingFor.current = current.id
-            setLayoutHealPending(true)
-            docRef.current = null
-            setDoc(null)
-            return
-          }
+          if (inlineHeal.removedViewIds.length > 0) migratedRef.current.delete(current.id)
+          dirtyRef.current = true
+          saveGen.current += 1
+        }
+        if (layoutHealNeeded(current, listed, next.layout)) {
+          migratedRef.current.delete(current.id)
+          healPendingFor.current = current.id
+          setLayoutHealPending(true)
+          docRef.current = null
+          setDoc(null)
+          return
         }
         const serverAt = server.updated_at ? Date.parse(server.updated_at) : 0
         const diverged = Boolean(
@@ -2076,13 +2082,24 @@ export function Shell() {
         ? migrateSavedWorkspace(current, viewRows(current.views), types)
         : { changed: false as const, name: undefined, views: [] as Array<{ id: string; title: string; state: Json; type?: string }> }
     const listed = viewRows(current.views)
+    const typedViews = dropUnknownViewTypes(listed)
     const key = layoutStorageKey(userId, current.id)
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
-    const paintedDoc = local ? migrateDoc(local.document) : serverDoc
+    let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
-    const agentViews = dedupeAgentViews(listed, paintedFocus)
-    const viewsForHeal = agentViews.removed.length > 0 ? agentViews.views : listed
+    const agentViews = dedupeAgentViews(typedViews.views, paintedFocus)
+    const viewsForHeal = agentViews.views
+    if (paintedDoc) {
+      const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus })
+      if (docHeal.changed) {
+        paintedDoc = {
+          ...paintedDoc,
+          layout: docHeal.doc.layout,
+          ...(docHeal.doc.focus ? { focus: docHeal.doc.focus } : {}),
+        }
+      }
+    }
     const hasPersonalLayout = Boolean(paintedDoc)
     const paintedLayout = paintedDoc ? paintedDoc.layout : migrateLayout(current.layout)
     const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus)
@@ -2109,8 +2126,15 @@ export function Shell() {
         : modelFromServer
     const agentLayout = agentFromPainted.layout ?? (hasPersonalLayout ? undefined : agentFromServer.layout)
     const catalogsLayout = catalogsFromPainted.layout ?? (hasPersonalLayout ? undefined : catalogsFromServer.layout)
-    // An existing personal server document is never replaced by a heal.
-    const layout = serverHasPersonal ? undefined : (modelPatch.layout ?? catalogsLayout ?? agentLayout)
+    // Personal layout heals persist via PUT /state; shared heals POST layout on the workspace row.
+    const personalLayoutHeal = serverHasPersonal && paintedDoc
+      ? healLayoutDocument(current, viewsForHeal, paintedDoc)
+      : null
+    const layout = serverHasPersonal
+      ? personalLayoutHeal?.changed
+        ? personalLayoutHeal.doc.layout
+        : undefined
+      : (modelPatch.layout ?? catalogsLayout ?? agentLayout)
     const patch = {
       changed:
         objectPatch.changed
@@ -2118,8 +2142,10 @@ export function Shell() {
         || (modelPatch.create?.length ?? 0) > 0
         || catalogsFromPainted.changed
         || catalogsFromServer.changed
+        || typedViews.removed.length > 0
         || agentViews.removed.length > 0
-        || Boolean(layout),
+        || Boolean(layout)
+        || Boolean(personalLayoutHeal?.changed),
       name: objectPatch.name,
       views: [...objectPatch.views, ...modelPatch.views],
       create: modelPatch.create,
@@ -2148,13 +2174,14 @@ export function Shell() {
       },
       postWorkspace: (body) => api.post('/v1/workspaces', { body }),
       putPersonalLayout: async (layout) => {
-        if (serverHasPersonal) return
         const next = canonicalDoc({
           id: current.id,
           name: patch.name ?? current.name,
           layout,
           owner_id: current.owner_id,
         })
+        const keepFocus = paintedDoc?.focus ?? docRef.current?.focus
+        if (keepFocus) next.focus = keepFocus
         docRef.current = next
         dirtyRef.current = false
         sharedLayoutDirtyRef.current = false
