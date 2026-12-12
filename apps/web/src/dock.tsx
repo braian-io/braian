@@ -9,6 +9,7 @@ import { layoutCommandLeavesTypeAttributes, layoutLeavesTypeAttributes } from '.
 import { tryModelTableLeave } from './model-table-draft'
 import { looksLikeRawViewId } from './model-workspace-migrate'
 import { copy } from './i18n'
+import { localizedViewTitle } from './view-titles'
 import { openSharedContextMenu, prefersNativeContextMenu } from './shared-context-menu'
 import {
   activate,
@@ -850,7 +851,7 @@ function titleOf(list: DockView[], id: string) {
   if (!found) return copy.missingViewTab
   const title = found.title.trim()
   if (!title || looksLikeRawViewId(title)) return copy.missingViewTab
-  return title
+  return localizedViewTitle({ type: found.type, title: found.title, state: found.state }, [])
 }
 
 function zoneLabel(zone: Zone) {
