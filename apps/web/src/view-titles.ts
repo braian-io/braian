@@ -1,7 +1,7 @@
 import type { Json } from './api'
 import { copy, getUiLocale } from './i18n'
 import { viewDisplayTitle } from './demo-labels'
-import type { TypeName } from './type-labels'
+import { isGenericObjectTitle, type TypeName } from './type-labels'
 
 function copyLabel(key: keyof typeof copy): string {
   const value = copy[key]
@@ -42,6 +42,9 @@ const SEEDED_TITLE: Record<string, keyof typeof copy> = {
   'Attribute definitions': 'attributeDefinitions',
   'Model graph': 'modelGraph',
   Units: 'units',
+  Products: 'demoCatalogProductPlural',
+  Articles: 'demoCatalogArticlePlural',
+  Suppliers: 'demoCatalogSupplierPlural',
 }
 
 const VIEW_TYPE_TITLE: Record<string, keyof typeof copy> = {
@@ -76,10 +79,11 @@ export function localizedViewTitle(
   openTypeKey?: string | null,
 ) {
   if (view.type === 'object_table') {
+    const seededTable = SEEDED_TITLE[view.title.trim()]
+    if (seededTable) return copyLabel(seededTable)
     const bound = boundType(view, types)
     if (bound) return bound.plural
-    const seeded = SEEDED_TITLE[view.title.trim()]
-    if (seeded) return copyLabel(seeded)
+    if (view.title.trim() && !isGenericObjectTitle(view.title)) return viewDisplayTitle(view.title)
     if (types[0]) return types[0].plural
   }
   if (view.type === 'object_detail') {
