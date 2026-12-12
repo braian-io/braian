@@ -1355,6 +1355,8 @@ export function ObjectTable({
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
     if (openedKey && openedKey !== url.object && id !== url.object) return
+    const openedTypeKey = opened ? String(opened.type_key ?? '') : ''
+    if (openedTypeKey && typeKey && openedTypeKey !== typeKey) return
     const rowIndex = locateRef.current(id)
     const urlIndex = url.object && url.object !== id ? locateRef.current(url.object) : -1
     const index = rowIndex >= 0 ? rowIndex : urlIndex
@@ -1376,6 +1378,7 @@ export function ObjectTable({
       }
       return
     }
+    if (peerSource && !openedTypeKey) return
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
     const blockedByLabel = Boolean(labelFilter)
     const blockedBySelection = Boolean(selectionFilter) && !handPicked
