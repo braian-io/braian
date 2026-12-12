@@ -666,7 +666,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
 .catalog-admin { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); overflow: auto; }
 .catalog-admin-layout {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(260px, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
   gap: var(--space-3);
   align-items: stretch;
   min-height: 0;
