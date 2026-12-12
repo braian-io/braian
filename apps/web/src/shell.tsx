@@ -2108,7 +2108,12 @@ export function Shell() {
         : { changed: false as const, name: undefined, views: [] as Array<{ id: string; title: string; state: Json; type?: string }> }
     const listed = viewRows(current.views)
     const typedViews = dropUnknownViewTypes(listed)
-    if (typedViews.views.some((view) => view.type === 'agent') && userId && !agentRunList.isSuccess) return
+    const waitingAgentRuns =
+      typedViews.views.some((view) => view.type === 'agent')
+      && Boolean(userId)
+      && !agentRunList.isSuccess
+      && !agentRunList.isError
+    if (waitingAgentRuns) return
     const key = layoutStorageKey(userId, current.id)
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
@@ -2328,7 +2333,7 @@ export function Shell() {
         docRef.current = fallback
         setDoc(fallback)
       })
-  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
+  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.isError])
 
   const session: Session = {
     group,
