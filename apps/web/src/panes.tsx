@@ -1309,21 +1309,31 @@ export function ObjectTable({
     return () => clearTimeout(timer)
   }, [pendingSelectId, knownStamp, selectTick, session, queryClient])
   const clearedForUrlObject = useRef<string | null>(null)
+  const urlObjectBootSync = useRef(false)
   useEffect(() => {
     const id = session.objectId
     if (!id || !knownStamp) return
     const url = parseUrlState(typeof window === 'undefined' ? {} : Object.fromEntries(new URLSearchParams(window.location.search)))
     if (!url.object) return
-  if (url.catalog && catalogKey && url.catalog !== catalogKey) return
+    if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
     if (openedKey && openedKey !== url.object && id !== url.object) return
     const index = locateRef.current(id)
     if (index >= 0) {
-      clearedForUrlObject.current = null
-      setSelected([id])
-      setActive(index)
-      virtualizerRef.current.scrollToIndex(index, { align: 'center' })
+      if (clearedForUrlObject.current === id) {
+        clearedForUrlObject.current = null
+        setSelected([id])
+        setActive(index)
+        virtualizerRef.current.scrollToIndex(index, { align: 'center' })
+        return
+      }
+      if (!urlObjectBootSync.current) {
+        urlObjectBootSync.current = true
+        setSelected([id])
+        setActive(index)
+        virtualizerRef.current.scrollToIndex(index, { align: 'center' })
+      }
       return
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
