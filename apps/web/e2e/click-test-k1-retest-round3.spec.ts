@@ -36,6 +36,8 @@ test('object deep link clears Food tree Cheese filter and selects the row', asyn
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveCount(0, { timeout: 60_000 })
   await openTrashTabOnProducts(page)
   await page.goto(`/?ws=products&view=products&catalog=product&object=${outsideKey}`)
+  await productsPane.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).click()
+  await expect(table).toBeVisible({ timeout: 60_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toBeVisible({ timeout: 60_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveAttribute('aria-selected', 'true')
 })
