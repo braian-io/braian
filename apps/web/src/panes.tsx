@@ -1358,7 +1358,7 @@ export function ObjectTable({
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
     const blockedByLabel = Boolean(labelFilter)
-    const blockedBySelection = Boolean(selectionFilter)
+    const blockedBySelection = Boolean(selectionFilter) && !handPicked
     const blockedByQuick = Boolean(queryText.trim() || filter.trim())
     if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick) || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
@@ -1377,6 +1377,7 @@ export function ObjectTable({
     chipContext.groupFilterApplies,
     labelFilter,
     selectionFilter,
+    handPicked,
     queryText,
     filter,
     catalogKey,
@@ -4236,7 +4237,7 @@ function Row({
   // Background and border share this class. Focus and selection are separate:
   // only selected rows carry the fill; the focused row gets the active-cell mark.
   const isSelected = selected.includes(row.id)
-  const tone = linkDrop ? '' : isSelected ? 'selected' : active ? 'active' : ''
+  const tone = linkDrop ? '' : isSelected ? (active ? 'selected' : 'picked') : active ? 'active' : ''
   const className = ['row', tone, flash ? 'flash' : '', linkDrop ? 'link-drop' : ''].filter(Boolean).join(' ')
   return (
     <div
