@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
 import { sv as svCopy } from '../src/messages/sv'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab, setTheme } from './ui'
+import { mainTable, setTheme } from './ui'
 
 async function loginProducts(page: Page) {
   await openSignedIn(page)
@@ -37,6 +37,9 @@ test('Review hides bulk actions when proposal targets a missing object', async (
     title: 'Missing target proposal',
     status: 'open',
     source: 'agent',
+    row_count: 1,
+    actor_name: 'Test user',
+    created_at: new Date().toISOString(),
     rows: [{
       id: 'row-1',
       object_id: missingId,
@@ -46,16 +49,17 @@ test('Review hides bulk actions when proposal targets a missing object', async (
       patch: { name: { en: 'After' } },
     }],
   }
-  await page.route('**/v1/proposals/proposal-missing-target-retest', async (route) => {
-    if (route.request().method() === 'GET') {
+  await page.route('**/v1/proposals**', async (route) => {
+    const url = new URL(route.request().url())
+    if (route.request().method() !== 'GET') {
+      await route.continue()
+      return
+    }
+    if (url.pathname.endsWith('/proposal-missing-target-retest')) {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(proposal) })
       return
     }
-    await route.continue()
-  })
-  await page.route('**/v1/proposals?*', async (route) => {
-    const url = route.request().url()
-    if (url.includes('open=1') || url.includes('status=open')) {
+    if (url.pathname.endsWith('/v1/proposals')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -66,7 +70,8 @@ test('Review hides bulk actions when proposal targets a missing object', async (
     await route.continue()
   })
   await page.locator('nav.tabs').getByRole('button', { name: copy.reviewWorkspace }).click()
-  await page.goto('/?ws=review&proposal=proposal-missing-target-retest')
+  await expect(page.getByTestId('proposal-list')).toBeVisible({ timeout: 60_000 })
+  await page.getByTestId('proposal-row-proposal-missing-target-retest').click()
   await expect(page.getByTestId('proposal')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('proposal-target-deleted')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('save-all')).toHaveCount(0)
@@ -127,7 +132,8 @@ test('Swedish Review and Jobs show localized bulk write, import and pending', as
   await loginProducts(page)
   await chooseSwedish(page)
   await page.locator('nav.tabs').getByRole('button', { name: svCopy.reviewWorkspace }).click()
-  await page.locator('.pane-tab').filter({ hasText: svCopy.jobs }).first().click()
+  await expect(page.getByTestId('proposal-list')).toBeVisible({ timeout: 60_000 })
+  await page.locator('.pane-tab[data-view-type="job_history"]').click()
   await expect(page.getByTestId('jobs')).toBeVisible({ timeout: 60_000 })
   const bulk = page.getByRole('button', { name: svCopy.bulkWrite })
   const importBtn = page.getByRole('button', { name: svCopy.importJob })
@@ -142,7 +148,7 @@ test('Swedish Review and Jobs show localized bulk write, import and pending', as
 test('Selections list keeps rows left-aligned after New selection', async ({ page }) => {
   test.setTimeout(180_000)
   await loginProducts(page)
-  await paneWithTab(page, 'Products').locator('.pane-tab').filter({ hasText: copy.assortments }).first().click()
+  await page.locator('.pane-tab', { hasText: 'Selections' }).first().click()
   const list = page.getByTestId('assortment-list')
   await expect(list).toBeVisible({ timeout: 60_000 })
   const firstRow = list.getByTestId('assortment-row').first()
