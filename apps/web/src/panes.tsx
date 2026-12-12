@@ -1927,13 +1927,16 @@ export function ObjectTable({
     if (event.metaKey || event.ctrlKey) {
       cancelPendingRange()
       publishSelectionScope(view.id, null)
+      const removing = selectedRef.current.includes(row.id)
       setSelected((current) => {
         const next = current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id]
         selectedRef.current = next
         return next
       })
       committedRange.current = null
-      followRowImpl.current(row, index, 'immediate')
+      setRangeBounds(null)
+      rangeBoundsRef.current = null
+      if (!removing) followRowImpl.current(row, index, 'immediate')
       return
     }
     anchorIndex.current = index

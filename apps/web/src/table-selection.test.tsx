@@ -666,4 +666,17 @@ describe('table row selection', () => {
     expect(hint.className).toContain('detail-selection-hint')
     expect(screen.getByTestId('object-detail').querySelector('.detail-title strong')?.textContent).toBe('Three')
   })
+
+  it('updates the detail hint after ctrl-click removes a row from a shift range', async () => {
+    render(<Harness detail />)
+    await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(tableRows.length))
+
+    fireEvent.click(rows()[0]!)
+    fireEvent.click(rows()[2]!, { shiftKey: true })
+    expect((await screen.findByTestId('detail-selection-hint')).textContent).toBe('3 selected')
+
+    fireEvent.click(rows()[1]!, { ctrlKey: true })
+    expect((await screen.findByTestId('detail-selection-hint')).textContent).toBe('2 selected')
+    expect(screen.getByTestId('object-detail').querySelector('.detail-title strong')?.textContent).toBe('Two')
+  })
 })
