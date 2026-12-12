@@ -76,11 +76,9 @@ test('attribute table bool columns use Braian checkboxes with pointer on enabled
     const before = await checkbox.isChecked()
     await checkbox.focus()
     await page.keyboard.press('Space')
-    const after = await checkbox.isChecked()
-    expect(after).toBe(!before)
+    await expect.poll(async () => checkbox.isChecked()).toBe(!before)
     await checkbox.click()
-    if (before) await expect(checkbox).toBeChecked()
-    else await expect(checkbox).not.toBeChecked()
+    await expect.poll(async () => checkbox.isChecked()).toBe(before)
   }
 
   const articleTable = await openTypeAttributes(page, 'article')
