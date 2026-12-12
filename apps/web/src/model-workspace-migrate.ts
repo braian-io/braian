@@ -74,12 +74,13 @@ export function layoutHealNeeded(
   views: SavedView[],
   layout: Node | undefined,
   focus?: string | null,
+  agentHeal?: AgentDockHealOptions,
 ): boolean {
   const unknown = dropUnknownViewTypes(views)
   if (layoutHasMissingViews(layout, unknown.views)) return true
   if (unknown.removed.length > 0) return true
   if (duplicateAgentTabsOpenInLayout(unknown.views, layout)) return true
-  if (healAgentDockLayout(layout, unknown.views, focus ?? undefined).changed) return true
+  if (healAgentDockLayout(layout, unknown.views, focus ?? undefined, agentHeal).changed) return true
   if (healCatalogsWorkspace(workspace, unknown.views, layout).changed) return true
   if (healDataModelWorkspace(workspace, unknown.views, layout).changed) return true
   return false

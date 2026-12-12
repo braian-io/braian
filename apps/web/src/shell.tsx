@@ -1583,7 +1583,7 @@ export function Shell() {
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
     const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus)
+    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus, { allowOrphanAgentDock: false })
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1613,7 +1613,12 @@ export function Shell() {
         }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
-        const inlineHeal = healLayoutDocument(current, listed, { layout: next.layout, focus: next.focus })
+        const inlineHeal = healLayoutDocument(
+          current,
+          listed,
+          { layout: next.layout, focus: next.focus },
+          { allowOrphanAgentDock: false },
+        )
         if (inlineHeal.changed) {
           next = {
             ...next,
@@ -1624,7 +1629,7 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout, next.focus)) {
+        if (layoutHealNeeded(current, listed, next.layout, next.focus, { allowOrphanAgentDock: false })) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
