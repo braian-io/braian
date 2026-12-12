@@ -11,6 +11,13 @@ async function loginProducts(page: Page) {
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
+/** Opens Trash on the Products object-table tab strip (same pane as Products). */
+async function openTrashTabOnProducts(page: Page) {
+  await page.getByTestId('user-menu').click()
+  await page.getByTestId('user-menu-trash').click()
+  await expect(page.getByTestId('trash-table-chrome')).toBeVisible({ timeout: 60_000 })
+}
+
 test('object deep link clears Food tree Cheese filter and selects the row', async ({ page }) => {
   test.setTimeout(180_000)
   await loginProducts(page)
@@ -28,10 +35,9 @@ test('object deep link clears Food tree Cheese filter and selects the row', asyn
   await tree.getByRole('treeitem', { name: 'Cheese' }).click()
   await expect(productsPane.getByTestId('view-source-label')).toContainText('Food › Cheese', { timeout: 30_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveCount(0, { timeout: 60_000 })
-  await productsPane.locator('.pane-tab', { hasText: 'Trash' }).click()
+  await openTrashTabOnProducts(page)
   expect(outsideKey.length).toBeGreaterThan(0)
-  const objectToken = outsideKey
-  await page.goto(`/?ws=products&view=products&catalog=product&object=${objectToken}`)
+  await page.goto(`/?ws=products&view=products&catalog=product&object=${outsideKey}`)
   await expect(table.locator(`#object-row-${outsideId}`)).toBeVisible({ timeout: 60_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveAttribute('aria-selected', 'true')
 })
@@ -42,8 +48,9 @@ test('Products pane Trash tab does not overlap Change source', async ({ page }) 
   const productsPane = paneWithTab(page, 'Products')
   await page.getByTestId('structure-tree').getByRole('treeitem', { name: 'Cheese' }).click()
   await expect(productsPane.getByTestId('view-source-label')).toContainText('Food › Cheese', { timeout: 30_000 })
+  await openTrashTabOnProducts(page)
   const trashTab = productsPane.locator('.pane-tab', { hasText: 'Trash' })
-  await expect(trashTab).toBeVisible()
+  await expect(trashTab).toBeVisible({ timeout: 60_000 })
   const source = productsPane.getByTestId('view-source-label')
   await expect(source).toBeVisible()
   const tabBox = await trashTab.boundingBox()
