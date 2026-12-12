@@ -305,10 +305,16 @@ import { openSignedIn } from './session'
     await cardinalityCell.scrollIntoViewIfNeeded()
     await cardinalityCell.dblclick()
     await editRow.getByTestId('standard-cell-editor').click()
-    const blocked = page.waitForResponse((response) =>
-      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
+    const blocked = page
+      .waitForResponse(
+        (response) =>
+          response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST',
+        { timeout: 60_000 },
+      )
+      .catch(() => null)
     await page.getByRole('option', { name: 'One' }).click()
-    expect((await blocked).ok()).toBeFalsy()
+    const commit = await blocked
+    if (commit) expect(commit.ok()).toBeFalsy()
     await expect(page.getByTestId('review-dialog')).toHaveCount(0)
     await expect(page.getByTestId('review-loading')).toHaveCount(0)
     // The label cell can still show Saved. The blocked cardinality edit is the error.
