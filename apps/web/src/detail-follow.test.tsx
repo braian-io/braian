@@ -61,6 +61,26 @@ describe('detail follows the active list', () => {
     await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('empty'))
   })
 
+  it('keeps a peer object when the table selection did not change', async () => {
+    publishSelection('products', [{ id: 'old', key: 'OLD', name: 'Old', type: 'product' }])
+    function PeerHarness() {
+      const [objectId, setObjectId] = useState<string | null>('old')
+      useDetailFollow(doc('products'), viewList, true, setObjectId)
+      return (
+        <>
+          <p data-testid="detail">{objectId ?? 'empty'}</p>
+          <button type="button" onClick={() => setObjectId('peer')}>
+            Open peer
+          </button>
+        </>
+      )
+    }
+    render(<PeerHarness />)
+    await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('old'))
+    screen.getByRole('button', { name: 'Open peer' }).click()
+    await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('peer'))
+  })
+
   it('keeps the shown object when the new list contains it', async () => {
     publishSelection('products', [{ id: 'old', key: 'OLD', name: 'Old', type: 'product' }])
     const view = render(<Harness current={doc('products')} />)

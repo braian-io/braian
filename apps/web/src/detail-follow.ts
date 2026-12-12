@@ -82,6 +82,7 @@ export function useDetailFollow(
   }, [listId, doc, setObjectId, holdRef])
   const listIdForSelection = useRef<string | null>(null)
   const seenSelectionVersion = useRef<number | null>(null)
+  const previousSelectionIds = useRef<readonly string[]>([])
   useEffect(() => {
     listIdForSelection.current = listId
   }, [listId])
@@ -90,12 +91,18 @@ export function useDetailFollow(
     if (!activeList) return
     if (seenSelectionVersion.current === null) {
       seenSelectionVersion.current = selectionVersion
+      previousSelectionIds.current = readSelection(activeList).map((row) => row.id)
       return
     }
     if (seenSelectionVersion.current === selectionVersion) return
     seenSelectionVersion.current = selectionVersion
     setObjectId((current) => {
       const selection = readSelection(activeList)
+      const selectionIds = selection.map((row) => row.id)
+      const prev = previousSelectionIds.current
+      previousSelectionIds.current = selectionIds
+      const selectionChanged =
+        selectionIds.length !== prev.length || selectionIds.some((id, index) => id !== prev[index])
       if (selection.length === 0) {
         if (!current) return null
         const marked = readMarkedSelection()
@@ -103,6 +110,7 @@ export function useDetailFollow(
         if (!marked) return null
         return current
       }
+      if (current && !selection.some((row) => row.id === current) && !selectionChanged) return current
       return detailForSelection(current, selection)
     })
   }, [selectionVersion, setObjectId])
