@@ -113,7 +113,7 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { healAgentDockLayout } from './agent-layout-migrate'
+import { healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
@@ -2108,15 +2108,29 @@ export function Shell() {
         : { changed: false as const, name: undefined, views: [] as Array<{ id: string; title: string; state: Json; type?: string }> }
     const listed = viewRows(current.views)
     const typedViews = dropUnknownViewTypes(listed)
+    if (typedViews.views.some((view) => view.type === 'agent') && userId && !agentRunList.isSuccess) return
     const key = layoutStorageKey(userId, current.id)
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
     const viewsForHeal = typedViews.views
+    const suppressedAgentViewIds = new Set(
+      (agentRunList.data ?? [])
+        .filter((run) => run.tab_open === false && run.view_id)
+        .map((run) => String(run.view_id)),
+    )
+    const personalAgentHeal: AgentDockHealOptions = {
+      allowOrphanAgentDock: false,
+      suppressedAgentViewIds,
+    }
+    const sharedAgentHeal: AgentDockHealOptions = {
+      allowOrphanAgentDock: true,
+      suppressedAgentViewIds,
+    }
     let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
-      const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus })
+      const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus }, personalAgentHeal)
       healedRemovedViewIds = docHeal.removedViewIds
       if (docHeal.changed) {
         paintedDoc = {
@@ -2128,11 +2142,11 @@ export function Shell() {
     }
     const hasPersonalLayout = Boolean(paintedDoc)
     const paintedLayout = paintedDoc ? paintedDoc.layout : migrateLayout(current.layout)
-    const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus)
+    const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus, personalAgentHeal)
     let layoutForPainted =
       agentFromPainted.changed && agentFromPainted.layout ? agentFromPainted.layout : paintedLayout
     const serverLayout = migrateLayout(current.layout)
-    const agentFromServer = healAgentDockLayout(serverLayout, viewsForHeal)
+    const agentFromServer = healAgentDockLayout(serverLayout, viewsForHeal, undefined, sharedAgentHeal)
     let layoutForServer =
       agentFromServer.changed && agentFromServer.layout ? agentFromServer.layout : serverLayout
     const catalogsFromPainted = healCatalogsWorkspace(current, viewsForHeal, layoutForPainted)
@@ -2154,7 +2168,7 @@ export function Shell() {
     const catalogsLayout = catalogsFromPainted.layout ?? (hasPersonalLayout ? undefined : catalogsFromServer.layout)
     // Personal layout heals persist via PUT /state; shared heals POST layout on the workspace row.
     const personalLayoutHeal = serverHasPersonal && paintedDoc
-      ? healLayoutDocument(current, viewsForHeal, paintedDoc)
+      ? healLayoutDocument(current, viewsForHeal, paintedDoc, personalAgentHeal)
       : null
     if (personalLayoutHeal?.removedViewIds.length) {
       healedRemovedViewIds = [...new Set([...healedRemovedViewIds, ...personalLayoutHeal.removedViewIds])]
@@ -2314,7 +2328,7 @@ export function Shell() {
         docRef.current = fallback
         setDoc(fallback)
       })
-  }, [workspace.data, defs.data, queryClient, userId, personalGate])
+  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
 
   const session: Session = {
     group,

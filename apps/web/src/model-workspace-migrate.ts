@@ -1,5 +1,5 @@
 import type { Json } from './api'
-import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
+import { dedupeAgentViews, healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
 import { normalize, remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import type { SavedView, WorkspaceMigration } from './type-labels'
 
@@ -93,6 +93,7 @@ export function healLayoutDocument(
   workspace: { share_token?: string | null; name?: string },
   views: SavedView[],
   doc: LayoutDocument,
+  options?: AgentDockHealOptions,
 ): { changed: boolean; doc: LayoutDocument; views: SavedView[]; removedViewIds: string[] } {
   const unknown = dropUnknownViewTypes(views)
   let nextViews = unknown.views
@@ -105,7 +106,7 @@ export function healLayoutDocument(
       for (const id of agentDedupe.removed) removed.add(id)
     }
   }
-  const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined)
+  const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined, options)
   if (agentHeal.changed && agentHeal.layout) layout = agentHeal.layout
   const catalogsHeal = healCatalogsWorkspace(workspace, nextViews, layout)
   if (catalogsHeal.changed && catalogsHeal.layout) layout = catalogsHeal.layout

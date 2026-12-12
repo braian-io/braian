@@ -55,7 +55,7 @@ export function agentViewIds(views: SavedView[]): Set<string> {
 export function agentsNeedDockMigration(layout: Node, agentIds: Set<string>): boolean {
   if (agentIds.size === 0) return false
   const openAgents = views(layout).filter((id) => agentIds.has(id))
-  if (openAgents.length === 0) return true
+  if (openAgents.length === 0) return false
   const agentLeaves = leaves(layout).filter((leaf) => leaf.views.some((id) => agentIds.has(id)))
   if (agentLeaves.length === 0) return true
   for (const leaf of agentLeaves) {
@@ -149,10 +149,18 @@ export function dedupeAgentViews(
   }
 }
 
+export type AgentDockHealOptions = {
+  /** False when healing a saved personal layout that may intentionally omit Agent. */
+  allowOrphanAgentDock?: boolean
+  /** Agent view ids the user closed (tab_open false); do not re-dock these. */
+  suppressedAgentViewIds?: ReadonlySet<string>
+}
+
 export function healAgentDockLayout(
   layout: Node | undefined,
   viewsList: SavedView[],
   focus?: string,
+  options?: AgentDockHealOptions,
 ): { changed: boolean; layout: Node | undefined } {
   const base = layout ? migrateLayout(layout) : { type: 'tabs' as const, views: [] as string[], active: 0 }
   const agentIds = agentViewIds(viewsList)
@@ -170,6 +178,16 @@ export function healAgentDockLayout(
     if (deduped.removed.length > 0) {
       next = deduped.layout
       changed = true
+    }
+  }
+  const openInLayout = views(next).filter((id) => agentIds.has(id))
+  if (options?.allowOrphanAgentDock !== false && agentIds.size > 0 && openInLayout.length === 0) {
+    const dockIds = [...agentIds].filter((id) => !options?.suppressedAgentViewIds?.has(id))
+    if (dockIds.length > 0) {
+      return {
+        changed: true,
+        layout: migrateAgentsToRightDock(next, dockIds, focus),
+      }
     }
   }
   if (agentIds.size === 0 || !agentsNeedDockMigration(next, agentIds)) {
