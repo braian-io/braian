@@ -17,4 +17,11 @@ describe('view-save-clock', () => {
     expect(resolveViewExpectedAt('v1', '2026-11-26T07:00:00Z')).toBe('2026-11-26T09:00:00Z')
     expect(resolveViewExpectedAt('v2', '2026-11-26T07:00:00Z')).toBe('2026-11-26T07:00:00Z')
   })
+
+  it('ignores older workspace GET receipts after a newer POST', () => {
+    resetViewClocksForTests()
+    recordViewClock('v1', '2026-11-26T09:00:00Z')
+    recordViewClock('v1', '2026-11-26T08:00:00Z')
+    expect(readViewClock('v1')).toBe('2026-11-26T09:00:00Z')
+  })
 })
