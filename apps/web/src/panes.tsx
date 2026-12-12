@@ -1337,10 +1337,10 @@ export function ObjectTable({
       return
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
+    // Manual selection scope is intentional; do not strip it to reveal a row that left the set.
     const blocked = narrowed
       || Boolean(filter.trim())
       || Boolean(labelFilter)
-      || Boolean(selectionFilter)
       || pathFilters.length > 0
     if (!blocked || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
@@ -1358,7 +1358,6 @@ export function ObjectTable({
     setFilter('')
     setPathFilters([])
     setLabelFilter('')
-    setSelectionFilter('')
     setActiveSelectionId('')
   }, [
     session.objectId,
