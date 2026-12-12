@@ -12,6 +12,7 @@ import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { parseUrlState } from './url-state'
+import { resolvePublicToken, type NamedId } from './url-public'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -1340,6 +1341,15 @@ export function ObjectTable({
       urlObjectParam.current = url.object
       urlObjectBootSync.current = false
       clearedForUrlObject.current = null
+    }
+    if (url.ws) {
+      const body = queryClient.getQueryData<{ workspaces?: Array<{ id: string; share_token?: string | null; name?: string | null }> }>(['workspaces'])
+      const listed: NamedId[] = (body?.workspaces ?? []).map((row) => ({
+        id: row.id,
+        name: String(row.share_token ?? row.name ?? row.id),
+      }))
+      const urlWorkspaceId = resolvePublicToken(listed, url.ws)
+      if (urlWorkspaceId && urlWorkspaceId !== workspace.id) return
     }
     if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])

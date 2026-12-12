@@ -783,6 +783,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   margin-right: var(--space-1);
   align-self: center;
   overflow: hidden;
+  direction: ltr;
 }
 .pane-source-wrap .pane-source {
   margin-left: 0;
@@ -812,6 +813,9 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
 }
 .pane-source-btn {
   cursor: pointer;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   height: auto;
