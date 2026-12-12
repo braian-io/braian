@@ -96,9 +96,12 @@ export function useDetailFollow(
     seenSelectionVersion.current = selectionVersion
     setObjectId((current) => {
       const selection = readSelection(activeList)
-      if (selection.length === 0 && current) {
+      if (selection.length === 0) {
+        if (!current) return null
         const marked = readMarkedSelection()
         if (marked?.id === current) return current
+        if (!marked) return null
+        return current
       }
       return detailForSelection(current, selection)
     })

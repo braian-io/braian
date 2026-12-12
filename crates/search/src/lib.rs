@@ -1246,6 +1246,9 @@ fn typesense_query_text(text: &str) -> String {
     if let Some(exact) = trimmed.strip_prefix('=') {
         return exact.trim().to_owned();
     }
+    if trimmed == "*" {
+        return "*".to_owned();
+    }
     let needs_quote = !trimmed.chars().any(|c| c.is_alphanumeric());
     if needs_quote {
         let escaped = trimmed.replace('\\', "\\\\").replace('"', "\\\"");
@@ -1266,6 +1269,7 @@ mod tests {
         assert_eq!(typesense_query_text("%"), "\"%\"");
         assert_eq!(typesense_query_text("\"'; --"), "\"\\\"'; --\"");
         assert_eq!(typesense_query_text("oat"), "oat");
+        assert_eq!(typesense_query_text("*"), "*");
         assert_eq!(typesense_query_text("=SKU-1"), "SKU-1");
     }
 

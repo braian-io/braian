@@ -402,7 +402,7 @@ export function ObjectTable({
     setRangeBounds(null)
     setRangeSelectionError('')
   }
-  const clearPaintedSelection = useCallback(() => {
+  const clearPaintedSelection = useCallback((options?: { dropObject?: boolean }) => {
     cancelPendingRange()
     anchorIndex.current = -1
     committedRange.current = null
@@ -410,7 +410,7 @@ export function ObjectTable({
     publishSelectionScope(view.id, null)
     selectedRef.current = []
     setSelected([])
-    if (session.objectId) session.setObjectId(null)
+    if (options?.dropObject && session.objectId) session.setObjectId(null)
   }, [view.id, session])
   const rememberRows = (rows: ObjRow[]) => {
     const next = new Map<string, ObjRow>()
@@ -1235,7 +1235,7 @@ export function ObjectTable({
       if (event.key !== 'Escape') return
       if (document.querySelector('[role="dialog"]')) return
       if (selected.length === 0 && selectionCount === 0) return
-      clearPaintedSelection()
+      clearPaintedSelection({ dropObject: true })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -2299,7 +2299,7 @@ export function ObjectTable({
     if (event.key === 'Escape') {
       if (selectionCount > 0 || selected.length > 0) {
         event.preventDefault()
-        clearPaintedSelection()
+        clearPaintedSelection({ dropObject: true })
       }
       return
     }

@@ -428,7 +428,7 @@ test('focus and hover use one indicator aligned to the element', async ({ page }
   // The 2px accent ring follows the active cell while the selected row keeps its fill.
   await expect.poll(() => cell.getAttribute('data-column')).not.toBe(beforeColumn)
   const selectedAfterArrow = await paint(productRow)
-  expect(selectedAfterArrow.backgroundColor).toBe(selectedAfterArrow.accentDim)
+  expect(selectedAfterArrow.backgroundColor).toBe(await selectedRowFill(page))
   expect(selectedAfterArrow.boxShadow).toContain('3px 0px 0px 0px inset')
   const cellPaint = await paint(cell)
   expectOneIndicator(cellPaint, 'focused table cell')

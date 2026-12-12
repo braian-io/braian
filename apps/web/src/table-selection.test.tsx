@@ -316,7 +316,7 @@ describe('table row selection', () => {
     fireEvent.click(within(bar).getByTestId('table-selection-clear'))
     await waitFor(() => expect(screen.queryByTestId('table-selection-bar')).toBeNull())
     expect(selectedIds()).toEqual([])
-    expect(screen.getByTestId('detail').textContent).toBe('')
+    expect(screen.getByTestId('detail').textContent).toBe('id-2')
 
     fireEvent.click(rows()[0]!)
     fireEvent.click(rows()[1]!, { shiftKey: true })
