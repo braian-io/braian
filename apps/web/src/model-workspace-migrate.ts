@@ -1,5 +1,5 @@
 import type { Json } from './api'
-import { dedupeAgentViews, healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
+import { dedupeAgentViews, healAgentDockLayout, planTypeWorkspaceAgentView, type AgentDockHealOptions } from './agent-layout-migrate'
 import { normalize, remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import type { SavedView, WorkspaceMigration } from './type-labels'
 
@@ -79,6 +79,7 @@ export function layoutHealNeeded(
   const unknown = dropUnknownViewTypes(views)
   if (layoutHasMissingViews(layout, unknown.views)) return true
   if (unknown.removed.length > 0) return true
+  if (planTypeWorkspaceAgentView(workspace, unknown.views).create.length > 0) return true
   if (duplicateAgentTabsOpenInLayout(unknown.views, layout)) return true
   if (healAgentDockLayout(layout, unknown.views, focus ?? undefined, agentHeal).changed) return true
   if (healCatalogsWorkspace(workspace, unknown.views, layout).changed) return true

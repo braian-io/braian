@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { planTypeWorkspaceAgentView, withPlannedAgentViews } from './agent-layout-migrate'
 import { leaves, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import {
   MODEL_WORKSPACE_VIEW_SPECS,
@@ -336,6 +337,41 @@ describe('dangling Data model layout heal', () => {
     expect(healed.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual(['a2'])
     expect(layoutViews(healed.doc.layout).filter((id) => id === 'a2')).toEqual(['a2'])
     expect(layoutViews(healed.doc.layout).filter((id) => agents.some((row) => row.id === id))).toHaveLength(1)
+  })
+
+  it('layoutHealNeeded when a type workspace lost every agent view', () => {
+    const table = { id: 'products', type: 'object_table' as const, title: 'Products', state: {} }
+    const views = [table, { id: 'detail', type: 'object_detail' as const, title: 'Detail', state: {} }]
+    expect(layoutHealNeeded({ share_token: 'braian-type-product' }, views, tabGroup(['products']))).toBe(true)
+    expect(planTypeWorkspaceAgentView({ share_token: 'braian-model' }, views).create).toEqual([])
+  })
+
+  it('healLayoutDocument docks a restored agent on a type workspace missing every agent view', () => {
+    const planned = planTypeWorkspaceAgentView({ share_token: 'braian-type-product' }, [
+      { id: 'products', type: 'object_table', title: 'Products', state: {} },
+      { id: 'detail', type: 'object_detail', title: 'Detail', state: {} },
+    ], { newId: () => 'agent-restored' })
+    const views = withPlannedAgentViews(
+      [
+        { id: 'products', type: 'object_table', title: 'Products', state: {} },
+        { id: 'detail', type: 'object_detail', title: 'Detail', state: {} },
+      ],
+      planned.create,
+    )
+    const healed = healLayoutDocument(
+      { share_token: 'braian-type-product' },
+      views,
+      {
+        layout: splitPair('horizontal', 0.22, tabGroup(['tree']), tabGroup(['products', 'detail'])),
+        focus: 'products',
+      },
+      {
+        allowOrphanAgentDock: false,
+        forceDockAgentViewIds: new Set(['agent-restored']),
+      },
+    )
+    expect(healed.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual(['agent-restored'])
+    expect(layoutViews(healed.doc.layout).filter((id) => id === 'agent-restored')).toEqual(['agent-restored'])
   })
 
   it('healLayoutDocument docks a lone agent view when no Agent tab is open', () => {
