@@ -1329,6 +1329,10 @@ export function ObjectTable({
   const clearedForUrlObject = useRef<string | null>(null)
   const urlObjectBootSync = useRef(false)
   const urlObjectParam = useRef<string | null>(null)
+  const urlObjectToken =
+    typeof window === 'undefined'
+      ? ''
+      : (parseUrlState(Object.fromEntries(new URLSearchParams(window.location.search))).object ?? '')
   useEffect(() => {
     const id = session.objectId
     if (!id || !knownStamp) return
@@ -1378,7 +1382,7 @@ export function ObjectTable({
       }
       return
     }
-    if (peerSource && !openedTypeKey) return
+    if (peerSource && !openedTypeKey && peerSourceView?.type === 'object_table') return
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
     const blockedByLabel = Boolean(labelFilter)
     const blockedBySelection = Boolean(selectionFilter) && !handPicked
@@ -1445,6 +1449,7 @@ export function ObjectTable({
     }
   }, [
     session.objectId,
+    urlObjectToken,
     knownStamp,
     chipContext.activeGroup,
     chipContext.groupFilterApplies,
@@ -1460,6 +1465,7 @@ export function ObjectTable({
     commitSelection,
     peerFilter,
     peerSource,
+    peerSourceView?.type,
     view,
     workspace.id,
     workspace.locked,
