@@ -571,8 +571,5 @@ async fn trash_list_omits_workspace_and_catalog_rows() {
         !trash.iter().any(|row| row.kind == "workspace"),
         "{trash:?}"
     );
-    assert!(
-        !trash.iter().any(|row| row.kind == "catalog"),
-        "{trash:?}"
-    );
+    assert!(!trash.iter().any(|row| row.kind == "catalog"), "{trash:?}");
 }
