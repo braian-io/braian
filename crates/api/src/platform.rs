@@ -2667,7 +2667,10 @@ fn read_group_count_question(messages: &[Value]) -> Option<(String, String)> {
     if !lower.contains("how many") {
         return None;
     }
-    if !(lower.contains("read only") || lower.contains("read-only") || lower.contains("do not change")) {
+    if !(lower.contains("read only")
+        || lower.contains("read-only")
+        || lower.contains("do not change"))
+    {
         return None;
     }
     let after_many = lower.split("how many").nth(1)?.trim();
@@ -2678,10 +2681,7 @@ fn read_group_count_question(messages: &[Value]) -> Option<(String, String)> {
         _ => return None,
     };
     let in_at = lower.rfind(" in ")?;
-    let group_name = question[in_at + 4..]
-        .split(['.', '?', '!'])
-        .next()?
-        .trim();
+    let group_name = question[in_at + 4..].split(['.', '?', '!']).next()?.trim();
     if group_name.is_empty() {
         return None;
     }
@@ -2692,16 +2692,19 @@ fn read_group_count_question(messages: &[Value]) -> Option<(String, String)> {
 async fn group_count_reply(state: &AppState, messages: &[Value]) -> Option<String> {
     let (type_key, group_name) = read_group_count_question(messages)?;
     let cached = state.models.get(&state.store).await.ok()?;
-    let resolved = braian_model::resolve(&cached.defs, braian_model::RefKind::Group, &group_name, None).ok()?;
-    let structure = cached
-        .defs
-        .structures
-        .iter()
-        .find(|structure| {
-            structure.groups.iter().any(|group| {
-                group.id.as_uuid().to_string() == resolved.id || group.key == resolved.key
-            })
-        })?;
+    let resolved = braian_model::resolve(
+        &cached.defs,
+        braian_model::RefKind::Group,
+        &group_name,
+        None,
+    )
+    .ok()?;
+    let structure = cached.defs.structures.iter().find(|structure| {
+        structure
+            .groups
+            .iter()
+            .any(|group| group.id.as_uuid().to_string() == resolved.id || group.key == resolved.key)
+    })?;
     let plan = braian_model::structure::plan_delete_group(
         &cached.defs,
         &structure.key,
