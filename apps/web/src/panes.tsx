@@ -1318,7 +1318,7 @@ export function ObjectTable({
     if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
-    if (url.object !== id && openedKey !== url.object) return
+    if (openedKey && openedKey !== url.object && id !== url.object) return
     const index = locateRef.current(id)
     if (index >= 0) {
       if (clearedForUrlObject.current === id) {
