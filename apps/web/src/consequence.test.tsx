@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Json } from './api'
+import { bindCatalog } from './catalog-scope'
 import { ConsequenceHost, typesLosingAllowedTree } from './consequence'
 import { copy } from './i18n'
 import { publishProposal } from './proposal-bus'
@@ -50,6 +51,7 @@ function Host({ push = () => undefined }: { push?: (line: string) => void }) {
 
 describe('consequence dialog', () => {
   beforeEach(() => {
+    bindCatalog('product')
     mock.use((path) => {
       if (path === '/v1/definitions') return Promise.resolve({ languages: ['en'], types: [] })
       if (path.startsWith('/v1/proposals/')) return Promise.resolve(proposal)
@@ -201,6 +203,10 @@ describe('consequence dialog', () => {
 })
 
 describe('rollback review dialog', () => {
+  beforeEach(() => {
+    bindCatalog('product')
+  })
+
   afterEach(() => {
     cleanup()
   })
@@ -311,6 +317,10 @@ describe('rollback review dialog', () => {
 })
 
 describe('empty delete wording', () => {
+  beforeEach(() => {
+    bindCatalog('product')
+  })
+
   afterEach(() => {
     cleanup()
   })

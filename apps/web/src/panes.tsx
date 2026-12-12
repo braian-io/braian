@@ -11,6 +11,7 @@ import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { parseUrlState } from './url-state'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -1311,6 +1312,12 @@ export function ObjectTable({
   useEffect(() => {
     const id = session.objectId
     if (!id || !knownStamp) return
+    const url = parseUrlState(typeof window === 'undefined' ? {} : Object.fromEntries(new URLSearchParams(window.location.search)))
+    if (!url.object) return
+  if (url.catalog && catalogKey && url.catalog !== catalogKey) return
+    const opened = queryClient.getQueryData<Json>(['object', id])
+    const openedKey = opened ? String(opened.key ?? '') : ''
+    if (openedKey && openedKey !== url.object && id !== url.object) return
     const index = locateRef.current(id)
     if (index >= 0) {
       clearedForUrlObject.current = null
@@ -1328,7 +1335,6 @@ export function ObjectTable({
     if (!blocked || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
     if (narrowed) {
-      if (!workspace.locked) session.setGroup(null)
       setLocalGroup(null)
       commitSelection({
         filter: '',
@@ -1336,7 +1342,6 @@ export function ObjectTable({
         labelFilter: '',
         selectionId: '',
         localGroup: null,
-        globalGroup: workspace.locked ? undefined : null,
       })
       return
     }
@@ -1354,7 +1359,8 @@ export function ObjectTable({
     labelFilter,
     selectionFilter,
     pathFilters,
-    workspace.locked,
+    catalogKey,
+    queryClient,
     session,
     commitSelection,
   ])
