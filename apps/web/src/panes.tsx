@@ -5803,12 +5803,26 @@ export function HistoryView({ session }: { session: PanesSession }) {
   const seqs = rows.map((row) => Number(row.seq)).sort((left, right) => left - right)
   const minSeq = seqs[0] ?? 0
   const maxSeq = seqs.at(-1) ?? 0
-  if (!objectId) return <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+  if (!objectId) {
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+      </div>
+    )
+  }
   if (objectQueryGone(queryClient, objectId)) {
-    return <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="history-empty" />
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="history-empty" />
+      </div>
+    )
   }
   if (changes.isError && (objectGone(changes.error) || objectMissing(changes.error))) {
-    return <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+    return (
+      <div data-testid="history">
+        <StateNote tone="empty" title={copy.historyEmpty} testId="history-empty" />
+      </div>
+    )
   }
   return (
     <div data-testid="history">

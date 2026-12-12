@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
+import { sv as svCopy } from '../src/messages/sv'
 import { openSignedIn } from './session'
 import { mainTable, paneWithTab } from './ui'
 
@@ -70,12 +71,12 @@ test('Swedish shell labels for Data model, Catalogs, Review and job status', asy
   test.setTimeout(180_000)
   await loginProducts(page)
   await chooseSwedish(page)
-  await expect(page.getByRole('button', { name: copy.dataModel })).toBeVisible()
-  await page.getByRole('button', { name: copy.dataModel }).click()
-  await page.getByRole('button', { name: copy.catalogs }).click()
-  await page.locator('nav.tabs').getByRole('button', { name: copy.reviewWorkspace }).click()
-  await expect(page.locator('nav.tabs button.tab.active')).toContainText(copy.reviewWorkspace)
-  await page.locator('.pane-tab').filter({ hasText: copy.jobs }).first().click()
+  await expect(page.getByRole('button', { name: svCopy.dataModel })).toBeVisible()
+  await page.getByRole('button', { name: svCopy.dataModel }).click()
+  await page.getByRole('button', { name: svCopy.catalogs }).click()
+  await page.locator('nav.tabs').getByRole('button', { name: svCopy.reviewWorkspace }).click()
+  await expect(page.locator('nav.tabs button.tab.active')).toContainText(svCopy.reviewWorkspace)
+  await page.locator('.pane-tab').filter({ hasText: svCopy.jobs }).first().click()
   await expect(page.getByTestId('jobs')).toBeVisible({ timeout: 60_000 })
   const firstRun = page.getByTestId('job-run').first()
   await expect(firstRun.getByTestId('job-run-title')).not.toHaveText('')
