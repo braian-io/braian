@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { SEED_JUICE_PRODUCT_NAME } from './seed-product-names'
+import { SEED_JUICE_PRODUCT_KEY, SEED_JUICE_PRODUCT_NAME } from './seed-product-names'
 import { openSignedIn } from './session'
 import { mainTable, paneWithTab } from './ui'
 
@@ -27,16 +27,14 @@ test('object deep link clears Food tree Cheese filter and selects the row', asyn
   const outside = table.getByTestId('object-row').filter({ hasText: SEED_JUICE_PRODUCT_NAME }).first()
   await expect(outside).toBeVisible({ timeout: 60_000 })
   const outsideId = ((await outside.getAttribute('id')) ?? '').replace(/^object-row-/, '')
-  const objectResponse = await page.request.get(`/v1/objects/${outsideId}`)
-  expect(objectResponse.ok()).toBeTruthy()
-  const outsideKey = String(((await objectResponse.json()) as { key?: string }).key ?? '')
+  expect(outsideId.length).toBeGreaterThan(0)
+  const outsideKey = SEED_JUICE_PRODUCT_KEY
   await table.getByTestId('quick-filter').fill('')
   const tree = page.getByTestId('structure-tree')
   await tree.getByRole('treeitem', { name: 'Cheese' }).click()
   await expect(productsPane.getByTestId('view-source-label')).toContainText('Food › Cheese', { timeout: 30_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveCount(0, { timeout: 60_000 })
   await openTrashTabOnProducts(page)
-  expect(outsideKey.length).toBeGreaterThan(0)
   await page.goto(`/?ws=products&view=products&catalog=product&object=${outsideKey}`)
   await expect(table.locator(`#object-row-${outsideId}`)).toBeVisible({ timeout: 60_000 })
   await expect(table.locator(`#object-row-${outsideId}`)).toHaveAttribute('aria-selected', 'true')
@@ -51,8 +49,9 @@ test('Products pane Trash tab does not overlap Change source', async ({ page }) 
   await openTrashTabOnProducts(page)
   const trashTab = productsPane.locator('.pane-tab', { hasText: 'Trash' })
   await expect(trashTab).toBeVisible({ timeout: 60_000 })
+  await productsPane.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).click()
   const source = productsPane.getByTestId('view-source-label')
-  await expect(source).toBeVisible()
+  await expect(source).toContainText('Food › Cheese', { timeout: 30_000 })
   const tabBox = await trashTab.boundingBox()
   const sourceBox = await source.boundingBox()
   expect(tabBox).not.toBeNull()

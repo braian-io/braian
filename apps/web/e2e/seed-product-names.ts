@@ -17,6 +17,7 @@ export const SEED_MILK_PRODUCT_NAMES = [
 
 /**
  * Product index 20 at seed count 250 (6 suppliers, then products).
- * leaf_for(20) is juice, outside Dairy & eggs.
+ * leaf_for(20) is juice, outside Dairy & eggs (Cheese tree filter hides it).
  */
 export const SEED_JUICE_PRODUCT_NAME = 'Organic Apple juice 21'
+export const SEED_JUICE_PRODUCT_KEY = 'SYN-000020'

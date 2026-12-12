@@ -1327,11 +1327,20 @@ export function ObjectTable({
   }, [pendingSelectId, knownStamp, selectTick, session, queryClient])
   const clearedForUrlObject = useRef<string | null>(null)
   const urlObjectBootSync = useRef(false)
+  const urlObjectParam = useRef<string | null>(null)
   useEffect(() => {
     const id = session.objectId
     if (!id || !knownStamp) return
     const url = parseUrlState(typeof window === 'undefined' ? {} : Object.fromEntries(new URLSearchParams(window.location.search)))
-    if (!url.object) return
+    if (!url.object) {
+      urlObjectParam.current = null
+      return
+    }
+    if (urlObjectParam.current !== url.object) {
+      urlObjectParam.current = url.object
+      urlObjectBootSync.current = false
+      clearedForUrlObject.current = null
+    }
     if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
@@ -1365,13 +1374,17 @@ export function ObjectTable({
     if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick && !blockedByPeer) || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
     setLocalGroup(null)
+    // Clear the structure tree only on the first deep-link reveal, or when a peer
+    // filter hides the URL object. After the row has synced once, respect later
+    // tree picks (row 273) instead of undoing them.
+    const clearTreeForUrlObject = !workspace.locked && (blockedByPeer || (!urlObjectBootSync.current && narrowed))
     commitSelection({
       filter: '',
       selectionFilter: '',
       labelFilter: '',
       selectionId: '',
       localGroup: null,
-      ...(!workspace.locked && (narrowed || blockedByPeer) ? { globalGroup: null } : {}),
+      ...(clearTreeForUrlObject ? { globalGroup: null } : {}),
     })
     if (peerSource && !workspace.locked) {
       const prevState = view.state
