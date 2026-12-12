@@ -1454,6 +1454,7 @@ export function ObjectTable({
     queryText,
     filter,
     catalogKey,
+    typeKey,
     queryClient,
     session,
     commitSelection,
