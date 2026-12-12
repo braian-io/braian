@@ -16,10 +16,10 @@ const catalog: SavedView[] = [
 ]
 
 describe('dedupeAgentViews', () => {
-  it('keeps distinct agent sessions when run_id differs', () => {
+  it('collapses distinct run_id agent sessions to one view', () => {
     const deduped = dedupeAgentViews(catalog, agentB)
-    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentA, agentB])
-    expect(deduped.removed).toEqual([])
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentB])
+    expect(deduped.removed).toEqual([agentA])
   })
 
   it('drops duplicate agent records that share the same run_id', () => {
@@ -30,8 +30,8 @@ describe('dedupeAgentViews', () => {
       state: { run_id: 'run-a' },
     }
     const deduped = dedupeAgentViews([...catalog, clone], agentA)
-    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id).sort()).toEqual([agentA, agentB].sort())
-    expect(deduped.removed).toEqual(['agent-c'])
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentA])
+    expect(deduped.removed.sort()).toEqual(['agent-b', 'agent-c'].sort())
   })
 
   it('collapses multiple agent views with no run_id to one', () => {
@@ -39,8 +39,8 @@ describe('dedupeAgentViews', () => {
     const emptyB: SavedView = { id: 'empty-b', type: 'agent', title: 'Agent', state: {} }
     const withRuns = [...catalog, emptyA, emptyB]
     const deduped = dedupeAgentViews(withRuns, 'empty-b')
-    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentA, agentB, 'empty-b'])
-    expect(deduped.removed).toEqual(['empty-a'])
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual(['empty-b'])
+    expect(deduped.removed.sort()).toEqual([agentA, agentB, 'empty-a'].sort())
   })
 })
 
@@ -66,13 +66,13 @@ describe('healAgentDockLayout', () => {
     expect(second.changed).toBe(false)
   })
 
-  it('keeps one tab per duplicate run in a tab group', () => {
+  it('keeps one agent tab in a tab group when several agent views exist', () => {
     const dup: SavedView = { id: 'agent-dup', type: 'agent', title: 'Agent', state: { run_id: 'run-a' } }
     const viewsList = [...catalog, dup]
     const legacy = tabGroup([table, agentA, agentB, 'agent-dup'], 3)
     const healed = healAgentDockLayout(legacy, viewsList, agentA)
-    const agentPane = leaves(healed.layout!).find((leaf) => leaf.views.includes(agentB))
-    expect(agentPane?.views.filter((id) => id === agentA || id === agentB || id === 'agent-dup')).toEqual([agentA, agentB])
+    const agentPane = leaves(healed.layout!).find((leaf) => leaf.views.includes(agentA))
+    expect(agentPane?.views.filter((id) => id === agentA || id === agentB || id === 'agent-dup')).toEqual([agentA])
   })
 
   it('collapses multiple agent panes when every agent is a duplicate empty session', () => {

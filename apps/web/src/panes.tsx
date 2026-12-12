@@ -167,7 +167,8 @@ import {
 import { shouldHoldTablePaint, shouldRefreshTableSnapshot } from './table-live-paint'
 import { searchPeerArticles, type PeerPickOption } from './peer-search'
 import { linkedPeerIds } from './peer-source'
-import { clearExplicitAllSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
+import { clearExplicitAllSource, clearPeerSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
+import { discardProposalOnce } from './proposal-discard'
 import { FieldDiff } from './field-diff-view'
 import { proposeInAgentSession } from './agent-runs'
 import { viewingAgentRunId } from './agent-session'
@@ -1360,7 +1361,8 @@ export function ObjectTable({
     const blockedByLabel = Boolean(labelFilter)
     const blockedBySelection = Boolean(selectionFilter) && !handPicked
     const blockedByQuick = Boolean(queryText.trim() || filter.trim())
-    if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick) || clearedForUrlObject.current === id) return
+    const blockedByPeer = Boolean(peerSource && peerFilter)
+    if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick && !blockedByPeer) || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
     setLocalGroup(null)
     commitSelection({
@@ -1369,7 +1371,52 @@ export function ObjectTable({
       labelFilter: '',
       selectionId: '',
       localGroup: null,
+      ...(!workspace.locked && (narrowed || blockedByPeer) ? { globalGroup: null } : {}),
     })
+    if (peerSource && !workspace.locked) {
+      const prevState = view.state
+      const nextState = clearPeerSource(view.state)
+      if (JSON.stringify(prevState) !== JSON.stringify(nextState)) {
+        const surface = queryClient.getQueryData<Json>(['workspace', workspace.id])
+        if (surface && typeof surface === 'object' && !Array.isArray(surface)) {
+          const views = (surface.views as Json[] | undefined) ?? []
+          queryClient.setQueryData(['workspace', workspace.id], {
+            ...surface,
+            views: views.map((item) => (String(item.id) === view.id ? { ...item, state: nextState } : item)),
+          })
+        }
+        void saveViewChange({
+          id: view.id,
+          workspaceId: workspace.id,
+          type: view.type,
+          title: view.title,
+          pane: view.pane ?? 'center',
+          position: view.position ?? 0,
+          baseState: viewStateRecord(prevState),
+          nextState: viewStateRecord(nextState),
+          updatedAt: view.updated_at,
+          post: (body) => api.post('/v1/views', {
+            body: {
+              id: body.id,
+              workspace_id: body.workspace_id,
+              type: body.type,
+              title: body.title,
+              pane: body.pane,
+              position: body.position,
+              state: freeObject(body.state),
+              ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+            },
+          }),
+          refetch: async () => {
+            const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspace.id } } })
+            const found = fresh.views?.find((item) => item.id === view.id)
+            return { state: viewStateRecord(found?.state), updated_at: found?.updated_at ?? null }
+          },
+          isConflict: (error) => error instanceof ApiError && error.status === 409,
+          onConflict: () => acknowledgeWriteError(409),
+        }).catch((reason: unknown) => reportWriteError(reason))
+      }
+    }
   }, [
     session.objectId,
     knownStamp,
@@ -1384,6 +1431,11 @@ export function ObjectTable({
     queryClient,
     session,
     commitSelection,
+    peerFilter,
+    peerSource,
+    view,
+    workspace.id,
+    workspace.locked,
   ])
   // Rows picked under an old peer filter are out of scope once the source
   // changes. Do not publish them, and drop the local pick so the table cannot
@@ -6172,7 +6224,12 @@ export function ProposalView({ session }: { session: PanesSession }) {
     proposalStatusRef.current = status
   }, [proposal.data?.status, proposal.isPending, session, session.proposalId])
   const rows = (proposal.data?.rows as Json[]) ?? []
-  const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
+  const objectRows = rows.filter((row) =>
+    String(row.status ?? '') === 'pending'
+    && row.object_id
+    && row.type_key !== 'model'
+    && row.type_key !== 'assortment',
+  )
   const loaded = useQueries({
     queries: objectRows.map((row) => {
       const objectId = String(row.object_id)
@@ -6202,18 +6259,19 @@ export function ProposalView({ session }: { session: PanesSession }) {
   )
   const loadingObjects = loaded.some((query) => query.isLoading)
   const allTargetsUnavailable = objectRows.length > 0 && deletedObjectIds.size === objectRows.length
+  const proposalStatus = typeof proposal.data?.status === 'string' ? proposal.data.status : null
   useEffect(() => {
     if (loadingObjects || !allTargetsUnavailable || !session.proposalId) return
+    if (proposalStatus !== 'open') return
     const id = session.proposalId
-    void api
-      .post('/v1/proposals/{id}/discard', { params: { path: { id } } })
+    void discardProposalOnce(id, { auto: true, status: proposalStatus })
       .catch(() => undefined)
       .finally(() => {
         session.setProposalId(null)
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })
       })
-  }, [allTargetsUnavailable, loadingObjects, queryClient, session, session.proposalId])
+  }, [allTargetsUnavailable, loadingObjects, proposalStatus, queryClient, session, session.proposalId])
   const accept = useMutation({
     mutationFn: (body: { rows: string[]; patches: Record<string, Json> }) =>
       acceptProposal(session.proposalId ?? '', body),

@@ -17,6 +17,7 @@ import {
 } from './object-draft'
 import type { IndexedProposalCell, ProposalMembership } from './review-cells'
 import type { QueryClient } from '@tanstack/react-query'
+import { discardProposalOnce } from './proposal-discard'
 
 export type DraftSaveItem =
   | { kind: 'patch'; objectId: string; version: number; values: Json; texts: Record<string, string>; cells: ObjectDraftCell[] }
@@ -228,7 +229,7 @@ export async function runDraftDiscard(input: {
   if (plan.reason) return plan.reason
   for (const id of plan.clear) discardSubmittedCells(objectDraftSnapshot([id], input.surface))
   for (const id of plan.discard) {
-    await api.post('/v1/proposals/{id}/discard', { params: { path: { id } } })
+    await discardProposalOnce(id)
   }
   return ''
 }

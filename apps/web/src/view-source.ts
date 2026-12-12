@@ -104,6 +104,11 @@ export function clearExplicitAllSource(state: Json | undefined): Json {
   return next
 }
 
+/** Remove a peer (or explicit) source lock so the table lists the full type again. */
+export function clearPeerSource(state: Json | undefined): Json {
+  return stripSourceLock(clearExplicitAllSource(state))
+}
+
 /**
  * Persist a live source: another view's selected row or tree node.
  * The selection itself is read from the UI registry, never copied into state.

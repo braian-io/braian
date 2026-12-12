@@ -3,8 +3,6 @@ import type { SavedView } from './type-labels'
 
 const AGENT_DOCK_SHARE = 0.3
 const RIGHT_EDGE_EPS = 1e-3
-const EMPTY_RUN_KEY = '__no_run__'
-
 export function agentRunKey(view: SavedView | undefined): string {
   return String(view?.state?.run_id ?? '').trim()
 }
@@ -85,7 +83,7 @@ export function keepSingleAgentInLayout(layout: Node, agentIds: Set<string>, pre
   return { layout: normalize(next), removed }
 }
 
-/** Drop duplicate agent tabs in one tab group (same run_id or duplicate empty runs). */
+/** Drop extra agent tabs in one tab group so at most one Agent tab shows per group. */
 export function dedupeAgentTabsInLayout(
   layout: Node,
   viewsList: SavedView[],
@@ -101,59 +99,24 @@ export function dedupeAgentTabsInLayout(
     }
     const agents = node.views.filter((id) => agentIds.has(id))
     if (agents.length <= 1) return node
-    const buckets = new Map<string, string[]>()
-    for (const id of agents) {
-      const key = agentRunKey(viewById.get(id)) || EMPTY_RUN_KEY
-      const group = buckets.get(key) ?? []
-      group.push(id)
-      buckets.set(key, group)
-    }
-    const keep = new Set<string>()
-    for (const [, ids] of buckets) {
-      if (ids.length === 1) {
-        keep.add(ids[0]!)
-        continue
-      }
-      const viewsInGroup = ids.map((id) => viewById.get(id)).filter((view): view is SavedView => Boolean(view))
-      const winner = preferId && ids.includes(preferId) ? preferId : pickAgentView(viewsInGroup, preferId).id
-      keep.add(winner)
-      for (const id of ids) if (id !== winner) removed.add(id)
-    }
-    const nextViews = node.views.filter((id) => !agentIds.has(id) || keep.has(id))
-    const previousActive = node.views[node.active] ?? [...keep][0]
-    const activeId = nextViews.includes(previousActive) ? previousActive : [...keep][0]
+    const viewsInGroup = agents.map((id) => viewById.get(id)).filter((view): view is SavedView => Boolean(view))
+    const winner = preferId && agents.includes(preferId) ? preferId : pickAgentView(viewsInGroup, preferId).id
+    for (const id of agents) if (id !== winner) removed.add(id)
+    const nextViews = node.views.filter((id) => !agentIds.has(id) || id === winner)
+    const previousActive = node.views[node.active] ?? winner
+    const activeId = nextViews.includes(previousActive) ? previousActive : winner
     const active = Math.max(0, nextViews.indexOf(activeId ?? ''))
     return { type: 'tabs', views: nextViews, active } satisfies TabsNode
   }
   return { layout: normalize(visit(layout)), removed: [...removed] }
 }
 
-/** Drop duplicate agent view records (same run_id, or multiple empty runs). Distinct sessions stay. */
+/** Keep a single agent view per workspace (focus wins), regardless of run_id. */
 export function dedupeAgentViews(viewsList: SavedView[], preferId?: string): { views: SavedView[]; removed: string[] } {
   const agents = viewsList.filter((view) => view.type === 'agent')
   if (agents.length <= 1) return { views: viewsList, removed: [] }
-  const removed = new Set<string>()
-  const byRun = new Map<string, SavedView[]>()
-  const empties: SavedView[] = []
-  for (const agent of agents) {
-    const key = agentRunKey(agent)
-    if (!key) empties.push(agent)
-    else {
-      const group = byRun.get(key) ?? []
-      group.push(agent)
-      byRun.set(key, group)
-    }
-  }
-  for (const [, group] of byRun) {
-    if (group.length <= 1) continue
-    const keep = pickAgentView(group, preferId)
-    for (const view of group) if (view.id !== keep.id) removed.add(view.id)
-  }
-  if (empties.length > 1) {
-    const keep = pickAgentView(empties, preferId)
-    for (const view of empties) if (view.id !== keep.id) removed.add(view.id)
-  }
-  if (removed.size === 0) return { views: viewsList, removed: [] }
+  const keep = pickAgentView(agents, preferId)
+  const removed = new Set(agents.filter((view) => view.id !== keep.id).map((view) => view.id))
   return {
     views: viewsList.filter((view) => !removed.has(view.id)),
     removed: [...removed],
@@ -169,7 +132,7 @@ export function healAgentDockLayout(
   const agentIds = agentViewIds(viewsList)
   let next = base
   let changed = false
-  if (agentIds.size > 1 && distinctAgentRunCount(viewsList, agentIds) <= 1) {
+  if (agentIds.size > 1) {
     const single = keepSingleAgentInLayout(next, agentIds, focus)
     if (single.removed.length > 0) {
       next = single.layout

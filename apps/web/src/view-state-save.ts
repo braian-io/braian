@@ -240,6 +240,8 @@ export function createViewKeySaver(options: {
   onConflict?: () => void
   onError?: (error: unknown) => void
   onSaved?: (viewId: string, updatedAt: string, patch: ViewState) => void
+  /** Read the newest view clock before each POST (after a prior save in the queue). */
+  readViewClock?: (viewId: string) => string | null | undefined
 }): ViewKeySaver {
   const delayMs = options.delayMs ?? 80
   const slots = new Map<string, ViewSlot>()
@@ -264,7 +266,11 @@ export function createViewKeySaver(options: {
       if (Object.keys(slot.patch).length > 0) send(id)
     }
     const run = async () => {
-      if (!slot.knownVersion) {
+      const clock = options.readViewClock?.(id)
+      if (clock !== undefined) {
+        slot.baseUpdatedAt = clock
+        slot.knownVersion = true
+      } else if (!slot.knownVersion) {
         const fresh = await options.refetch(id)
         slot.baseUpdatedAt = fresh.updated_at
         slot.knownVersion = true

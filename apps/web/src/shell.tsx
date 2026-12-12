@@ -1166,6 +1166,9 @@ export function Shell() {
     const live = surfaceBefore?.id === workspaceId
       ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
       : undefined
+    const clock = workspaceRef.current?.id === workspaceId
+      ? viewRows(workspaceRef.current.views).find((item) => item.id === view.id)?.updated_at
+      : undefined
     const saved = await saveViewChange({
       id: view.id,
       workspaceId,
@@ -1175,7 +1178,7 @@ export function Shell() {
       position: view.position ?? 0,
       baseState: viewStateRecord(previous?.state ?? live?.state ?? view.state),
       nextState: viewStateRecord(next),
-      updatedAt: previous?.updated_at ?? live?.updated_at ?? view.updated_at,
+      updatedAt: clock ?? previous?.updated_at ?? live?.updated_at ?? view.updated_at,
       previous: previous
         ? {
             type: previous.type,
@@ -1221,6 +1224,11 @@ export function Shell() {
   const viewKeySaver = useRef<ReturnType<typeof createViewKeySaver> | null>(null)
   if (!viewKeySaver.current) {
     viewKeySaver.current = createViewKeySaver({
+      readViewClock: (viewId) => {
+        const surface = workspaceRef.current
+        if (!surface) return undefined
+        return viewRows(surface.views).find((view) => view.id === viewId)?.updated_at
+      },
       post: (body) => api.post('/v1/views', {
         body: {
           id: body.id,
