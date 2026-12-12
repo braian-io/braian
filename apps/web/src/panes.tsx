@@ -1413,10 +1413,11 @@ export function ObjectTable({
     publishTable(view.id, [queryText, filterBy].filter(Boolean).join(' '), sort, filterBy, queryText)
     publishSelection(view.id, marked)
     const dropped = (scopeChanged && !keepRestored) || dropForFilter
-    const activeId = !dropped && active >= 0 ? (rowAt(active)?.id ?? '') : ''
     const hintTotal = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : publishedIds.length
-    const hintCount = activeId && activeId === (session.objectId ?? '') ? hintTotal : 0
-    publishSelectionHint(view.id, activeId, hintCount)
+    const published = new Set(publishedIds)
+    const detailId = session.objectId && published.has(session.objectId) ? session.objectId : ''
+    const hintCount = detailId && hintTotal > 1 ? hintTotal : 0
+    publishSelectionHint(view.id, detailId, hintCount)
   }, [active, chipContext.activeGroup, filter, labelFilter, pathFilters, peerFilter, peerScope, peerSource, queryText, rangeBounds, selected, selectionFilter, session, sort, view.id, knownStamp, filterBy])
 
   const pathList = attributePaths.data?.paths ?? []
