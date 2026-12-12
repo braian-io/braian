@@ -2223,7 +2223,10 @@ export function Shell() {
           layout,
           owner_id: current.owner_id,
         })
-        const keepFocus = paintedDoc?.focus ?? docRef.current?.focus
+        const gateFocus = personalGate?.document
+          ? migrateDoc(personalGate.document).focus
+          : undefined
+        const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
         if (keepFocus) next.focus = keepFocus
         docRef.current = next
         dirtyRef.current = false
