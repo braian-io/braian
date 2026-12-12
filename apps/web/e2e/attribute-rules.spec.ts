@@ -206,15 +206,19 @@ import { openSignedIn } from './session'
     return body.types?.find((item) => item.key === key)
   }
 
-  async function beginGridCellEdit(cell: Locator) {
-    await cell.scrollIntoViewIfNeeded()
-    await expect(cell).toBeVisible()
-    await cell.dblclick({ force: true })
-    const editor = cell.getByTestId('standard-cell-editor')
-    await expect(editor).toBeVisible()
-    return editor
+  async function scrollStandardGridToCell(cell: Locator) {
+    await cell.evaluate((cellEl) => {
+      const grid = cellEl.closest('.standard-grid')
+      if (!(grid instanceof HTMLElement)) return
+      const left = cellEl.offsetLeft
+      const right = left + cellEl.offsetWidth
+      const viewLeft = grid.scrollLeft
+      const viewRight = viewLeft + grid.clientWidth
+      if (left < viewLeft) grid.scrollLeft = Math.max(0, left - 8)
+      else if (right > viewRight) grid.scrollLeft = right - grid.clientWidth + 8
+    })
   }
-  
+
   test('link types are editable with blocking cardinality (row 47)', async ({ page }) => {
     test.setTimeout(240_000)
     const linkKey = `row47_${crypto.randomUUID().slice(0, 8)}`
@@ -226,7 +230,7 @@ import { openSignedIn } from './session'
     await expect(table).toBeVisible()
     await table.getByTestId('table-add-row').click()
     const dialog = page.getByTestId('create-dialog')
-    await dialog.getByTestId('new-name').fill(linkKey)
+    await dialog.getByTestId('new-name').fill('Row47 Supplier')
     await dialog.getByTestId('link-type-from').click()
     await page.getByRole('option', { name: 'product' }).click()
     await dialog.getByTestId('link-type-to').click()
@@ -241,6 +245,18 @@ import { openSignedIn } from './session'
     expect((await created).ok()).toBeTruthy()
     await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
     await expect(table.getByTestId('review-and-save')).toHaveCount(0)
+    const row = table.locator('[data-key]').filter({ has: page.getByText('Suppliers') }).first()
+    await expect(row).toBeVisible()
+    const keyCell = row.locator('[data-column="key"]')
+    await scrollStandardGridToCell(keyCell)
+    await expect(keyCell).toBeVisible()
+    await keyCell.dblclick()
+    await row.getByTestId('standard-cell-editor').fill(linkKey)
+    const renamed = page.waitForResponse((response) =>
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
+    await row.getByTestId('standard-cell-editor').press('Enter')
+    expect((await renamed).ok()).toBeTruthy()
+    await expect(page.getByTestId('review-dialog')).toHaveCount(0)
     const savedRow = table.locator(`[data-row-id="${linkKey}"]`)
     await expect(savedRow).toBeVisible()
     await savedRow.click()
@@ -269,11 +285,13 @@ import { openSignedIn } from './session'
     await openDataModelTab(page, 'Link types')
     const reloaded = page.getByTestId('link-types-table').locator(`[data-row-id="${linkKey}"]`)
     await expect(reloaded).toBeVisible()
-    const labelEditor = await beginGridCellEdit(reloaded.locator('[data-column="fromLabel"]'))
-    await labelEditor.fill('Vendor list')
+    const fromLabelCell = reloaded.locator('[data-column="fromLabel"]')
+    await scrollStandardGridToCell(fromLabelCell)
+    await fromLabelCell.dblclick()
+    await reloaded.getByTestId('standard-cell-editor').fill('Vendor list')
     const relabel = page.waitForResponse((response) =>
       response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
-    await labelEditor.press('Enter')
+    await reloaded.getByTestId('standard-cell-editor').press('Enter')
     expect((await relabel).ok()).toBeTruthy()
     await expect(page.getByTestId('review-and-save')).toHaveCount(0)
     const relabeled = await linkTypeDef(page, linkKey)
@@ -302,18 +320,13 @@ import { openSignedIn } from './session'
     await page.locator('.pane-tab', { hasText: 'Link types' }).first().click()
     const editRow = page.getByTestId('link-types-table').locator(`[data-row-id="${linkKey}"]`)
     const cardinalityCell = editRow.locator('[data-column="fromCardinality"]')
-    const cardinalityEditor = await beginGridCellEdit(cardinalityCell)
-    await cardinalityEditor.click()
-    const blocked = page
-      .waitForResponse(
-        (response) =>
-          response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST',
-        { timeout: 60_000 },
-      )
-      .catch(() => null)
+    await scrollStandardGridToCell(cardinalityCell)
+    await cardinalityCell.dblclick()
+    await editRow.getByTestId('standard-cell-editor').click()
+    const blocked = page.waitForResponse((response) =>
+      response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
     await page.getByRole('option', { name: 'One' }).click()
-    const commit = await blocked
-    if (commit) expect(commit.ok()).toBeFalsy()
+    expect((await blocked).ok()).toBeFalsy()
     await expect(page.getByTestId('review-dialog')).toHaveCount(0)
     await expect(page.getByTestId('review-loading')).toHaveCount(0)
     // The label cell can still show Saved. The blocked cardinality edit is the error.
