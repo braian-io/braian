@@ -77,6 +77,19 @@ export function CreateDialog({
     onClose()
   }
 
+  const changeField = (id: string, value: string) => {
+    onField(id, value)
+    if (value.trim()) {
+      setFieldErrors((current) => {
+        if (!current[id]) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+      if (error) setError('')
+    }
+  }
+
   const submit = () => {
     if (saving) return
     submitAttempted.current = true
@@ -117,7 +130,7 @@ export function CreateDialog({
           {field.label}
         </AttributeFieldLabel>
         {field.options ? (
-          <Select value={field.value || undefined} onValueChange={(value) => onField(field.id, value)}>
+          <Select value={field.value || undefined} onValueChange={(value) => changeField(field.id, value)}>
             <SelectTrigger
               id={inputId}
               data-testid={field.testId}
@@ -138,7 +151,7 @@ export function CreateDialog({
             data-testid={field.testId}
             autoFocus={focus}
             value={field.value}
-            onChange={(event) => onField(field.id, event.target.value)}
+            onChange={(event) => changeField(field.id, event.target.value)}
           />
         ) : (
           <input
@@ -148,9 +161,23 @@ export function CreateDialog({
             value={field.value}
             aria-invalid={fieldError ? true : undefined}
             aria-describedby={fieldError ? `${inputId}-error` : undefined}
-            onChange={(event) => onField(field.id, event.target.value)}
-            onBlur={() => {
-              if (!submitAttempted.current && !field.value.trim()) return
+            onChange={(event) => changeField(field.id, event.target.value)}
+            onBlur={(event) => {
+              if (!submitAttempted.current) return
+              const text = event.currentTarget.value.trim()
+              if (text) {
+                setFieldErrors((current) => {
+                  if (!current[field.id]) return current
+                  const next = { ...current }
+                  delete next[field.id]
+                  return next
+                })
+                if (error && validate) {
+                  const clientErrors = validate()
+                  if (!clientErrors || Object.keys(clientErrors).length === 0) setError('')
+                }
+                return
+              }
               const clientErrors = validate?.() ?? null
               if (clientErrors?.[field.id]) {
                 setFieldErrors((current) => ({ ...current, [field.id]: clientErrors[field.id]! }))

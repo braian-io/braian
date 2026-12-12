@@ -168,6 +168,7 @@ impl Store {
                 .await?,
         );
 
+        items.retain(|row| row.kind != "workspace" && row.kind != "catalog");
         items.sort_by(|left, right| right.deleted_at.cmp(&left.deleted_at));
         Ok(items)
     }
