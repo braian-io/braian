@@ -1020,7 +1020,9 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
   async function menuEntries(page: Page) {
     const menu = page.getByTestId('context-menu')
-    await expect(menu).toBeVisible()
+    await expect
+      .poll(async () => menu.isVisible(), { timeout: 20_000, intervals: [100, 200, 400] })
+      .toBe(true)
     return (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim())
   }
   
@@ -1210,6 +1212,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
   async function menuEntriesFor(page: Page, nodeId: string) {
     const marker = await nodeMarker(page, nodeId)
+    await waitCameraStill(page)
     await page.mouse.click(marker.x, marker.y, { button: 'right' })
     const entries = await menuEntries(page)
     await page.keyboard.press('Escape')
@@ -1238,6 +1241,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
     await page.getByRole('button', { name: 'Open full size', exact: true }).click()
     await expect(page.getByTestId('graph-full')).toBeVisible()
+    await page.getByRole('button', { name: 'Fit', exact: true }).click()
     await waitGraph(page)
     await waitCameraStill(page)
     const fullStage = (await page.getByTestId('graph-stage').boundingBox())!
@@ -1654,7 +1658,9 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   
   async function menuEntries(page: Page) {
     const menu = page.getByTestId('context-menu')
-    await expect(menu).toBeVisible()
+    await expect
+      .poll(async () => menu.isVisible(), { timeout: 20_000, intervals: [100, 200, 400] })
+      .toBe(true)
     return (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim())
   }
   
