@@ -9,6 +9,7 @@ import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recor
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
 import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
+import { recordViewClock, resolveViewExpectedAt } from './view-save-clock'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { parseUrlState } from './url-state'
@@ -610,7 +611,7 @@ export function ObjectTable({
       if (body.expected_updated_at === undefined) return post(viewStateRecord(body.state), undefined)
       return saveVersionedViewKeys({
         viewId: body.id,
-        baseUpdatedAt: body.expected_updated_at,
+        baseUpdatedAt: resolveViewExpectedAt(body.id, body.expected_updated_at),
         pending: viewStateRecord(body.state),
         latestPending: () => viewStateRecord(tablePrefsBody(latestTableSave.current).state),
         post,
@@ -618,7 +619,10 @@ export function ObjectTable({
           const snapshot = latestTableSave.current
           const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: snapshot.workspaceId } } })
           const found = fresh.views?.find((item) => item.id === snapshot.view.id)
-          if (found?.updated_at) latestTableSave.current = { ...latestTableSave.current, updatedAt: found.updated_at }
+          if (found?.updated_at) {
+            latestTableSave.current = { ...latestTableSave.current, updatedAt: found.updated_at }
+            recordViewClock(snapshot.view.id, found.updated_at)
+          }
           return { state: viewStateRecord(found?.state), updated_at: found?.updated_at ?? null }
         },
         isConflict: (error) => error instanceof ApiError && error.status === 409,
@@ -631,6 +635,7 @@ export function ObjectTable({
           : undefined
         if (updatedAt !== undefined) {
           latestTableSave.current = { ...latestTableSave.current, updatedAt }
+          recordViewClock(latestTableSave.current.view.id, updatedAt)
         }
       },
     })

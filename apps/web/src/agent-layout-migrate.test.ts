@@ -95,6 +95,17 @@ describe('healAgentDockLayout', () => {
     expect(tableAfter?.rect.x).toBeCloseTo(tableBefore?.rect.x ?? 0, 4)
   })
 
+  it('docks an orphaned agent view when the layout has zero Agent tabs', () => {
+    const orphan = 'agent-orphan'
+    const viewsList: SavedView[] = [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+      { id: orphan, type: 'agent', title: 'Agent', state: {} },
+    ]
+    const healed = healAgentDockLayout(tabGroup([table]), viewsList, table)
+    expect(healed.changed).toBe(true)
+    expect(views(healed.layout!).filter((id) => id === orphan)).toEqual([orphan])
+  })
+
   it('repairs a horizontal split when the agent is not on the right', () => {
     const wrong = splitPair('horizontal', 0.3, tabGroup([agentA]), tabGroup([table, detail]))
     expect(agentsNeedDockMigration(wrong, agentViewIds(catalog))).toBe(true)

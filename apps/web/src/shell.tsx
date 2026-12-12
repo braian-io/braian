@@ -113,13 +113,14 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { healAgentDockLayout } from './agent-layout-migrate'
+import { healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
 import { cachedDefinitions, loadDefinitions } from './definitions-cache'
 import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restoreRememberedFocusIfLost, type AgentFocusRequest } from './agent-focus'
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
+import { readViewClock, recordViewClock, syncViewClocksFromViews } from './view-save-clock'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
 import { acknowledgeWriteError } from './write-status'
 import {
@@ -749,6 +750,10 @@ export function Shell() {
     },
     enabled: Boolean(workspaceId),
   })
+  useEffect(() => {
+    if (!workspace.data) return
+    syncViewClocksFromViews(viewRows(workspace.data.views))
+  }, [workspace.data])
   const importFocus = viewRows(workspace.data?.views).find((view) => view.id === doc?.focus)
   setImportCatalog(catalogKeyOf(importFocus?.state ?? null, workspaceCatalogRef(catalogSource), catalogIdToKey))
   useEffect(() => {
@@ -1157,6 +1162,7 @@ export function Shell() {
   workspaceRef.current = workspace.data
   const refetchView = async (workspaceId: string, viewId: string) => {
     const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspaceId } } })
+    syncViewClocksFromViews(viewRows(fresh.views))
     const found = viewRows(fresh.views).find((view) => view.id === viewId)
     return { state: viewStateRecord(found?.state), updated_at: found?.updated_at ?? null }
   }
@@ -1166,9 +1172,10 @@ export function Shell() {
     const live = surfaceBefore?.id === workspaceId
       ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
       : undefined
-    const clock = workspaceRef.current?.id === workspaceId
+    const liveClock = workspaceRef.current?.id === workspaceId
       ? viewRows(workspaceRef.current.views).find((item) => item.id === view.id)?.updated_at
       : undefined
+    const clock = readViewClock(view.id) ?? liveClock
     const saved = await saveViewChange({
       id: view.id,
       workspaceId,
@@ -1187,18 +1194,22 @@ export function Shell() {
             position: previous.position ?? 0,
           }
         : undefined,
-      post: (body) => api.post('/v1/views', {
-        body: {
-          id: body.id,
-          workspace_id: body.workspace_id,
-          type: body.type,
-          title: body.title,
-          pane: body.pane,
-          position: body.position,
-          state: freeObject(body.state),
-          ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
-        },
-      }),
+      post: async (body) => {
+        const saved = await api.post('/v1/views', {
+          body: {
+            id: body.id,
+            workspace_id: body.workspace_id,
+            type: body.type,
+            title: body.title,
+            pane: body.pane,
+            position: body.position,
+            state: freeObject(body.state),
+            ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+          },
+        })
+        recordViewClock(body.id, saved.updated_at)
+        return saved
+      },
       refetch: () => refetchView(workspaceId, view.id),
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
@@ -1225,22 +1236,28 @@ export function Shell() {
   if (!viewKeySaver.current) {
     viewKeySaver.current = createViewKeySaver({
       readViewClock: (viewId) => {
+        const shared = readViewClock(viewId)
+        if (shared !== undefined) return shared
         const surface = workspaceRef.current
         if (!surface) return undefined
         return viewRows(surface.views).find((view) => view.id === viewId)?.updated_at
       },
-      post: (body) => api.post('/v1/views', {
-        body: {
-          id: body.id,
-          workspace_id: body.workspace_id,
-          type: body.type,
-          title: body.title,
-          pane: body.pane,
-          position: body.position,
-          state: freeObject(body.state),
-          ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
-        },
-      }),
+      post: async (body) => {
+        const saved = await api.post('/v1/views', {
+          body: {
+            id: body.id,
+            workspace_id: body.workspace_id,
+            type: body.type,
+            title: body.title,
+            pane: body.pane,
+            position: body.position,
+            state: freeObject(body.state),
+            ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+          },
+        })
+        recordViewClock(body.id, saved.updated_at)
+        return saved
+      },
       refetch: (viewId) => refetchView(workspaceRef.current?.id ?? '', viewId),
       isConflict: (error) => error instanceof ApiError && error.status === 409,
       onConflict: () => acknowledgeWriteError(409),
@@ -1566,7 +1583,7 @@ export function Shell() {
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
     const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus)
+    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus, { allowOrphanAgentDock: false })
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1596,7 +1613,12 @@ export function Shell() {
         }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
-        const inlineHeal = healLayoutDocument(current, listed, { layout: next.layout, focus: next.focus })
+        const inlineHeal = healLayoutDocument(
+          current,
+          listed,
+          { layout: next.layout, focus: next.focus },
+          { allowOrphanAgentDock: false },
+        )
         if (inlineHeal.changed) {
           next = {
             ...next,
@@ -1607,7 +1629,7 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout, next.focus)) {
+        if (layoutHealNeeded(current, listed, next.layout, next.focus, { allowOrphanAgentDock: false })) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
@@ -2097,9 +2119,24 @@ export function Shell() {
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
     const viewsForHeal = typedViews.views
+    const suppressedAgentViewIds = agentRunList.isSuccess
+      ? new Set(
+          (agentRunList.data ?? [])
+            .filter((run) => run.tab_open === false && run.view_id)
+            .map((run) => String(run.view_id)),
+        )
+      : undefined
+    const personalAgentHeal: AgentDockHealOptions = {
+      allowOrphanAgentDock: false,
+      suppressedAgentViewIds,
+    }
+    const sharedAgentHeal: AgentDockHealOptions = {
+      allowOrphanAgentDock: true,
+      suppressedAgentViewIds,
+    }
     let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
-      const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus })
+      const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus }, personalAgentHeal)
       healedRemovedViewIds = docHeal.removedViewIds
       if (docHeal.changed) {
         paintedDoc = {
@@ -2111,11 +2148,11 @@ export function Shell() {
     }
     const hasPersonalLayout = Boolean(paintedDoc)
     const paintedLayout = paintedDoc ? paintedDoc.layout : migrateLayout(current.layout)
-    const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus)
+    const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus, personalAgentHeal)
     let layoutForPainted =
       agentFromPainted.changed && agentFromPainted.layout ? agentFromPainted.layout : paintedLayout
     const serverLayout = migrateLayout(current.layout)
-    const agentFromServer = healAgentDockLayout(serverLayout, viewsForHeal)
+    const agentFromServer = healAgentDockLayout(serverLayout, viewsForHeal, undefined, sharedAgentHeal)
     let layoutForServer =
       agentFromServer.changed && agentFromServer.layout ? agentFromServer.layout : serverLayout
     const catalogsFromPainted = healCatalogsWorkspace(current, viewsForHeal, layoutForPainted)
@@ -2137,7 +2174,7 @@ export function Shell() {
     const catalogsLayout = catalogsFromPainted.layout ?? (hasPersonalLayout ? undefined : catalogsFromServer.layout)
     // Personal layout heals persist via PUT /state; shared heals POST layout on the workspace row.
     const personalLayoutHeal = serverHasPersonal && paintedDoc
-      ? healLayoutDocument(current, viewsForHeal, paintedDoc)
+      ? healLayoutDocument(current, viewsForHeal, paintedDoc, personalAgentHeal)
       : null
     if (personalLayoutHeal?.removedViewIds.length) {
       healedRemovedViewIds = [...new Set([...healedRemovedViewIds, ...personalLayoutHeal.removedViewIds])]
@@ -2191,7 +2228,10 @@ export function Shell() {
           layout,
           owner_id: current.owner_id,
         })
-        const keepFocus = paintedDoc?.focus ?? docRef.current?.focus
+        const gateFocus = personalGate?.document
+          ? migrateDoc(personalGate.document).focus
+          : undefined
+        const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
         if (keepFocus) next.focus = keepFocus
         docRef.current = next
         dirtyRef.current = false

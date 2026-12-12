@@ -1,5 +1,5 @@
 import type { Json } from './api'
-import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
+import { dedupeAgentViews, healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
 import { normalize, remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import type { SavedView, WorkspaceMigration } from './type-labels'
 
@@ -74,12 +74,13 @@ export function layoutHealNeeded(
   views: SavedView[],
   layout: Node | undefined,
   focus?: string | null,
+  agentHeal?: AgentDockHealOptions,
 ): boolean {
   const unknown = dropUnknownViewTypes(views)
   if (layoutHasMissingViews(layout, unknown.views)) return true
   if (unknown.removed.length > 0) return true
   if (duplicateAgentTabsOpenInLayout(unknown.views, layout)) return true
-  if (healAgentDockLayout(layout, unknown.views, focus ?? undefined).changed) return true
+  if (healAgentDockLayout(layout, unknown.views, focus ?? undefined, agentHeal).changed) return true
   if (healCatalogsWorkspace(workspace, unknown.views, layout).changed) return true
   if (healDataModelWorkspace(workspace, unknown.views, layout).changed) return true
   return false
@@ -93,19 +94,20 @@ export function healLayoutDocument(
   workspace: { share_token?: string | null; name?: string },
   views: SavedView[],
   doc: LayoutDocument,
+  options?: AgentDockHealOptions,
 ): { changed: boolean; doc: LayoutDocument; views: SavedView[]; removedViewIds: string[] } {
   const unknown = dropUnknownViewTypes(views)
   let nextViews = unknown.views
   const removed = new Set(unknown.removed)
   let layout = doc.layout
   if (duplicateAgentTabsOpenInLayout(nextViews, layout)) {
-    const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined)
+    const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined, layout)
     if (agentDedupe.removed.length > 0) {
       nextViews = agentDedupe.views
       for (const id of agentDedupe.removed) removed.add(id)
     }
   }
-  const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined)
+  const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined, options)
   if (agentHeal.changed && agentHeal.layout) layout = agentHeal.layout
   const catalogsHeal = healCatalogsWorkspace(workspace, nextViews, layout)
   if (catalogsHeal.changed && catalogsHeal.layout) layout = catalogsHeal.layout

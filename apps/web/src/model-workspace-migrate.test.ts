@@ -17,6 +17,7 @@ import {
   pruneMissingViewIds,
 } from './model-workspace-migrate'
 import { workspaceTemplates } from './templates'
+import type { SavedView } from './type-labels'
 
 const legacyViews = [
   { id: 'v-model', type: 'data_model', title: 'Model', state: { mode: 'tree' } },
@@ -311,6 +312,44 @@ describe('dangling Data model layout heal', () => {
     })
     expect(duplicateAgentTabsOpenInLayout(views, healed.doc.layout)).toBe(false)
     expect(layoutHealNeeded({ share_token: null }, views, healed.doc.layout, healed.doc.focus)).toBe(false)
+  })
+
+  it('healLayoutDocument keeps the agent tab that is already in the layout when deduping', () => {
+    const agents = ['a1', 'a2', 'a3', 'a4'].map((id) => ({
+      id,
+      type: 'agent' as const,
+      title: 'Agent',
+      state: { run_id: id },
+    }))
+    const orphan: SavedView = {
+      id: 'orphan',
+      type: 'agent',
+      title: 'Agent',
+      state: { run_id: 'orphan' },
+    }
+    const table = { id: 'products', type: 'object_table' as const, title: 'Products', state: {} }
+    const views = [...agents, orphan, table]
+    const healed = healLayoutDocument({ share_token: null }, views, {
+      layout: tabGroup(['products', ...agents.map((view) => view.id)]),
+      focus: 'a2',
+    })
+    expect(healed.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual(['a2'])
+    expect(layoutViews(healed.doc.layout).filter((id) => id === 'a2')).toEqual(['a2'])
+    expect(layoutViews(healed.doc.layout).filter((id) => agents.some((row) => row.id === id))).toHaveLength(1)
+  })
+
+  it('healLayoutDocument docks a lone agent view when no Agent tab is open', () => {
+    const agent = 'agent-only'
+    const views = [
+      { id: 'products', type: 'object_table' as const, title: 'Products', state: {} },
+      { id: agent, type: 'agent' as const, title: 'Agent', state: {} },
+    ]
+    const healed = healLayoutDocument({ share_token: null }, views, {
+      layout: tabGroup(['products']),
+      focus: 'products',
+    })
+    expect(healed.views.some((view) => view.id === agent)).toBe(true)
+    expect(layoutViews(healed.doc.layout).filter((id) => id === agent)).toEqual([agent])
   })
 
   it('healLayoutDocument keeps a closed second agent row when only one Agent tab is open', () => {
