@@ -1318,7 +1318,7 @@ export function ObjectTable({
     if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
-    if (openedKey && openedKey !== url.object && id !== url.object) return
+    if (url.object !== id && openedKey !== url.object) return
     const index = locateRef.current(id)
     if (index >= 0) {
       if (clearedForUrlObject.current === id) {
@@ -1337,37 +1337,21 @@ export function ObjectTable({
       return
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
-    // Manual selection scope is intentional; do not strip it to reveal a row that left the set.
-    const blocked = narrowed
-      || Boolean(filter.trim())
-      || Boolean(labelFilter)
-      || pathFilters.length > 0
-    if (!blocked || clearedForUrlObject.current === id) return
+    if (!narrowed || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
-    if (narrowed) {
-      setLocalGroup(null)
-      commitSelection({
-        filter: '',
-        selectionFilter: '',
-        labelFilter: '',
-        selectionId: '',
-        localGroup: null,
-      })
-      return
-    }
-    setFilter('')
-    setPathFilters([])
-    setLabelFilter('')
-    setActiveSelectionId('')
+    setLocalGroup(null)
+    commitSelection({
+      filter: '',
+      selectionFilter: '',
+      labelFilter: '',
+      selectionId: '',
+      localGroup: null,
+    })
   }, [
     session.objectId,
     knownStamp,
     chipContext.activeGroup,
     chipContext.groupFilterApplies,
-    filter,
-    labelFilter,
-    selectionFilter,
-    pathFilters,
     catalogKey,
     queryClient,
     session,

@@ -27,7 +27,7 @@ test('initial Products load has no uncataloged definitions', async ({ page }) =>
 test('direct object link clears a conflicting group filter', async ({ page }) => {
   test.setTimeout(180_000)
   await loginProducts(page)
-  const cheese = page.getByRole('button', { name: 'Cheese' })
+  const cheese = mainTable(page).getByRole('button', { name: 'Cheese' }).first()
   if (await cheese.isVisible()) {
     await cheese.click()
     await expect(cheese).toHaveClass(/on/)
