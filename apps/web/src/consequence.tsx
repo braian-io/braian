@@ -10,7 +10,7 @@ import { formatCount } from './format'
 import { describeModelSteps } from './model-step-text'
 import { affectedLabel, typeNames } from './type-labels'
 import { onProposal } from './proposal-bus'
-import { inCatalog } from './catalog-scope'
+import { activeCatalog, inCatalog } from './catalog-scope'
 import { isRollbackProposal, restoreAcceptConflictMessage } from './restore-proposal'
 import { StateNote } from './states'
 
@@ -99,10 +99,12 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
     setCatalog(proposal.catalog)
     setId(proposal.id)
   }), [])
-  const scope = <T,>(fn: () => Promise<T>) => (catalog ? inCatalog(catalog, fn) : fn())
+  const defsCatalog = catalog ?? activeCatalog()
+  const scope = <T,>(fn: () => Promise<T>) => (defsCatalog ? inCatalog(defsCatalog, fn) : fn())
   const defs = useQuery({
-    queryKey: catalog ? ['definitions', catalog] : ['definitions'],
+    queryKey: ['definitions', defsCatalog || ''],
     queryFn: () => scope(() => api.get('/v1/definitions')),
+    enabled: Boolean(id) && Boolean(defsCatalog),
     staleTime: 60_000,
   })
   const proposal = useQuery({

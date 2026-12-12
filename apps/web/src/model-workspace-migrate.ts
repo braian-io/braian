@@ -1,5 +1,5 @@
 import type { Json } from './api'
-import { remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
+import { normalize, remove, splitPair, tabGroup, views as layoutViews, type Node } from './layout'
 import type { SavedView, WorkspaceMigration } from './type-labels'
 
 /** View specs for the Data model workspace, matching `templates.ts` id `model`. */
@@ -193,7 +193,7 @@ function appendTab(layout: Node, view: string): Node {
   }
 }
 
-type ModelMigration = Pick<WorkspaceMigration, 'changed' | 'views' | 'create' | 'layout'>
+type ModelMigration = Pick<WorkspaceMigration, 'changed' | 'views' | 'create'> & { layout?: Node }
 
 /**
  * Reset / rebuild onto the current standard Data model template.
@@ -355,6 +355,41 @@ export function healDataModelWorkspace(
     views: [],
     create: [],
     layout: pruned.layout,
+    removed: pruned.removed,
+  }
+}
+
+export function isCatalogsWorkspace(workspace: { share_token?: string | null }) {
+  return workspace.share_token === 'braian-catalogs'
+}
+
+/** Catalogs is a single catalogs view; drop product detail/table panes from saved layouts. */
+export function healCatalogsWorkspace(
+  workspace: { share_token?: string | null },
+  views: SavedView[],
+  layout: Node | undefined,
+): HealResult {
+  if (!isCatalogsWorkspace(workspace)) {
+    return { changed: false, views: [], create: [], layout: undefined, removed: [] }
+  }
+  const catalogsIds = views.filter((view) => view.type === 'catalogs').map((view) => view.id)
+  if (catalogsIds.length === 0) {
+    return { changed: false, views: [], create: [], layout: undefined, removed: [] }
+  }
+  const allowed = new Set(catalogsIds)
+  const baseLayout = layout ?? tabGroup([])
+  const pruned = pruneMissingViewIds(baseLayout, allowed)
+  const canonical = tabGroup([catalogsIds[0]])
+  const resetLayout = pruned.removed.length > 0
+    || JSON.stringify(normalize(pruned.layout)) !== JSON.stringify(normalize(canonical))
+  if (!resetLayout) {
+    return { changed: false, views: [], create: [], layout: undefined, removed: [] }
+  }
+  return {
+    changed: true,
+    views: [],
+    create: [],
+    layout: canonical,
     removed: pruned.removed,
   }
 }

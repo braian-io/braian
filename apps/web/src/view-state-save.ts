@@ -87,7 +87,7 @@ export type VersionedViewKeys = {
 
 const viewSaveTail = new Map<string, Promise<void>>()
 
-function afterPreviousViewSave<T>(viewId: string, run: () => Promise<T>): Promise<T> {
+export function afterPreviousViewSave<T>(viewId: string, run: () => Promise<T>): Promise<T> {
   const previous = viewSaveTail.get(viewId) ?? Promise.resolve()
   const result = previous.then(run, run)
   viewSaveTail.set(

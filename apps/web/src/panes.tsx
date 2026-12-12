@@ -11,6 +11,7 @@ import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { parseUrlState } from './url-state'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -610,6 +611,15 @@ export function ObjectTable({
         isConflict: (error) => error instanceof ApiError && error.status === 409,
         onConflict: () => acknowledgeWriteError(409),
       })
+    }, {
+      onSaved: (_snapshot, result) => {
+        const updatedAt = result && typeof result === 'object' && 'updated_at' in result
+          ? (result as { updated_at?: string }).updated_at
+          : undefined
+        if (updatedAt !== undefined) {
+          latestTableSave.current = { ...latestTableSave.current, updatedAt }
+        }
+      },
     })
   }
 
@@ -1298,6 +1308,61 @@ export function ObjectTable({
     }, 500)
     return () => clearTimeout(timer)
   }, [pendingSelectId, knownStamp, selectTick, session, queryClient])
+  const clearedForUrlObject = useRef<string | null>(null)
+  const urlObjectBootSync = useRef(false)
+  useEffect(() => {
+    const id = session.objectId
+    if (!id || !knownStamp) return
+    const url = parseUrlState(typeof window === 'undefined' ? {} : Object.fromEntries(new URLSearchParams(window.location.search)))
+    if (!url.object) return
+    if (url.catalog && catalogKey && url.catalog !== catalogKey) return
+    const opened = queryClient.getQueryData<Json>(['object', id])
+    const openedKey = opened ? String(opened.key ?? '') : ''
+    if (openedKey && openedKey !== url.object && id !== url.object) return
+    const index = locateRef.current(id)
+    if (index >= 0) {
+      if (clearedForUrlObject.current === id) {
+        clearedForUrlObject.current = null
+        setSelected([id])
+        setActive(index)
+        virtualizerRef.current.scrollToIndex(index, { align: 'center' })
+        return
+      }
+      if (!urlObjectBootSync.current) {
+        urlObjectBootSync.current = true
+        setSelected([id])
+        setActive(index)
+        virtualizerRef.current.scrollToIndex(index, { align: 'center' })
+      }
+      return
+    }
+    const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
+    const blockedByLabel = Boolean(labelFilter)
+    if ((!narrowed && !blockedByLabel) || clearedForUrlObject.current === id) return
+    clearedForUrlObject.current = id
+    if (narrowed) {
+      setLocalGroup(null)
+      commitSelection({
+        filter: '',
+        selectionFilter: '',
+        labelFilter: '',
+        selectionId: '',
+        localGroup: null,
+      })
+      return
+    }
+    setLabelFilter('')
+  }, [
+    session.objectId,
+    knownStamp,
+    chipContext.activeGroup,
+    chipContext.groupFilterApplies,
+    labelFilter,
+    catalogKey,
+    queryClient,
+    session,
+    commitSelection,
+  ])
   // Rows picked under an old peer filter are out of scope once the source
   // changes. Do not publish them, and drop the local pick so the table cannot
   // keep an invisible selection.
@@ -3594,6 +3659,9 @@ export function ObjectTable({
                       const up = () => {
                         window.removeEventListener('mousemove', move)
                         window.removeEventListener('mouseup', up)
+                        // Commit may lag the last mousemove; read the live ref, not stale schedule source.
+                        tableSaver.current?.schedule(() => latestTableSave.current)
+                        tableSaver.current?.flush()
                       }
                       window.addEventListener('mousemove', move)
                       window.addEventListener('mouseup', up)
@@ -6047,21 +6115,46 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const rows = (proposal.data?.rows as Json[]) ?? []
   const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
   const loaded = useQueries({
-    queries: objectRows.map((row) => ({
-      ...objectFetchQueryOptions(),
-      queryKey: ['object', String(row.object_id)],
-      queryFn: () => api.get('/v1/objects/{id}', { params: { path: { id: String(row.object_id) } } }),
-      retry: (failureCount: number, error: unknown) => !objectGone(error) && failureCount < 1,
-    })),
+    queries: objectRows.map((row) => {
+      const objectId = String(row.object_id)
+      return {
+        ...objectFetchQueryOptions(),
+        queryKey: ['object', objectId],
+        queryFn: () => api.get('/v1/objects/{id}', { params: { path: { id: objectId } } }),
+        enabled: Boolean(objectId) && !objectQueryGone(queryClient, objectId),
+        retry: (failureCount: number, error: unknown) => {
+          if (objectGone(error)) {
+            markObjectGone(queryClient, objectId)
+            return false
+          }
+          return failureCount < 1
+        },
+      }
+    }),
   })
   const objects = new Map(objectRows.map((row, index) => [String(row.object_id), loaded[index]?.data]))
   const deletedObjectIds = new Set(
     objectRows.flatMap((row, index) => {
+      const objectId = String(row.object_id)
+      if (objectQueryGone(queryClient, objectId)) return [objectId]
       const error = loaded[index]?.error
-      return error && objectGone(error) ? [String(row.object_id)] : []
+      return error && objectGone(error) ? [objectId] : []
     }),
   )
   const loadingObjects = loaded.some((query) => query.isLoading)
+  const allTargetsDeleted = objectRows.length > 0 && deletedObjectIds.size === objectRows.length
+  useEffect(() => {
+    if (loadingObjects || !allTargetsDeleted || !session.proposalId) return
+    const id = session.proposalId
+    void api
+      .post('/v1/proposals/{id}/discard', { params: { path: { id } } })
+      .catch(() => undefined)
+      .finally(() => {
+        session.setProposalId(null)
+        void queryClient.invalidateQueries({ queryKey: ['proposals'] })
+        void queryClient.invalidateQueries({ queryKey: ['proposal'] })
+      })
+  }, [allTargetsDeleted, loadingObjects, queryClient, session, session.proposalId])
   const accept = useMutation({
     mutationFn: (body: { rows: string[]; patches: Record<string, Json> }) =>
       acceptProposal(session.proposalId ?? '', body),
@@ -6132,6 +6225,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
   const proposalLoading = proposal.isPending
   const targetsDeleted = deletedObjectIds.size > 0
   const discardDisabled = accept.isPending || discard.isPending || !hasPendingRows
+  const bulkHidden = allTargetsDeleted || (targetsDeleted && !hasPendingRows)
   const droppedIds = new Set(dropped)
   const saveAll = () => {
     accept.mutate(acceptSelection(rows, objects, defs.data, droppedIds))
@@ -6151,17 +6245,19 @@ export function ProposalView({ session }: { session: PanesSession }) {
         {proposal.data ? <span className="meta-chip neutral" data-testid="source-badge">{sourceLabel(proposal.data)}</span> : null}
         {proposal.data?.status ? <MetaChip tone={statusTone(String(proposal.data.status))}>{String(proposal.data.status)}</MetaChip> : null}
         {proposalStale ? <span className="meta-chip" data-testid="proposal-stale">{copy.proposalStale}</span> : null}
-        <ProposalBulkActions
-          status={proposal.data?.status}
-          rows={rows}
-          loading={proposalLoading}
-          stale={proposalStale && hasPendingRows}
-          saveDisabled={loadingObjects || accept.isPending || discard.isPending || proposalStale || !hasPendingRows || targetsDeleted}
-          discardDisabled={discardDisabled}
-          saveVariant={hasPendingRows ? 'primary' : 'default'}
-          onSave={saveAll}
-          onDiscard={requestDiscard}
-        />
+        {bulkHidden ? null : (
+          <ProposalBulkActions
+            status={proposal.data?.status}
+            rows={rows}
+            loading={proposalLoading}
+            stale={proposalStale && hasPendingRows}
+            saveDisabled={loadingObjects || accept.isPending || discard.isPending || proposalStale || !hasPendingRows || targetsDeleted}
+            discardDisabled={discardDisabled}
+            saveVariant={hasPendingRows ? 'primary' : 'default'}
+            onSave={saveAll}
+            onDiscard={requestDiscard}
+          />
+        )}
         <DiscardProposalDialog
           open={confirmDiscard}
           title={String(proposal.data?.title ?? '')}
@@ -6189,6 +6285,7 @@ export function ProposalView({ session }: { session: PanesSession }) {
         <SuggestionCard
           key={String(row.id)}
           row={row}
+          targetDeleted={deletedObjectIds.has(String(row.object_id))}
           current={deletedObjectIds.has(String(row.object_id))
             ? {}
             : ((objects.get(String(row.object_id))?.values as Json | undefined) ?? {})}
@@ -6304,12 +6401,14 @@ function SuggestionCard({
   defs,
   dropped,
   onToggle,
+  targetDeleted = false,
 }: {
   row: Json
   current: Json
   defs: Json | undefined
   dropped: Set<string>
   onToggle: (lineId: string) => void
+  targetDeleted?: boolean
 }) {
   const model = row.type_key === 'model' || row.type_key === 'assortment'
   const membership = membershipSummary(row)
@@ -6348,7 +6447,7 @@ function SuggestionCard({
         return (
           <div key={id} className="suggestion-field" data-testid="suggestion-field" data-line={line.id}>
             <FieldDiff lines={[line]} />
-            {pending ? (
+            {pending && !targetDeleted ? (
               <>
                 <Button type="button" variant="default" data-testid="accept-field" aria-pressed={!rejected} onClick={() => (rejected ? onToggle(id) : undefined)}>{copy.acceptField}</Button>
                 <Button type="button" variant="default" data-testid="reject-field" aria-pressed={rejected} onClick={() => (rejected ? undefined : onToggle(id))}>{copy.rejectField}</Button>

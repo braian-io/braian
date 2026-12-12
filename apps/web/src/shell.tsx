@@ -113,7 +113,7 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { healAgentDockLayout } from './agent-layout-migrate'
+import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
@@ -122,7 +122,7 @@ import { captureAgentOpener, consumeAgentFocusRelease, restoreAgentFocus, restor
 import { finishLayoutSave, noteLayoutEdit, saveVersionedLayout } from './layout-save'
 import { createViewKeySaver, saveViewChange, viewStateRecord } from './view-state-save'
 import { acknowledgeWriteError } from './write-status'
-import { healDataModelWorkspace, isDataModelWorkspace, isKnownViewType, layoutHasMissingViews, migrateLegacyModelViews } from './model-workspace-migrate'
+import { healCatalogsWorkspace, healDataModelWorkspace, isDataModelWorkspace, isCatalogsWorkspace, isKnownViewType, layoutHasMissingViews, migrateLegacyModelViews } from './model-workspace-migrate'
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
 import { persistWorkspaceMigration } from './workspace-migration-persist'
@@ -858,6 +858,17 @@ export function Shell() {
   }, [doc?.focus, doc?.layout, navigate, search, urlReady, urlViews])
 
   useEffect(() => {
+    if (!workspace.data || workspace.data.id !== workspaceId || !objectId) return
+    if (isCatalogsWorkspace(workspace.data)) {
+      setObjectId(null)
+      return
+    }
+    const rows = viewRows(workspace.data.views)
+    const showsObject = rows.some((view) => view.type === 'object_table' || view.type === 'object_detail')
+    if (!showsObject) setObjectId(null)
+  }, [objectId, workspace.data, workspaceId])
+
+  useEffect(() => {
     if (!objectId) {
       peerCatalogSyncedObjectId.current = null
       return
@@ -1539,6 +1550,7 @@ export function Shell() {
     const holdForHeal =
       layoutHasMissingViews(provisional.layout, listed)
       || healDataModelWorkspace(current, listed, provisional.layout).changed
+      || healCatalogsWorkspace(current, listed, provisional.layout).changed
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -2068,31 +2080,45 @@ export function Shell() {
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
     const paintedDoc = local ? migrateDoc(local.document) : serverDoc
+    const paintedFocus = paintedDoc?.focus
+    const agentViews = dedupeAgentViews(listed, paintedFocus)
+    const viewsForHeal = agentViews.removed.length > 0 ? agentViews.views : listed
     const hasPersonalLayout = Boolean(paintedDoc)
     const paintedLayout = paintedDoc ? paintedDoc.layout : migrateLayout(current.layout)
-    const paintedFocus = paintedDoc?.focus
-    const agentFromPainted = healAgentDockLayout(paintedLayout, listed, paintedFocus)
+    const agentFromPainted = healAgentDockLayout(paintedLayout, viewsForHeal, paintedFocus)
     let layoutForPainted =
       agentFromPainted.changed && agentFromPainted.layout ? agentFromPainted.layout : paintedLayout
     const serverLayout = migrateLayout(current.layout)
-    const agentFromServer = healAgentDockLayout(serverLayout, listed)
-    const layoutForServer =
+    const agentFromServer = healAgentDockLayout(serverLayout, viewsForHeal)
+    let layoutForServer =
       agentFromServer.changed && agentFromServer.layout ? agentFromServer.layout : serverLayout
-    const modelFromPainted = healDataModelWorkspace(current, listed, layoutForPainted)
-    const modelFromServer = healDataModelWorkspace(current, listed, layoutForServer)
+    const catalogsFromPainted = healCatalogsWorkspace(current, viewsForHeal, layoutForPainted)
+    if (catalogsFromPainted.changed && catalogsFromPainted.layout) {
+      layoutForPainted = catalogsFromPainted.layout
+    }
+    const modelFromPainted = healDataModelWorkspace(current, viewsForHeal, layoutForPainted)
+    const catalogsFromServer = healCatalogsWorkspace(current, viewsForHeal, layoutForServer)
+    if (catalogsFromServer.changed && catalogsFromServer.layout) {
+      layoutForServer = catalogsFromServer.layout
+    }
+    const modelFromServer = healDataModelWorkspace(current, viewsForHeal, layoutForServer)
     const modelPatch = modelFromPainted.changed
       ? modelFromPainted
       : hasPersonalLayout
         ? { changed: false, views: [], create: [], layout: undefined, removed: [] as string[] }
         : modelFromServer
     const agentLayout = agentFromPainted.layout ?? (hasPersonalLayout ? undefined : agentFromServer.layout)
+    const catalogsLayout = catalogsFromPainted.layout ?? (hasPersonalLayout ? undefined : catalogsFromServer.layout)
     // An existing personal server document is never replaced by a heal.
-    const layout = serverHasPersonal ? undefined : (modelPatch.layout ?? agentLayout)
+    const layout = serverHasPersonal ? undefined : (modelPatch.layout ?? catalogsLayout ?? agentLayout)
     const patch = {
       changed:
         objectPatch.changed
         || modelPatch.views.length > 0
         || (modelPatch.create?.length ?? 0) > 0
+        || catalogsFromPainted.changed
+        || catalogsFromServer.changed
+        || agentViews.removed.length > 0
         || Boolean(layout),
       name: objectPatch.name,
       views: [...objectPatch.views, ...modelPatch.views],
@@ -2205,7 +2231,8 @@ export function Shell() {
             state: freeObject(view.state as object),
           } as typeof listed[number])
         }
-        const nextViews = [...byId.values()]
+        const removedAgents = new Set(agentViews.removed)
+        const nextViews = [...byId.values()].filter((view) => !removedAgents.has(view.id))
         // Keep the shared layout. A healed layout is personal state only, so a
         // catalog switch cannot POST it back onto the workspace row.
         const nextWorkspace = {

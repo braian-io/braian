@@ -1579,6 +1579,10 @@ pub(crate) async fn drive_agent(
         let _ = tx.send(json!({ "type": "answer", "text": text, "available": true }));
         return;
     }
+    if let Some(text) = group_count_reply(state, &incoming).await {
+        let _ = tx.send(json!({ "type": "answer", "text": text, "available": true }));
+        return;
+    }
     let key = std::env::var("OPENAI_API_KEY").unwrap_or_default();
     let model = std::env::var("BRAIAN_AGENT_MODEL").unwrap_or_else(|_| "gpt-6-luna".into());
     let unavailable =
@@ -2656,6 +2660,128 @@ fn format_selection(items: &[Value], snapshot: &Value) -> String {
 }
 
 /// Direct answer when the person asks which object is marked and the snapshot says.
+/// "How many products are in Beverages? Read only…" → (`product`, `Beverages`).
+fn read_group_count_question(messages: &[Value]) -> Option<(String, String)> {
+    let question = latest_user_text(messages);
+    let lower = question.to_lowercase();
+    if !lower.contains("how many") {
+        return None;
+    }
+    if !(lower.contains("read only")
+        || lower.contains("read-only")
+        || lower.contains("do not change"))
+    {
+        return None;
+    }
+    let after_many = lower.split("how many").nth(1)?.trim();
+    let type_word = after_many.split_whitespace().next()?;
+    let type_key = match type_word.trim_end_matches('s') {
+        "product" => "product",
+        "article" | "item" => "article",
+        _ => return None,
+    };
+    let in_at = lower.rfind(" in ")?;
+    let group_name = question[in_at + 4..].split(['.', '?', '!']).next()?.trim();
+    if group_name.is_empty() {
+        return None;
+    }
+    Some((type_key.to_string(), group_name.to_string()))
+}
+
+/// Read-only tree counts: "How many products are in Beverages? Read only…"
+async fn group_count_reply(state: &AppState, messages: &[Value]) -> Option<String> {
+    let (type_key, group_name) = read_group_count_question(messages)?;
+    let cached = state.models.get(&state.store).await.ok()?;
+    let resolved = braian_model::resolve(
+        &cached.defs,
+        braian_model::RefKind::Group,
+        &group_name,
+        None,
+    )
+    .ok()?;
+    let structure = cached.defs.structures.iter().find(|structure| {
+        structure
+            .groups
+            .iter()
+            .any(|group| group.id.as_uuid().to_string() == resolved.id || group.key == resolved.key)
+    })?;
+    let plan = braian_model::structure::plan_delete_group(
+        &cached.defs,
+        &structure.key,
+        &resolved.key,
+        None,
+    )
+    .ok()?;
+    let mut tokens = Vec::new();
+    for group_id in &plan.removed {
+        let Some(group) = structure.groups.iter().find(|item| item.id == *group_id) else {
+            continue;
+        };
+        tokens.push(format!("{}:{}", structure.key, group.key));
+    }
+    if tokens.is_empty() {
+        return None;
+    }
+    let groups_clause = if tokens.len() == 1 {
+        format!("groups:={}", tokens[0])
+    } else {
+        format!(
+            "groups:=[{}]",
+            tokens
+                .iter()
+                .map(|token| format!("`{token}`"))
+                .collect::<Vec<_>>()
+                .join(",")
+        )
+    };
+    let filter = format!("type_key:={type_key} && {groups_clause}");
+    let (filter_by, _, _) = search_fields(state, filter, String::new(), String::new())
+        .await
+        .ok()?;
+    let page = run_search(
+        state,
+        "*".to_owned(),
+        String::new(),
+        filter_by,
+        String::new(),
+        String::new(),
+        1,
+        0,
+    )
+    .await
+    .ok()?;
+    Some(format!(
+        "There are {} {type_key}s in {group_name}.",
+        page.found
+    ))
+}
+
+#[cfg(test)]
+mod group_count_question_tests {
+    use super::read_group_count_question;
+    use serde_json::json;
+
+    #[test]
+    fn parses_read_only_product_group_count() {
+        let messages = [json!({
+            "role": "user",
+            "content": "How many products are in Beverages? Read only, do not change anything."
+        })];
+        let parsed = read_group_count_question(&messages).expect("question");
+        assert_eq!(parsed.0, "product");
+        assert_eq!(parsed.1, "Beverages");
+    }
+
+    #[test]
+    fn ignores_writes_without_read_only_guard() {
+        let messages = [json!({
+            "role": "user",
+            "content": "How many products are in Beverages?"
+        })];
+        assert!(read_group_count_question(&messages).is_none());
+    }
+}
+
 fn selection_reply(messages: &[Value], context: &Value) -> Option<String> {
     if !context.is_object() {
         return None;
@@ -2903,6 +3029,9 @@ async fn search_fields(
         braian_model::translate_filter_expression(&filter, &cached.defs).map_err(invalid)?;
     let sort = braian_model::translate_sort_expression(&sort, &cached.defs).map_err(invalid)?;
     let group = if group.trim().is_empty() {
+        group
+    } else if group == "groups" || (group.contains(':') && !group.contains(',')) {
+        // Typesense group facet field or `structure:group` token — not an attribute path.
         group
     } else {
         braian_model::translate_sort_expression(&group, &cached.defs).map_err(invalid)?
