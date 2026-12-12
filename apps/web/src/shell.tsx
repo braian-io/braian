@@ -134,6 +134,7 @@ import {
   layoutHealNeeded,
   migrateLegacyModelViews,
   paintWorkspaceViews,
+  pruneMissingViewIds,
 } from './model-workspace-migrate'
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
@@ -2475,8 +2476,17 @@ export function Shell() {
     setDoc(mine)
   }
 
-  const applyLayoutDoc = (next: LayoutDoc) => {
+  const applyLayoutDoc = (incoming: LayoutDoc) => {
     if (!workspaceId || !user.user_id) return
+    let next = incoming
+    const surfaceNow = workspaceRef.current
+    if (surfaceNow) {
+      const allowed = new Set(
+        paintWorkspaceViews(viewRows(surfaceNow.views), next.focus ?? undefined).map((view) => view.id),
+      )
+      const pruned = pruneMissingViewIds(next.layout, allowed)
+      if (pruned.removed.length > 0) next = { ...next, layout: pruned.layout }
+    }
     const prevOpen = openLayoutViewsRef.current
     const nextOpen = layoutViews(next.layout)
     const addedTrees = nextOpen.filter((id) => {
