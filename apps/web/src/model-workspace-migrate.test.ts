@@ -6,6 +6,8 @@ import {
   healDataModelWorkspace,
   healLayoutDocument,
   layoutHasMissingViews,
+  layoutHealNeeded,
+  paintWorkspaceViews,
   hasFullModelTemplate,
   isKnownViewType,
   isLegacyPreviewView,
@@ -292,5 +294,23 @@ describe('dangling Data model layout heal', () => {
     expect(healed.changed).toBe(true)
     expect(healed.removedViewIds).toEqual(expect.arrayContaining([agentA, ghost]))
     expect(layoutViews(healed.doc.layout)).toEqual([agentB])
+  })
+
+  it('layoutHealNeeded ignores extra agent views when the layout already paints one', () => {
+    const agents = ['a1', 'a2', 'a3', 'a4'].map((id) => ({
+      id,
+      type: 'agent' as const,
+      title: 'Agent',
+      state: { run_id: id },
+    }))
+    const table = { id: 'products', type: 'object_table' as const, title: 'Products', state: {} }
+    const healed = healLayoutDocument({ share_token: null }, [...agents, table], {
+      layout: tabGroup(['products', ...agents.map((view) => view.id)]),
+      focus: 'a2',
+    })
+    expect(
+      layoutHealNeeded({ share_token: null }, [...agents, table], healed.doc.layout, healed.doc.focus),
+    ).toBe(false)
+    expect(paintWorkspaceViews([...agents, table], 'a2').map((view) => view.id)).toEqual(['a2', 'products'])
   })
 })

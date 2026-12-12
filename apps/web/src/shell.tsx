@@ -133,6 +133,7 @@ import {
   layoutHasMissingViews,
   layoutHealNeeded,
   migrateLegacyModelViews,
+  paintWorkspaceViews,
 } from './model-workspace-migrate'
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
@@ -1566,7 +1567,7 @@ export function Shell() {
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
     const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout)
+    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus)
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1607,7 +1608,7 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout)) {
+        if (layoutHealNeeded(current, listed, next.layout, next.focus)) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
@@ -2151,7 +2152,6 @@ export function Shell() {
         || catalogsFromPainted.changed
         || catalogsFromServer.changed
         || typedViews.removed.length > 0
-        || agentViews.removed.length > 0
         || Boolean(layout)
         || Boolean(personalLayoutHeal?.changed),
       name: objectPatch.name,
@@ -2442,6 +2442,7 @@ export function Shell() {
   }
   signOutRef.current = signOut
   const surface = workspace.data
+  const paintedViewRows = surface ? paintWorkspaceViews(viewRows(surface.views), doc?.focus) : []
 
   showAgentSessionRef.current = (run) => {
     const current = docRef.current
@@ -3496,7 +3497,7 @@ export function Shell() {
         {doc && surface && !layoutHealPending ? (
           <WorkspaceDock
             doc={doc}
-            views={viewRows(surface.views).map((view) => {
+            views={paintedViewRows.map((view) => {
               const prompt = agentDockTabSessionLabel(view, agentRunList.data)
               return {
                 ...view,
@@ -3516,7 +3517,8 @@ export function Shell() {
             }}
             agentViews={agentViews}
             renderView={(item) => {
-              const full = viewRows(surface.views).find((view) => view.id === item.id)
+              const full = paintedViewRows.find((view) => view.id === item.id)
+                ?? viewRows(surface.views).find((view) => view.id === item.id)
               return full ? <ViewBody view={full} session={session} workspace={surface} catalogKey={shellCatalogKey} /> : <p>{copy.empty}</p>
             }}
             onAddView={(target) => {

@@ -61,17 +61,23 @@ export function dropUnknownViewTypes(views: SavedView[]): { views: SavedView[]; 
   return { views: kept, removed }
 }
 
+/** View rows the dock may paint (unknown types and extra agent sessions dropped). */
+export function paintWorkspaceViews(views: SavedView[], focus?: string | null): SavedView[] {
+  return dedupeAgentViews(dropUnknownViewTypes(views).views, focus ?? undefined).views
+}
+
 export function layoutHealNeeded(
   workspace: { share_token?: string | null; name?: string },
   views: SavedView[],
   layout: Node | undefined,
+  focus?: string | null,
 ): boolean {
-  if (layoutHasMissingViews(layout, views)) return true
+  const paintViews = paintWorkspaceViews(views, focus)
+  if (layoutHasMissingViews(layout, paintViews)) return true
   if (dropUnknownViewTypes(views).removed.length > 0) return true
-  if (dedupeAgentViews(views).removed.length > 0) return true
-  if (healAgentDockLayout(layout, views).changed) return true
-  if (healCatalogsWorkspace(workspace, views, layout).changed) return true
-  if (healDataModelWorkspace(workspace, views, layout).changed) return true
+  if (healAgentDockLayout(layout, paintViews).changed) return true
+  if (healCatalogsWorkspace(workspace, paintViews, layout).changed) return true
+  if (healDataModelWorkspace(workspace, paintViews, layout).changed) return true
   return false
 }
 
