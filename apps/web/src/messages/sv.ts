@@ -270,6 +270,7 @@ const text: Record<string, string> = {
   "demoCatalogSupplierSingular": "Leverantör",
   "demoCatalogSupplierPlural": "Leverantörer",
   "valueLists": "Värdelistor",
+  "units": "Enheter",
   "unitFamilies": "Enhetsfamiljer",
   "properties": "Egenskaper",
   "saveFilterAsSelection": "Spara filter som urval",

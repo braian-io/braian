@@ -41,6 +41,7 @@ const SEEDED_TITLE: Record<string, keyof typeof copy> = {
   'List values': 'valueListValues',
   'Attribute definitions': 'attributeDefinitions',
   'Model graph': 'modelGraph',
+  Units: 'units',
 }
 
 const VIEW_TYPE_TITLE: Record<string, keyof typeof copy> = {

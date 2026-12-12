@@ -116,6 +116,7 @@ async function productsScrollState(page: Page, table: Locator) {
       ?? root
     const selected = root.querySelector('[data-testid="object-row"][aria-selected="true"]')
       ?? root.querySelector('[data-testid="object-row"].selected')
+      ?? root.querySelector('[data-testid="object-row"].picked')
       ?? root.querySelector('[data-testid="object-row"].active')
     const focused = root.querySelector('[data-testid="object-row"]:focus-within')
     const row = (selected ?? focused) as HTMLElement | null

@@ -273,6 +273,7 @@ export const en = {
   demoCatalogSupplierSingular: 'Supplier',
   demoCatalogSupplierPlural: 'Suppliers',
   valueLists: 'Value lists',
+  units: 'Units',
   unitFamilies: 'Unit families',
   properties: 'Properties',
   saveFilterAsSelection: 'Save filter as selection',
