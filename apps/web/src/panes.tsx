@@ -1389,6 +1389,7 @@ export function ObjectTable({
     const blockedByQuick = Boolean(queryText.trim() || filter.trim())
     const blockedByPeer = Boolean(peerSource && peerFilter)
     if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick && !blockedByPeer) || clearedForUrlObject.current === id) return
+    if (urlObjectBootSync.current) return
     clearedForUrlObject.current = id
     setLocalGroup(null)
     // Clear the structure tree only on the first deep-link reveal, or when a peer
