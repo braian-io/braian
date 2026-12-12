@@ -1239,8 +1239,8 @@ export function ObjectTable({
       if (selected.length === 0 && selectionCount === 0) return
       clearPaintedSelection({ dropObject: true })
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [selected.length, selectionCount, clearPaintedSelection])
   const paintedSelection = (() => {
     if (!rangeBounds) return selected
