@@ -1540,7 +1540,7 @@ button.filter-chip:hover:not(.on) {
 }
 :root[data-theme='dark'] .row.selected {
   background: color-mix(in srgb, var(--accent) 45%, var(--bg));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 85%, white);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .row.picked { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .row[data-draft-elsewhere='true'] { outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -1px; }
