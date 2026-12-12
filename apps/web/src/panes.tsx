@@ -3660,6 +3660,9 @@ export function ObjectTable({
                       const up = () => {
                         window.removeEventListener('mousemove', move)
                         window.removeEventListener('mouseup', up)
+                        // Commit may lag the last mousemove; read the live ref, not stale schedule source.
+                        tableSaver.current?.schedule(() => latestTableSave.current)
+                        tableSaver.current?.flush()
                       }
                       window.addEventListener('mousemove', move)
                       window.addEventListener('mouseup', up)

@@ -1,6 +1,5 @@
 import type { Json } from './api'
 import { reportWriteError } from './write-error'
-import { afterPreviousViewSave } from './view-state-save'
 
 export type TablePrefsView = {
   id: string
@@ -94,10 +93,10 @@ export function createTablePrefsSaver(post: TablePrefsPost, options: TablePrefsS
     }
     clearTimer()
     const snapshot = source()
-    const viewId = snapshot.view.id
     const fingerprint = JSON.stringify(tablePrefsBody(snapshot).state)
     inflight = true
-    void afterPreviousViewSave(viewId, () => post(tablePrefsBody(snapshot), new AbortController().signal))
+    // post() already serializes per view via saveVersionedViewKeys; do not wrap again.
+    void post(tablePrefsBody(snapshot), new AbortController().signal)
       .then((result) => {
         options.onSaved?.(snapshot, result)
         const current = source?.()
