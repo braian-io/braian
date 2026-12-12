@@ -526,6 +526,10 @@ export function StandardEditableTable<T extends { id: string }>({
   const beginEdit = (row: T, column: StandardColumn<T>) => {
     if (!columnEditable(row, column)) return
     if (column.display === 'checkbox') return
+    const cell = gridRef.current?.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(row.id)}"] [data-column="${CSS.escape(column.id)}"]`,
+    )
+    cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     setEditing({ rowId: row.id, columnId: column.id })
     const raw = column.read(row)
     setEditValue(raw === null || raw === undefined ? '' : String(raw))

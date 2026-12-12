@@ -1242,7 +1242,7 @@ export function ObjectTable({
       if (
         target instanceof Element
         && target.closest(
-          '.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"], [data-testid="object-detail"], [data-testid="context-menu"]',
+          '.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"], [data-testid="object-detail"], [data-testid="context-menu"], [data-testid="standard-cell-editor"], .standard-cell-editor-stack, .cell-editor',
         )
       ) return
       if (selected.length === 0 && selectionCount === 0) return
