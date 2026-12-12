@@ -146,6 +146,7 @@
   "e2e/detail-measure-skip-blur.spec.ts": 21,
   "e2e/detail-measure-unchanged-format.spec.ts": 9,
   "e2e/detail-autosave.spec.ts": 43,
+  "e2e/click-test-k1-retest-round3.spec.ts": 24,
   "e2e/row211-new-from-template.spec.ts": 12,
   "e2e/row213-open-view.spec.ts": 41,
   "e2e/row213b-add-view-clone.spec.ts": 26,
@@ -167,6 +168,5 @@
   "e2e/row362-374-click-followups.spec.ts": 90,
   "e2e/delete-confirm.spec.ts": 10,
   "e2e/model-draft.spec.ts": 18,
-  "e2e/ui-language.spec.ts": 11,
-  "e2e/click-test-k1-retest-round3.spec.ts": 24
+  "e2e/ui-language.spec.ts": 11
 }
