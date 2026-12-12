@@ -1346,7 +1346,7 @@ export function ObjectTable({
       const body = queryClient.getQueryData<{ workspaces?: Array<{ id: string; share_token?: string | null; name?: string | null }> }>(['workspaces'])
       const listed: NamedId[] = (body?.workspaces ?? []).map((row) => ({
         id: row.id,
-        name: String(row.share_token ?? row.name ?? row.id),
+        label: String(row.share_token ?? row.name ?? row.id),
       }))
       const urlWorkspaceId = resolvePublicToken(listed, url.ws)
       if (urlWorkspaceId && urlWorkspaceId !== workspace.id) return
