@@ -1231,16 +1231,29 @@ export function ObjectTable({
   }
   const selectionCount = rangeBounds ? rangeBounds.end - rangeBounds.start + 1 : selected.length
   useEffect(() => {
+    let dialogOpenOnEscape = false
+    const onCapture = (event: KeyboardEvent) => {
+      dialogOpenOnEscape = event.key === 'Escape' && Boolean(document.querySelector('[role="dialog"]'))
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (document.querySelector('[role="dialog"]')) return
+      if (dialogOpenOnEscape) return
       const target = event.target
-      if (target instanceof Element && target.closest('.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"]')) return
+      if (
+        target instanceof Element
+        && target.closest(
+          '.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"], [data-testid="object-detail"], [data-testid="context-menu"]',
+        )
+      ) return
       if (selected.length === 0 && selectionCount === 0) return
       clearPaintedSelection({ dropObject: true })
     }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener('keydown', onCapture, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onCapture, true)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [selected.length, selectionCount, clearPaintedSelection])
   const paintedSelection = (() => {
     if (!rangeBounds) return selected
