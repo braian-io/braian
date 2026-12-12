@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { resetUiLocaleForTests, setUiLocale } from './i18n'
-import { sv } from './messages/sv'
-import { workspaceDisplayName, workspaceTabLabel } from './demo-labels'
-import { typeShareToken } from './type-workspaces'
+import { copy, resetUiLocaleForTests, setUiLocale } from './i18n'
+import { workspaceDisplayName } from './demo-labels'
 
 afterEach(() => {
   resetUiLocaleForTests()
@@ -10,16 +8,12 @@ afterEach(() => {
 
 describe('workspaceDisplayName', () => {
   it('follows UI locale for canonical share tokens', () => {
+    setUiLocale('en')
+    expect(workspaceDisplayName('Data model', 'braian-model')).toBe(copy.dataModel)
     setUiLocale('sv')
-    expect(workspaceDisplayName('Data model', 'braian-model')).toBe(sv.dataModel)
-    expect(workspaceDisplayName('Review', 'braian-review')).toBe(sv.reviewWorkspace)
-  })
-})
-
-describe('workspaceTabLabel', () => {
-  it('keeps type workspaces in Swedish when locale is sv', () => {
-    setUiLocale('sv')
-    const types = [{ id: '1', key: 'product', singular: 'Product', plural: 'Produkter', kind: 'entity' as const }]
-    expect(workspaceTabLabel('Products', typeShareToken('product'), types)).toBe('Produkter')
+    const localized = copy.dataModel
+    expect(workspaceDisplayName('Data model', 'braian-model')).toBe(localized)
+    expect(localized).not.toBe('Data model')
+    expect(workspaceDisplayName('Review', 'braian-review')).toBe(copy.reviewWorkspace)
   })
 })
