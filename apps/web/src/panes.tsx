@@ -1337,21 +1337,27 @@ export function ObjectTable({
       return
     }
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
-    if (!narrowed || clearedForUrlObject.current === id) return
+    const blockedByLabel = Boolean(labelFilter)
+    if ((!narrowed && !blockedByLabel) || clearedForUrlObject.current === id) return
     clearedForUrlObject.current = id
-    setLocalGroup(null)
-    commitSelection({
-      filter: '',
-      selectionFilter: '',
-      labelFilter: '',
-      selectionId: '',
-      localGroup: null,
-    })
+    if (narrowed) {
+      setLocalGroup(null)
+      commitSelection({
+        filter: '',
+        selectionFilter: '',
+        labelFilter: '',
+        selectionId: '',
+        localGroup: null,
+      })
+      return
+    }
+    setLabelFilter('')
   }, [
     session.objectId,
     knownStamp,
     chipContext.activeGroup,
     chipContext.groupFilterApplies,
+    labelFilter,
     catalogKey,
     queryClient,
     session,
