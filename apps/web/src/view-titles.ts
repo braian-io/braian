@@ -40,6 +40,7 @@ const SEEDED_TITLE: Record<string, keyof typeof copy> = {
   'Value lists': 'valueLists',
   'List values': 'valueListValues',
   'Attribute definitions': 'attributeDefinitions',
+  'Model graph': 'modelGraph',
 }
 
 const VIEW_TYPE_TITLE: Record<string, keyof typeof copy> = {

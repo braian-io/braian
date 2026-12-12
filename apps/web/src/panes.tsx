@@ -4127,7 +4127,7 @@ function Row({
   // Background and border share this class. Focus and selection are separate:
   // only selected rows carry the fill; the focused row gets the active-cell mark.
   const isSelected = selected.includes(row.id)
-  const tone = linkDrop ? '' : isSelected ? 'selected' : active ? 'active' : ''
+  const tone = linkDrop ? '' : active && isSelected ? 'selected' : active ? 'active' : isSelected ? 'picked' : ''
   const className = ['row', tone, flash ? 'flash' : '', linkDrop ? 'link-drop' : ''].filter(Boolean).join(' ')
   return (
     <div

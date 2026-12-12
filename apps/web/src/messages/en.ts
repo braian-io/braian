@@ -332,6 +332,7 @@ export const en = {
   proposals: 'Proposals',
   dataModel: 'Data model',
   graph: 'Graph',
+  modelGraph: 'Model graph',
   columns: 'Columns',
   selectFields: 'Select fields',
   columnPrefsLoadError: "Couldn't load saved view, showing defaults",

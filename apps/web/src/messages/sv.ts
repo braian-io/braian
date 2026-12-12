@@ -329,6 +329,7 @@ const text: Record<string, string> = {
   "proposals": "Förslag",
   "dataModel": "Datamodell",
   "graph": "Graf",
+  "modelGraph": "Modellgraf",
   "columns": "Kolumner",
   "selectFields": "Välj fält",
   "columnPrefsLoadError": "Kunde inte läsa in sparad vy, visar standard",

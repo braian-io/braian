@@ -24,6 +24,12 @@ describe('localizedViewTitle', () => {
     ).toBe('Renamed pantry')
   })
 
+  it('keeps the model graph tab title', () => {
+    expect(localizedViewTitle({ type: 'graph', title: 'Model graph', state: { source: 'data_model' } }, types)).toBe(
+      copy.modelGraph,
+    )
+  })
+
   it('keeps data model pane titles distinct from the workspace name', () => {
     expect(
       localizedViewTitle({ type: 'data_model', title: 'Structures', state: { mode: 'tree' } }, types),
