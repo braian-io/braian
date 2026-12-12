@@ -301,7 +301,9 @@ import { openSignedIn } from './session'
   
     await page.locator('.pane-tab', { hasText: 'Link types' }).first().click()
     const editRow = page.getByTestId('link-types-table').locator(`[data-row-id="${linkKey}"]`)
-    await editRow.locator('[data-column="fromCardinality"]').dblclick()
+    const cardinalityCell = editRow.locator('[data-column="fromCardinality"]')
+    await cardinalityCell.scrollIntoViewIfNeeded()
+    await cardinalityCell.dblclick()
     await editRow.getByTestId('standard-cell-editor').click()
     const blocked = page.waitForResponse((response) =>
       response.url().includes('/v1/catalogs/product/model/commit') && response.request().method() === 'POST')
