@@ -61,9 +61,12 @@ export function dropUnknownViewTypes(views: SavedView[]): { views: SavedView[]; 
   return { views: kept, removed }
 }
 
-/** View rows the dock may paint (unknown types and extra agent sessions dropped). */
-export function paintWorkspaceViews(views: SavedView[], focus?: string | null): SavedView[] {
-  return dedupeAgentViews(dropUnknownViewTypes(views).views, focus ?? undefined).views
+/** True when the dock still has more than one Agent tab open (stale duplicates on load). */
+export function duplicateAgentTabsOpenInLayout(views: SavedView[], layout: Node | undefined): boolean {
+  if (!layout) return false
+  const agentIds = new Set(views.filter((view) => view.type === 'agent').map((view) => view.id))
+  if (agentIds.size < 2) return false
+  return viewsFromLayout(layout).filter((id) => agentIds.has(id)).length > 1
 }
 
 export function layoutHealNeeded(
@@ -72,12 +75,13 @@ export function layoutHealNeeded(
   layout: Node | undefined,
   focus?: string | null,
 ): boolean {
-  const paintViews = paintWorkspaceViews(views, focus)
-  if (layoutHasMissingViews(layout, paintViews)) return true
-  if (dropUnknownViewTypes(views).removed.length > 0) return true
-  if (healAgentDockLayout(layout, paintViews).changed) return true
-  if (healCatalogsWorkspace(workspace, paintViews, layout).changed) return true
-  if (healDataModelWorkspace(workspace, paintViews, layout).changed) return true
+  const unknown = dropUnknownViewTypes(views)
+  if (layoutHasMissingViews(layout, unknown.views)) return true
+  if (unknown.removed.length > 0) return true
+  if (duplicateAgentTabsOpenInLayout(unknown.views, layout)) return true
+  if (healAgentDockLayout(layout, unknown.views, focus ?? undefined).changed) return true
+  if (healCatalogsWorkspace(workspace, unknown.views, layout).changed) return true
+  if (healDataModelWorkspace(workspace, unknown.views, layout).changed) return true
   return false
 }
 
@@ -93,12 +97,14 @@ export function healLayoutDocument(
   const unknown = dropUnknownViewTypes(views)
   let nextViews = unknown.views
   const removed = new Set(unknown.removed)
-  const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined)
-  if (agentDedupe.removed.length > 0) {
-    nextViews = agentDedupe.views
-    for (const id of agentDedupe.removed) removed.add(id)
-  }
   let layout = doc.layout
+  if (duplicateAgentTabsOpenInLayout(nextViews, layout)) {
+    const agentDedupe = dedupeAgentViews(nextViews, doc.focus ?? undefined)
+    if (agentDedupe.removed.length > 0) {
+      nextViews = agentDedupe.views
+      for (const id of agentDedupe.removed) removed.add(id)
+    }
+  }
   const agentHeal = healAgentDockLayout(layout, nextViews, doc.focus ?? undefined)
   if (agentHeal.changed && agentHeal.layout) layout = agentHeal.layout
   const catalogsHeal = healCatalogsWorkspace(workspace, nextViews, layout)

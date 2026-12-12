@@ -113,7 +113,7 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
+import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
@@ -133,8 +133,6 @@ import {
   layoutHasMissingViews,
   layoutHealNeeded,
   migrateLegacyModelViews,
-  paintWorkspaceViews,
-  pruneMissingViewIds,
 } from './model-workspace-migrate'
 import { ModelRevisionReloadBanner, emitModelLiveEvent } from './model-reload-banner'
 import { isModelLiveEvent, modelRevisionFromDefinitions } from './model-revision-watch'
@@ -2098,10 +2096,11 @@ export function Shell() {
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
-    const agentViews = dedupeAgentViews(typedViews.views, paintedFocus)
-    const viewsForHeal = agentViews.views
+    const viewsForHeal = typedViews.views
+    let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
       const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus })
+      healedRemovedViewIds = docHeal.removedViewIds
       if (docHeal.changed) {
         paintedDoc = {
           ...paintedDoc,
@@ -2140,6 +2139,9 @@ export function Shell() {
     const personalLayoutHeal = serverHasPersonal && paintedDoc
       ? healLayoutDocument(current, viewsForHeal, paintedDoc)
       : null
+    if (personalLayoutHeal?.removedViewIds.length) {
+      healedRemovedViewIds = [...new Set([...healedRemovedViewIds, ...personalLayoutHeal.removedViewIds])]
+    }
     const layout = serverHasPersonal
       ? personalLayoutHeal?.changed
         ? personalLayoutHeal.doc.layout
@@ -2267,8 +2269,8 @@ export function Shell() {
             state: freeObject(view.state as object),
           } as typeof listed[number])
         }
-        const removedAgents = new Set(agentViews.removed)
-        const nextViews = [...byId.values()].filter((view) => !removedAgents.has(view.id))
+        const removedFromHeal = new Set(healedRemovedViewIds)
+        const nextViews = [...byId.values()].filter((view) => !removedFromHeal.has(view.id))
         // Keep the shared layout. A healed layout is personal state only, so a
         // catalog switch cannot POST it back onto the workspace row.
         const nextWorkspace = {
@@ -2443,13 +2445,6 @@ export function Shell() {
   }
   signOutRef.current = signOut
   const surface = workspace.data
-  const paintedViewRows = surface
-    ? (() => {
-        const paintable = paintWorkspaceViews(viewRows(surface.views), doc?.focus)
-        const ids = new Set(paintable.map((view) => view.id))
-        return viewRows(surface.views).filter((view) => ids.has(view.id))
-      })()
-    : []
 
   showAgentSessionRef.current = (run) => {
     const current = docRef.current
@@ -2476,17 +2471,8 @@ export function Shell() {
     setDoc(mine)
   }
 
-  const applyLayoutDoc = (incoming: LayoutDoc) => {
+  const applyLayoutDoc = (next: LayoutDoc) => {
     if (!workspaceId || !user.user_id) return
-    let next = incoming
-    const surfaceNow = workspaceRef.current
-    if (surfaceNow) {
-      const allowed = new Set(
-        paintWorkspaceViews(viewRows(surfaceNow.views), next.focus ?? undefined).map((view) => view.id),
-      )
-      const pruned = pruneMissingViewIds(next.layout, allowed)
-      if (pruned.removed.length > 0) next = { ...next, layout: pruned.layout }
-    }
     const prevOpen = openLayoutViewsRef.current
     const nextOpen = layoutViews(next.layout)
     const addedTrees = nextOpen.filter((id) => {
@@ -3513,7 +3499,7 @@ export function Shell() {
         {doc && surface && !layoutHealPending ? (
           <WorkspaceDock
             doc={doc}
-            views={paintedViewRows.map((view) => {
+            views={viewRows(surface.views).map((view) => {
               const prompt = agentDockTabSessionLabel(view, agentRunList.data)
               return {
                 ...view,
@@ -3533,8 +3519,7 @@ export function Shell() {
             }}
             agentViews={agentViews}
             renderView={(item) => {
-              const full = paintedViewRows.find((view) => view.id === item.id)
-                ?? viewRows(surface.views).find((view) => view.id === item.id)
+              const full = viewRows(surface.views).find((view) => view.id === item.id)
               return full ? <ViewBody view={full} session={session} workspace={surface} catalogKey={shellCatalogKey} /> : <p>{copy.empty}</p>
             }}
             onAddView={(target) => {

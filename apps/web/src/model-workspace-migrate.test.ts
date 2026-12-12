@@ -6,8 +6,8 @@ import {
   healDataModelWorkspace,
   healLayoutDocument,
   layoutHasMissingViews,
+  duplicateAgentTabsOpenInLayout,
   layoutHealNeeded,
-  paintWorkspaceViews,
   hasFullModelTemplate,
   isKnownViewType,
   isLegacyPreviewView,
@@ -296,7 +296,7 @@ describe('dangling Data model layout heal', () => {
     expect(layoutViews(healed.doc.layout)).toEqual([agentB])
   })
 
-  it('layoutHealNeeded ignores extra agent views when the layout already paints one', () => {
+  it('layoutHealNeeded ignores extra agent rows when only one Agent tab is open', () => {
     const agents = ['a1', 'a2', 'a3', 'a4'].map((id) => ({
       id,
       type: 'agent' as const,
@@ -304,13 +304,26 @@ describe('dangling Data model layout heal', () => {
       state: { run_id: id },
     }))
     const table = { id: 'products', type: 'object_table' as const, title: 'Products', state: {} }
-    const healed = healLayoutDocument({ share_token: null }, [...agents, table], {
+    const views = [...agents, table]
+    const healed = healLayoutDocument({ share_token: null }, views, {
       layout: tabGroup(['products', ...agents.map((view) => view.id)]),
       focus: 'a2',
     })
-    expect(
-      layoutHealNeeded({ share_token: null }, [...agents, table], healed.doc.layout, healed.doc.focus),
-    ).toBe(false)
-    expect(paintWorkspaceViews([...agents, table], 'a2').map((view) => view.id)).toEqual(['a2', 'products'])
+    expect(duplicateAgentTabsOpenInLayout(views, healed.doc.layout)).toBe(false)
+    expect(layoutHealNeeded({ share_token: null }, views, healed.doc.layout, healed.doc.focus)).toBe(false)
+  })
+
+  it('healLayoutDocument keeps a closed second agent row when only one Agent tab is open', () => {
+    const agentA = 'agent-a'
+    const agentB = 'agent-b'
+    const views = [
+      { id: agentA, type: 'agent', title: 'Agent', state: { run_id: 'a' } },
+      { id: agentB, type: 'agent', title: 'Agent', state: { run_id: 'b' } },
+      { id: 'products', type: 'object_table', title: 'Products', state: {} },
+    ]
+    const layout = tabGroup(['products', agentA])
+    const healed = healLayoutDocument({ share_token: null }, views, { layout, focus: agentA })
+    expect(healed.removedViewIds).not.toContain(agentB)
+    expect(healed.views.some((view) => view.id === agentB)).toBe(true)
   })
 })
