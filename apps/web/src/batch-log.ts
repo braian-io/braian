@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { formatTimestamp } from './format'
 import { copy } from './i18n'
+import { batchOpLabel } from './wire-labels'
 
 /** Local HH:mm from an API timestamp, reusing the UI's timestamp formatting. */
 function clock(value: unknown): string {
@@ -39,8 +40,10 @@ export function batchLogActionPhrase(op: string, count: number): string {
     if (count === 1) return copy.batchLogUpdateOne
     return substitute(copy.batchLogUpdateMany, count)
   }
-  if (count > 0) return substitute(copy.batchLogGenericMany, count).replace('{op}', op)
-  return op
+  const label = batchOpLabel(op) || op
+  if (count > 0) return substitute(copy.batchLogGenericMany, count).replace('{op}', label)
+  if (label) return `${copy.batchUpdatedVerb} ${label}`
+  return copy.batchUpdatedVerb
 }
 
 /** One human sentence for the Review workspace batch log. */
