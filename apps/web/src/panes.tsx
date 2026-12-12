@@ -1360,7 +1360,7 @@ export function ObjectTable({
       }
       if (!urlObjectBootSync.current) {
         urlObjectBootSync.current = true
-        setSelected([rowId])
+        setSelected((current) => (current.length > 1 ? current : [rowId]))
         setActive(index)
         virtualizerRef.current.scrollToIndex(index, { align: 'center' })
       }
