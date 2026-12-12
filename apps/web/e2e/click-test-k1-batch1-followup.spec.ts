@@ -43,7 +43,7 @@ test('direct object link clears a conflicting group filter', async ({ page }) =>
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   const row = table.locator(`#object-row-${outsideId}`)
   await expect(row).toBeVisible({ timeout: 60_000 })
-  await expect(row).toHaveClass(/active/)
+  await expect(row).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.detail-id')).toHaveText(productKey, { timeout: 60_000 })
 })
 
