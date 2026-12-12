@@ -57,6 +57,13 @@ async function cellCursor(cell: Locator) {
   return cell.evaluate((element) => getComputedStyle(element).cursor)
 }
 
+function modelCommit(page: Page) {
+  return page.waitForResponse(
+    (response) => response.url().includes('/model/commit') && response.request().method() === 'POST',
+    { timeout: 30_000 },
+  )
+}
+
 test('attribute table bool columns use Braian checkboxes with pointer on enabled cells', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
@@ -75,9 +82,15 @@ test('attribute table bool columns use Braian checkboxes with pointer on enabled
     await expect(checkbox).toHaveClass(/check/)
     const before = await checkbox.isChecked()
     await checkbox.focus()
+    const offCommit = modelCommit(page)
     await page.keyboard.press('Space')
+    const offResponse = await offCommit
+    expect(offResponse.ok()).toBeTruthy()
     await expect.poll(async () => checkbox.isChecked()).toBe(!before)
+    const onCommit = modelCommit(page)
     await checkbox.click()
+    const onResponse = await onCommit
+    expect(onResponse.ok()).toBeTruthy()
     await expect.poll(async () => checkbox.isChecked()).toBe(before)
   }
 
