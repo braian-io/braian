@@ -224,11 +224,13 @@ test('removing a link updates the peer list at once and Trash restore brings the
   await expect(productRow).toBeVisible()
   await productRow.click()
   await expect(productRow).toHaveAttribute('aria-selected', 'true')
-  await page.locator('[data-view-type="object_detail"]').first().click()
+  const articlesPane = paneWithTab(page, 'Articles')
+  await expect(articlesPane.getByTestId('peer-linked-to')).toHaveText('Linked to: Products', { timeout: 60_000 })
 
   const removed = linked[0]!
   const removedRow = articles.locator(`#object-row-${removed.peer_id}`)
-  await expect(removedRow).toBeVisible()
+  await expect(removedRow).toBeVisible({ timeout: 60_000 })
+  await page.locator('[data-view-type="object_detail"]').first().click()
 
   const detail = page.getByTestId('object-detail')
   await expect(detail).toBeVisible()

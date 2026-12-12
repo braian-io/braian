@@ -176,6 +176,7 @@ const specs = [
   'e2e/click-test-k1-batch1-followup.spec.ts',
   'e2e/click-test-k1-batch2-followup.spec.ts',
   'e2e/click-test-k1-retest-round2.spec.ts',
+  'e2e/click-test-k1-retest-round3.spec.ts',
   'e2e/click-test-k6-k10.spec.ts',
   'e2e/row211-new-from-template.spec.ts',
   'e2e/row213-open-view.spec.ts',

@@ -113,7 +113,7 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { dedupeAgentViews, healAgentDockLayout } from './agent-layout-migrate'
+import { healAgentDockLayout } from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
@@ -1166,6 +1166,9 @@ export function Shell() {
     const live = surfaceBefore?.id === workspaceId
       ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
       : undefined
+    const clock = workspaceRef.current?.id === workspaceId
+      ? viewRows(workspaceRef.current.views).find((item) => item.id === view.id)?.updated_at
+      : undefined
     const saved = await saveViewChange({
       id: view.id,
       workspaceId,
@@ -1175,7 +1178,7 @@ export function Shell() {
       position: view.position ?? 0,
       baseState: viewStateRecord(previous?.state ?? live?.state ?? view.state),
       nextState: viewStateRecord(next),
-      updatedAt: previous?.updated_at ?? live?.updated_at ?? view.updated_at,
+      updatedAt: clock ?? previous?.updated_at ?? live?.updated_at ?? view.updated_at,
       previous: previous
         ? {
             type: previous.type,
@@ -1221,6 +1224,11 @@ export function Shell() {
   const viewKeySaver = useRef<ReturnType<typeof createViewKeySaver> | null>(null)
   if (!viewKeySaver.current) {
     viewKeySaver.current = createViewKeySaver({
+      readViewClock: (viewId) => {
+        const surface = workspaceRef.current
+        if (!surface) return undefined
+        return viewRows(surface.views).find((view) => view.id === viewId)?.updated_at
+      },
       post: (body) => api.post('/v1/views', {
         body: {
           id: body.id,
@@ -1558,7 +1566,7 @@ export function Shell() {
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
     const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout)
+    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus)
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1599,7 +1607,7 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout)) {
+        if (layoutHealNeeded(current, listed, next.layout, next.focus)) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
@@ -2088,10 +2096,11 @@ export function Shell() {
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
-    const agentViews = dedupeAgentViews(typedViews.views, paintedFocus)
-    const viewsForHeal = agentViews.views
+    const viewsForHeal = typedViews.views
+    let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
       const docHeal = healLayoutDocument(current, viewsForHeal, { layout: paintedDoc.layout, focus: paintedDoc.focus })
+      healedRemovedViewIds = docHeal.removedViewIds
       if (docHeal.changed) {
         paintedDoc = {
           ...paintedDoc,
@@ -2130,6 +2139,9 @@ export function Shell() {
     const personalLayoutHeal = serverHasPersonal && paintedDoc
       ? healLayoutDocument(current, viewsForHeal, paintedDoc)
       : null
+    if (personalLayoutHeal?.removedViewIds.length) {
+      healedRemovedViewIds = [...new Set([...healedRemovedViewIds, ...personalLayoutHeal.removedViewIds])]
+    }
     const layout = serverHasPersonal
       ? personalLayoutHeal?.changed
         ? personalLayoutHeal.doc.layout
@@ -2143,7 +2155,6 @@ export function Shell() {
         || catalogsFromPainted.changed
         || catalogsFromServer.changed
         || typedViews.removed.length > 0
-        || agentViews.removed.length > 0
         || Boolean(layout)
         || Boolean(personalLayoutHeal?.changed),
       name: objectPatch.name,
@@ -2258,8 +2269,8 @@ export function Shell() {
             state: freeObject(view.state as object),
           } as typeof listed[number])
         }
-        const removedAgents = new Set(agentViews.removed)
-        const nextViews = [...byId.values()].filter((view) => !removedAgents.has(view.id))
+        const removedFromHeal = new Set(healedRemovedViewIds)
+        const nextViews = [...byId.values()].filter((view) => !removedFromHeal.has(view.id))
         // Keep the shared layout. A healed layout is personal state only, so a
         // catalog switch cannot POST it back onto the workspace row.
         const nextWorkspace = {

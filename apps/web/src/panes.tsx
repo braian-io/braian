@@ -12,6 +12,7 @@ import { useOnline } from './status-bar'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { parseUrlState } from './url-state'
+import { resolvePublicToken, type NamedId } from './url-public'
 import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
@@ -167,7 +168,8 @@ import {
 import { shouldHoldTablePaint, shouldRefreshTableSnapshot } from './table-live-paint'
 import { searchPeerArticles, type PeerPickOption } from './peer-search'
 import { linkedPeerIds } from './peer-source'
-import { clearExplicitAllSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
+import { clearExplicitAllSource, clearPeerSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
+import { discardProposalOnce } from './proposal-discard'
 import { FieldDiff } from './field-diff-view'
 import { proposeInAgentSession } from './agent-runs'
 import { viewingAgentRunId } from './agent-session'
@@ -1326,15 +1328,39 @@ export function ObjectTable({
   }, [pendingSelectId, knownStamp, selectTick, session, queryClient])
   const clearedForUrlObject = useRef<string | null>(null)
   const urlObjectBootSync = useRef(false)
+  const urlObjectParam = useRef<string | null>(null)
+  const urlObjectToken =
+    typeof window === 'undefined'
+      ? ''
+      : (parseUrlState(Object.fromEntries(new URLSearchParams(window.location.search))).object ?? '')
   useEffect(() => {
     const id = session.objectId
     if (!id || !knownStamp) return
     const url = parseUrlState(typeof window === 'undefined' ? {} : Object.fromEntries(new URLSearchParams(window.location.search)))
-    if (!url.object) return
+    if (!url.object) {
+      urlObjectParam.current = null
+      return
+    }
+    if (urlObjectParam.current !== url.object) {
+      urlObjectParam.current = url.object
+      urlObjectBootSync.current = false
+      clearedForUrlObject.current = null
+    }
+    if (url.ws) {
+      const body = queryClient.getQueryData<{ workspaces?: Array<{ id: string; share_token?: string | null; name?: string | null }> }>(['workspaces'])
+      const listed: NamedId[] = (body?.workspaces ?? []).map((row) => ({
+        id: row.id,
+        label: String(row.share_token ?? row.name ?? row.id),
+      }))
+      const urlWorkspaceId = resolvePublicToken(listed, url.ws)
+      if (urlWorkspaceId && urlWorkspaceId !== workspace.id) return
+    }
     if (url.catalog && catalogKey && url.catalog !== catalogKey) return
     const opened = queryClient.getQueryData<Json>(['object', id])
     const openedKey = opened ? String(opened.key ?? '') : ''
     if (openedKey && openedKey !== url.object && id !== url.object) return
+    const openedTypeKey = opened ? String(opened.type_key ?? '') : ''
+    if (openedTypeKey && typeKey && openedTypeKey !== typeKey) return
     const rowIndex = locateRef.current(id)
     const urlIndex = url.object && url.object !== id ? locateRef.current(url.object) : -1
     const index = rowIndex >= 0 ? rowIndex : urlIndex
@@ -1350,28 +1376,81 @@ export function ObjectTable({
       }
       if (!urlObjectBootSync.current) {
         urlObjectBootSync.current = true
-        setSelected([rowId])
+        setSelected((current) => (current.length > 1 ? current : [rowId]))
         setActive(index)
         virtualizerRef.current.scrollToIndex(index, { align: 'center' })
       }
       return
     }
+    if (peerSource && !openedTypeKey && peerSourceView?.type === 'object_table') return
     const narrowed = chipContext.groupFilterApplies && Boolean(chipContext.activeGroup)
     const blockedByLabel = Boolean(labelFilter)
     const blockedBySelection = Boolean(selectionFilter) && !handPicked
     const blockedByQuick = Boolean(queryText.trim() || filter.trim())
-    if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick) || clearedForUrlObject.current === id) return
+    const blockedByPeer = Boolean(peerSource && peerFilter)
+    if ((!narrowed && !blockedByLabel && !blockedBySelection && !blockedByQuick && !blockedByPeer) || clearedForUrlObject.current === id) return
+    if (urlObjectBootSync.current) return
     clearedForUrlObject.current = id
     setLocalGroup(null)
+    // Clear the structure tree only on the first deep-link reveal, or when a peer
+    // filter hides the URL object. After the row has synced once, respect later
+    // tree picks (row 273) instead of undoing them.
+    const clearTreeForUrlObject = !workspace.locked && (blockedByPeer || (!urlObjectBootSync.current && narrowed))
     commitSelection({
       filter: '',
       selectionFilter: '',
       labelFilter: '',
       selectionId: '',
       localGroup: null,
+      ...(clearTreeForUrlObject ? { globalGroup: null } : {}),
     })
+    if (peerSource && !workspace.locked) {
+      const prevState = view.state
+      const nextState = clearPeerSource(view.state)
+      if (JSON.stringify(prevState) !== JSON.stringify(nextState)) {
+        const surface = queryClient.getQueryData<Json>(['workspace', workspace.id])
+        if (surface && typeof surface === 'object' && !Array.isArray(surface)) {
+          const views = (surface.views as Json[] | undefined) ?? []
+          queryClient.setQueryData(['workspace', workspace.id], {
+            ...surface,
+            views: views.map((item) => (String(item.id) === view.id ? { ...item, state: nextState } : item)),
+          })
+        }
+        void saveViewChange({
+          id: view.id,
+          workspaceId: workspace.id,
+          type: view.type,
+          title: view.title,
+          pane: view.pane ?? 'center',
+          position: view.position ?? 0,
+          baseState: viewStateRecord(prevState),
+          nextState: viewStateRecord(nextState),
+          updatedAt: view.updated_at,
+          post: (body) => api.post('/v1/views', {
+            body: {
+              id: body.id,
+              workspace_id: body.workspace_id,
+              type: body.type,
+              title: body.title,
+              pane: body.pane,
+              position: body.position,
+              state: freeObject(body.state),
+              ...(body.expected_updated_at !== undefined ? { expected_updated_at: body.expected_updated_at } : {}),
+            },
+          }),
+          refetch: async () => {
+            const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspace.id } } })
+            const found = fresh.views?.find((item) => item.id === view.id)
+            return { state: viewStateRecord(found?.state), updated_at: found?.updated_at ?? null }
+          },
+          isConflict: (error) => error instanceof ApiError && error.status === 409,
+          onConflict: () => acknowledgeWriteError(409),
+        }).catch((reason: unknown) => reportWriteError(reason))
+      }
+    }
   }, [
     session.objectId,
+    urlObjectToken,
     knownStamp,
     chipContext.activeGroup,
     chipContext.groupFilterApplies,
@@ -1381,9 +1460,16 @@ export function ObjectTable({
     queryText,
     filter,
     catalogKey,
+    typeKey,
     queryClient,
     session,
     commitSelection,
+    peerFilter,
+    peerSource,
+    peerSourceView?.type,
+    view,
+    workspace.id,
+    workspace.locked,
   ])
   // Rows picked under an old peer filter are out of scope once the source
   // changes. Do not publish them, and drop the local pick so the table cannot
@@ -6172,7 +6258,12 @@ export function ProposalView({ session }: { session: PanesSession }) {
     proposalStatusRef.current = status
   }, [proposal.data?.status, proposal.isPending, session, session.proposalId])
   const rows = (proposal.data?.rows as Json[]) ?? []
-  const objectRows = rows.filter((row) => row.object_id && row.type_key !== 'model' && row.type_key !== 'assortment')
+  const objectRows = rows.filter((row) =>
+    String(row.status ?? '') === 'pending'
+    && row.object_id
+    && row.type_key !== 'model'
+    && row.type_key !== 'assortment',
+  )
   const loaded = useQueries({
     queries: objectRows.map((row) => {
       const objectId = String(row.object_id)
@@ -6202,18 +6293,19 @@ export function ProposalView({ session }: { session: PanesSession }) {
   )
   const loadingObjects = loaded.some((query) => query.isLoading)
   const allTargetsUnavailable = objectRows.length > 0 && deletedObjectIds.size === objectRows.length
+  const proposalStatus = typeof proposal.data?.status === 'string' ? proposal.data.status : null
   useEffect(() => {
     if (loadingObjects || !allTargetsUnavailable || !session.proposalId) return
+    if (proposalStatus !== 'open') return
     const id = session.proposalId
-    void api
-      .post('/v1/proposals/{id}/discard', { params: { path: { id } } })
+    void discardProposalOnce(id, { auto: true, status: proposalStatus })
       .catch(() => undefined)
       .finally(() => {
         session.setProposalId(null)
         void queryClient.invalidateQueries({ queryKey: ['proposals'] })
         void queryClient.invalidateQueries({ queryKey: ['proposal'] })
       })
-  }, [allTargetsUnavailable, loadingObjects, queryClient, session, session.proposalId])
+  }, [allTargetsUnavailable, loadingObjects, proposalStatus, queryClient, session, session.proposalId])
   const accept = useMutation({
     mutationFn: (body: { rows: string[]; patches: Record<string, Json> }) =>
       acceptProposal(session.proposalId ?? '', body),

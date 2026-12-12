@@ -553,6 +553,8 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
   height: 32px;
   min-height: 32px;
   max-height: 32px;
@@ -569,7 +571,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   display: flex;
   align-items: center;
   gap: var(--space-0_5);
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   overflow-x: auto;
@@ -774,11 +776,14 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   align-items: center;
   gap: var(--space-0_5);
   flex: 0 1 auto;
-  max-width: min(200px, 38%);
+  flex-shrink: 1;
+  max-width: min(240px, 42%);
   min-width: 0;
   margin-left: var(--space-2);
   margin-right: var(--space-1);
   align-self: center;
+  overflow: hidden;
+  direction: ltr;
 }
 .pane-source-wrap .pane-source {
   margin-left: 0;
@@ -808,10 +813,19 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
 }
 .pane-source-btn {
   cursor: pointer;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  max-width: 100%;
   height: auto;
   padding: 0 var(--space-0_5);
   font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  direction: ltr;
 }
 .pane-source-btn:hover {
   color: var(--text);
