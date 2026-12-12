@@ -1234,6 +1234,8 @@ export function ObjectTable({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (document.querySelector('[role="dialog"]')) return
+      const target = event.target
+      if (target instanceof Element && target.closest('.graph-wrap, [data-testid="graph-full"], canvas[data-testid="graph"]')) return
       if (selected.length === 0 && selectionCount === 0) return
       clearPaintedSelection({ dropObject: true })
     }
