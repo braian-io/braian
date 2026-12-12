@@ -208,6 +208,7 @@ import { openSignedIn } from './session'
 
   async function scrollStandardGridToCell(cell: Locator) {
     await cell.evaluate((cellEl) => {
+      if (!(cellEl instanceof HTMLElement)) return
       const grid = cellEl.closest('.standard-grid')
       if (!(grid instanceof HTMLElement)) return
       const left = cellEl.offsetLeft
