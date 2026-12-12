@@ -2108,23 +2108,19 @@ export function Shell() {
         : { changed: false as const, name: undefined, views: [] as Array<{ id: string; title: string; state: Json; type?: string }> }
     const listed = viewRows(current.views)
     const typedViews = dropUnknownViewTypes(listed)
-    const waitingAgentRuns =
-      typedViews.views.some((view) => view.type === 'agent')
-      && Boolean(userId)
-      && !agentRunList.isSuccess
-      && !agentRunList.isError
-    if (waitingAgentRuns) return
     const key = layoutStorageKey(userId, current.id)
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
     const viewsForHeal = typedViews.views
-    const suppressedAgentViewIds = new Set(
-      (agentRunList.data ?? [])
-        .filter((run) => run.tab_open === false && run.view_id)
-        .map((run) => String(run.view_id)),
-    )
+    const suppressedAgentViewIds = agentRunList.isSuccess
+      ? new Set(
+          (agentRunList.data ?? [])
+            .filter((run) => run.tab_open === false && run.view_id)
+            .map((run) => String(run.view_id)),
+        )
+      : undefined
     const personalAgentHeal: AgentDockHealOptions = {
       allowOrphanAgentDock: false,
       suppressedAgentViewIds,
@@ -2333,7 +2329,7 @@ export function Shell() {
         docRef.current = fallback
         setDoc(fallback)
       })
-  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.isError])
+  }, [workspace.data, defs.data, queryClient, userId, personalGate])
 
   const session: Session = {
     group,
