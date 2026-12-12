@@ -44,19 +44,20 @@ test('demo navigation emits zero stale_view on POST /v1/views', async ({ page })
   await productsPane.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).click()
   await expect(page.getByTestId('trash-table-chrome')).toHaveCount(0)
 
-  await table.getByTestId('quick-filter').fill(SEED_JUICE_PRODUCT_NAME)
-  const row = table.getByTestId('object-row').filter({ hasText: SEED_JUICE_PRODUCT_NAME }).first()
-  await expect(row).toBeVisible({ timeout: 60_000 })
-  const rowId = ((await row.getAttribute('id')) ?? '').replace(/^object-row-/, '')
-  await table.getByTestId('quick-filter').fill('')
   await page.goto(`/?ws=products&view=products&catalog=product&object=${SEED_JUICE_PRODUCT_KEY}`)
   await productsPane.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).click()
-  await expect(table.locator(`#object-row-${rowId}`)).toBeVisible({ timeout: 60_000 })
+  await expect(table).toBeVisible({ timeout: 60_000 })
+  await expect(productsPane.getByTestId('view-source-label')).not.toContainText('Cheese', { timeout: 60_000 })
+  const row = table.getByTestId('object-row').filter({ hasText: SEED_JUICE_PRODUCT_NAME }).first()
+  await expect(row).toBeVisible({ timeout: 60_000 })
 
   const nav = page.locator('nav.tabs')
   for (const name of WORKSPACE_TABS) {
-    await nav.getByRole('button', { name: new RegExp(`^${name.replace(' ', '\\s+')}`) }).click()
-    await expect(nav.getByRole('button', { name: new RegExp(`^${name.replace(' ', '\\s+')}`) })).toHaveClass(/active/, { timeout: 60_000 })
+    const tab = name === 'Data model'
+      ? nav.getByRole('button', { name: /Data model/i })
+      : nav.getByRole('button', { name: new RegExp(`^${name}`) })
+    await tab.click()
+    await expect(tab).toHaveClass(/active/, { timeout: 60_000 })
   }
 
   await expect(page.locator('.pane-tab', { hasText: 'Products' })).toBeVisible({ timeout: 60_000 })
