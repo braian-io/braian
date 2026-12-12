@@ -3,6 +3,32 @@ import type { SavedView } from './type-labels'
 
 const AGENT_DOCK_SHARE = 0.3
 const RIGHT_EDGE_EPS = 1e-3
+const EMPTY_RUN_KEY = '__no_run__'
+
+export function agentRunKey(view: SavedView | undefined): string {
+  return String(view?.state?.run_id ?? '').trim()
+}
+
+function pickAgentView(group: SavedView[], preferId?: string): SavedView {
+  if (preferId) {
+    const hit = group.find((view) => view.id === preferId)
+    if (hit) return hit
+  }
+  return group[0]!
+}
+
+/** How many distinct agent sessions exist in the saved view list. */
+export function distinctAgentRunCount(viewsList: SavedView[], agentIds: Set<string>): number {
+  const keys = new Set<string>()
+  let hasEmpty = false
+  for (const view of viewsList) {
+    if (!agentIds.has(view.id)) continue
+    const key = agentRunKey(view)
+    if (key) keys.add(key)
+    else hasEmpty = true
+  }
+  return keys.size + (hasEmpty ? 1 : 0)
+}
 
 export function agentViewIds(views: SavedView[]): Set<string> {
   return new Set(views.filter((view) => view.type === 'agent').map((view) => view.id))
@@ -59,9 +85,15 @@ export function keepSingleAgentInLayout(layout: Node, agentIds: Set<string>, pre
   return { layout: normalize(next), removed }
 }
 
-/** Keep one agent tab per tab group; extra agent view ids are returned in `removed`. */
-export function dedupeAgentTabsInLayout(layout: Node, agentIds: Set<string>, preferId?: string): { layout: Node; removed: string[] } {
+/** Drop duplicate agent tabs in one tab group (same run_id or duplicate empty runs). */
+export function dedupeAgentTabsInLayout(
+  layout: Node,
+  viewsList: SavedView[],
+  agentIds: Set<string>,
+  preferId?: string,
+): { layout: Node; removed: string[] } {
   if (agentIds.size < 2) return { layout, removed: [] }
+  const viewById = new Map(viewsList.map((view) => [view.id, view]))
   const removed = new Set<string>()
   const visit = (node: Node): Node => {
     if (node.type !== 'tabs') {
@@ -69,26 +101,59 @@ export function dedupeAgentTabsInLayout(layout: Node, agentIds: Set<string>, pre
     }
     const agents = node.views.filter((id) => agentIds.has(id))
     if (agents.length <= 1) return node
-    const keep = (preferId && agents.includes(preferId) ? preferId : agents[0])!
+    const buckets = new Map<string, string[]>()
     for (const id of agents) {
-      if (id !== keep) removed.add(id)
+      const key = agentRunKey(viewById.get(id)) || EMPTY_RUN_KEY
+      const group = buckets.get(key) ?? []
+      group.push(id)
+      buckets.set(key, group)
     }
-    const nextViews = node.views.filter((id) => !removed.has(id))
-    const previousActive = node.views[node.active] ?? keep
-    const activeId = nextViews.includes(previousActive) ? previousActive : keep
-    const active = Math.max(0, nextViews.indexOf(activeId))
+    const keep = new Set<string>()
+    for (const [, ids] of buckets) {
+      if (ids.length === 1) {
+        keep.add(ids[0]!)
+        continue
+      }
+      const viewsInGroup = ids.map((id) => viewById.get(id)).filter((view): view is SavedView => Boolean(view))
+      const winner = preferId && ids.includes(preferId) ? preferId : pickAgentView(viewsInGroup, preferId).id
+      keep.add(winner)
+      for (const id of ids) if (id !== winner) removed.add(id)
+    }
+    const nextViews = node.views.filter((id) => !agentIds.has(id) || keep.has(id))
+    const previousActive = node.views[node.active] ?? [...keep][0]
+    const activeId = nextViews.includes(previousActive) ? previousActive : [...keep][0]
+    const active = Math.max(0, nextViews.indexOf(activeId ?? ''))
     return { type: 'tabs', views: nextViews, active } satisfies TabsNode
   }
   return { layout: normalize(visit(layout)), removed: [...removed] }
 }
 
+/** Drop duplicate agent view records (same run_id, or multiple empty runs). Distinct sessions stay. */
 export function dedupeAgentViews(viewsList: SavedView[], preferId?: string): { views: SavedView[]; removed: string[] } {
   const agents = viewsList.filter((view) => view.type === 'agent')
   if (agents.length <= 1) return { views: viewsList, removed: [] }
-  const keep = (preferId && agents.some((view) => view.id === preferId)
-    ? agents.find((view) => view.id === preferId)
-    : agents[0]) ?? agents[0]
-  const removed = new Set(agents.filter((view) => view.id !== keep.id).map((view) => view.id))
+  const removed = new Set<string>()
+  const byRun = new Map<string, SavedView[]>()
+  const empties: SavedView[] = []
+  for (const agent of agents) {
+    const key = agentRunKey(agent)
+    if (!key) empties.push(agent)
+    else {
+      const group = byRun.get(key) ?? []
+      group.push(agent)
+      byRun.set(key, group)
+    }
+  }
+  for (const [, group] of byRun) {
+    if (group.length <= 1) continue
+    const keep = pickAgentView(group, preferId)
+    for (const view of group) if (view.id !== keep.id) removed.add(view.id)
+  }
+  if (empties.length > 1) {
+    const keep = pickAgentView(empties, preferId)
+    for (const view of empties) if (view.id !== keep.id) removed.add(view.id)
+  }
+  if (removed.size === 0) return { views: viewsList, removed: [] }
   return {
     views: viewsList.filter((view) => !removed.has(view.id)),
     removed: [...removed],
@@ -104,13 +169,15 @@ export function healAgentDockLayout(
   const agentIds = agentViewIds(viewsList)
   let next = base
   let changed = false
-  if (agentIds.size > 1) {
+  if (agentIds.size > 1 && distinctAgentRunCount(viewsList, agentIds) <= 1) {
     const single = keepSingleAgentInLayout(next, agentIds, focus)
     if (single.removed.length > 0) {
       next = single.layout
       changed = true
     }
-    const deduped = dedupeAgentTabsInLayout(next, agentIds, focus)
+  }
+  if (agentIds.size > 1) {
+    const deduped = dedupeAgentTabsInLayout(next, viewsList, agentIds, focus)
     if (deduped.removed.length > 0) {
       next = deduped.layout
       changed = true
