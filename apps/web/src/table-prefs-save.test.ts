@@ -133,6 +133,7 @@ describe('createTablePrefsSaver', () => {
 
     saver.schedule(() => current)
     saver.flush()
+    await tick()
     expect(calls.map((call) => sortOf(call.body))).toEqual(['a_number:asc'])
 
     current = snapshot('a_name__en:desc')
@@ -148,29 +149,25 @@ describe('createTablePrefsSaver', () => {
     expect(errors).toEqual([])
   })
 
-  it('aborts the stale POST when the effect reruns and saves the new sort', async () => {
-    const { calls, writes, post } = heldPost()
+  it('serializes saves and applies the newest updated_at from the server', async () => {
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce({ updated_at: '2026-11-26T08:00:00Z' })
     const errors: unknown[] = []
-    const saver = createTablePrefsSaver(post, { delayMs: 1_000, onError: (reason) => errors.push(reason) })
     let current = snapshot('a_number:asc')
+    const onSaved = vi.fn((_snap, result) => {
+      const updatedAt = (result as { updated_at?: string }).updated_at
+      if (updatedAt) current = { ...current, updatedAt }
+    })
+    const saver = createTablePrefsSaver(post, { delayMs: 1, onError: (reason) => errors.push(reason), onSaved })
 
     saver.schedule(() => current)
     saver.flush()
-    expect(calls).toHaveLength(1)
-
-    saver.cancel()
-    expect(calls[0].signal.aborted).toBe(true)
+    await tick()
     await tick()
 
-    current = snapshot('a_name__en:desc')
-    saver.schedule(() => current)
-    saver.flush()
-    expect(calls.map((call) => sortOf(call.body))).toEqual(['a_number:asc', 'a_name__en:desc'])
-
-    calls[1].resolve()
-    await tick()
-
-    expect(writes).toEqual(['a_name__en:desc'])
+    expect(onSaved).toHaveBeenCalled()
+    expect(current.updatedAt).toBe('2026-11-26T08:00:00Z')
     expect(errors).toEqual([])
   })
 })

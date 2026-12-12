@@ -1,5 +1,6 @@
 import type { Json } from './api'
 import { reportWriteError } from './write-error'
+import { afterPreviousViewSave } from './view-state-save'
 
 export type TablePrefsView = {
   id: string
@@ -35,11 +36,15 @@ export type TablePrefsBody = {
   expected_updated_at?: string | null
 }
 
-export type TablePrefsPost = (body: TablePrefsBody, signal: AbortSignal) => Promise<unknown>
+export type TablePrefsPost = (
+  body: TablePrefsBody,
+  signal: AbortSignal,
+) => Promise<{ updated_at?: string } | unknown>
 
 export type TablePrefsSaverOptions = {
   delayMs?: number
   onError?: (reason: unknown) => void
+  onSaved?: (snapshot: TablePrefsSnapshot, result: unknown) => void
 }
 
 export function tablePrefsBody(snapshot: TablePrefsSnapshot): TablePrefsBody {
@@ -73,7 +78,8 @@ export function createTablePrefsSaver(post: TablePrefsPost, options: TablePrefsS
   const onError = options.onError ?? reportWriteError
   let source: (() => TablePrefsSnapshot) | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
-  let controller: AbortController | null = null
+  let inflight = false
+  let pendingAgain = false
 
   const clearTimer = () => {
     if (timer == null) return
@@ -82,25 +88,29 @@ export function createTablePrefsSaver(post: TablePrefsPost, options: TablePrefsS
   }
 
   const send = () => {
-    if (!source) return
+    if (!source || inflight) {
+      if (source) pendingAgain = true
+      return
+    }
     clearTimer()
-    const body = tablePrefsBody(source())
-    const fingerprint = JSON.stringify(body.state)
-    controller?.abort()
-    const active = new AbortController()
-    controller = active
-    void post(body, active.signal)
-      .then(() => {
-        if (active.signal.aborted) return
-        if (controller === active) controller = null
+    const snapshot = source()
+    const viewId = snapshot.view.id
+    const fingerprint = JSON.stringify(tablePrefsBody(snapshot).state)
+    inflight = true
+    void afterPreviousViewSave(viewId, () => post(tablePrefsBody(snapshot), new AbortController().signal))
+      .then((result) => {
+        options.onSaved?.(snapshot, result)
         const current = source?.()
         if (!current) return
         if (JSON.stringify(tablePrefsBody(current).state) !== fingerprint) send()
       })
-      .catch((reason: unknown) => {
-        if (active.signal.aborted) return
-        if (controller === active) controller = null
-        onError(reason)
+      .catch((reason: unknown) => onError(reason))
+      .finally(() => {
+        inflight = false
+        if (pendingAgain) {
+          pendingAgain = false
+          send()
+        }
       })
   }
 
@@ -115,8 +125,7 @@ export function createTablePrefsSaver(post: TablePrefsPost, options: TablePrefsS
 
   const cancel = () => {
     clearTimer()
-    controller?.abort()
-    controller = null
+    pendingAgain = false
   }
 
   const flush = () => {

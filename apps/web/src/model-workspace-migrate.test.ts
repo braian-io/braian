@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { leaves, splitPair, tabGroup, type Node } from './layout'
 import {
   MODEL_WORKSPACE_VIEW_SPECS,
+  healCatalogsWorkspace,
   healDataModelWorkspace,
   layoutHasMissingViews,
   hasFullModelTemplate,
@@ -248,6 +249,25 @@ describe('dangling Data model layout heal', () => {
     expect(patch.changed).toBe(false)
     expect(patch.layout).toBeUndefined()
     expect(patch.removed).toEqual([])
+  })
+
+  it('resets a catalogs workspace layout to the single catalogs view', () => {
+    const catalogs = 'catalogs-view'
+    const detail = 'product-detail'
+    const views = [
+      { id: catalogs, type: 'catalogs', title: 'Catalogs', state: {} },
+      { id: detail, type: 'object_detail', title: 'Detail', state: {} },
+    ]
+    const layout = {
+      type: 'split',
+      dir: 'horizontal',
+      ratios: [0.6, 0.4],
+      children: [tabGroup([catalogs]), tabGroup([detail])],
+    }
+    const patch = healCatalogsWorkspace({ share_token: 'braian-catalogs' }, views, layout as never)
+    expect(patch.changed).toBe(true)
+    expect(JSON.stringify(patch.layout)).toContain(catalogs)
+    expect(JSON.stringify(patch.layout)).not.toContain(detail)
   })
 
   it('layoutHasMissingViews detects dangling pane ids', () => {

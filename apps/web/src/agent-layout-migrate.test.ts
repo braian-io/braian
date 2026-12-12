@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dockEdge, leaves, splitPair, tabGroup, views } from './layout'
-import { agentViewIds, agentsNeedDockMigration, healAgentDockLayout, migrateAgentsToRightDock } from './agent-layout-migrate'
+import { agentViewIds, agentsNeedDockMigration, dedupeAgentViews, healAgentDockLayout, migrateAgentsToRightDock } from './agent-layout-migrate'
 import type { SavedView } from './type-labels'
 
 const table = 'table'
@@ -14,6 +14,16 @@ const catalog: SavedView[] = [
   { id: agentA, type: 'agent', title: 'Ask', state: {} },
   { id: agentB, type: 'agent', title: 'Ask again', state: {} },
 ]
+
+describe('dedupeAgentViews', () => {
+  it('keeps one agent view record when several are saved', () => {
+    const extra: SavedView = { id: 'agent-c', type: 'agent', title: 'Third', state: {} }
+    const all = [...catalog, extra]
+    const deduped = dedupeAgentViews(all, agentB)
+    expect(deduped.views.filter((view) => view.type === 'agent').map((view) => view.id)).toEqual([agentB])
+    expect(deduped.removed).toEqual(expect.arrayContaining([agentA, 'agent-c']))
+  })
+})
 
 describe('healAgentDockLayout', () => {
   it('moves a legacy agent tab out of the products tab group', () => {
@@ -37,11 +47,17 @@ describe('healAgentDockLayout', () => {
     expect(second.changed).toBe(false)
   })
 
-  it('keeps multiple agent tabs in the same right pane', () => {
+  it('keeps at most one agent tab in a tab group', () => {
     const legacy = tabGroup([table, agentA, agentB], 2)
     const healed = healAgentDockLayout(legacy, catalog, agentB)
-    const agentPane = leaves(healed.layout!).find((leaf) => leaf.views.includes(agentA))
-    expect(agentPane?.views).toEqual([agentA, agentB])
+    const agentPane = leaves(healed.layout!).find((leaf) => leaf.views.includes(agentB))
+    expect(agentPane?.views.filter((id) => id === agentA || id === agentB)).toEqual([agentB])
+  })
+
+  it('collapses multiple agent panes into one tab', () => {
+    const sideBySide = splitPair('horizontal', 0.5, tabGroup([agentA]), tabGroup([agentB]))
+    const healed = healAgentDockLayout(sideBySide, catalog, agentB)
+    expect(views(healed.layout!).filter((id) => id === agentA || id === agentB)).toEqual([agentB])
   })
 
   it('keeps the products pane origin when docking on the right', () => {

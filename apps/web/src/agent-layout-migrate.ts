@@ -1,4 +1,4 @@
-import { activate, agentDockShare, dockEdge, insert, leaves, migrateLayout, normalize, remove, views, type Node } from './layout'
+import { activate, agentDockShare, dockEdge, insert, leaves, migrateLayout, normalize, remove, views, type Node, type TabsNode } from './layout'
 import type { SavedView } from './type-labels'
 
 const AGENT_DOCK_SHARE = 0.3
@@ -47,6 +47,54 @@ export function migrateAgentsToRightDock(layout: Node, agentIds: readonly string
   return normalize(next)
 }
 
+/** One agent pane in the whole layout; extra agent view ids are removed from the tree. */
+export function keepSingleAgentInLayout(layout: Node, agentIds: Set<string>, preferId?: string): { layout: Node; removed: string[] } {
+  if (agentIds.size <= 1) return { layout, removed: [] }
+  const openAgents = views(layout).filter((id) => agentIds.has(id))
+  if (openAgents.length <= 1) return { layout, removed: [] }
+  const keep = (preferId && openAgents.includes(preferId) ? preferId : openAgents[0])!
+  const removed = openAgents.filter((id) => id !== keep)
+  let next = layout
+  for (const id of removed) next = remove(next, id)
+  return { layout: normalize(next), removed }
+}
+
+/** Keep one agent tab per tab group; extra agent view ids are returned in `removed`. */
+export function dedupeAgentTabsInLayout(layout: Node, agentIds: Set<string>, preferId?: string): { layout: Node; removed: string[] } {
+  if (agentIds.size < 2) return { layout, removed: [] }
+  const removed = new Set<string>()
+  const visit = (node: Node): Node => {
+    if (node.type !== 'tabs') {
+      return { ...node, children: node.children.map(visit) }
+    }
+    const agents = node.views.filter((id) => agentIds.has(id))
+    if (agents.length <= 1) return node
+    const keep = (preferId && agents.includes(preferId) ? preferId : agents[0])!
+    for (const id of agents) {
+      if (id !== keep) removed.add(id)
+    }
+    const nextViews = node.views.filter((id) => !removed.has(id))
+    const previousActive = node.views[node.active] ?? keep
+    const activeId = nextViews.includes(previousActive) ? previousActive : keep
+    const active = Math.max(0, nextViews.indexOf(activeId))
+    return { type: 'tabs', views: nextViews, active } satisfies TabsNode
+  }
+  return { layout: normalize(visit(layout)), removed: [...removed] }
+}
+
+export function dedupeAgentViews(viewsList: SavedView[], preferId?: string): { views: SavedView[]; removed: string[] } {
+  const agents = viewsList.filter((view) => view.type === 'agent')
+  if (agents.length <= 1) return { views: viewsList, removed: [] }
+  const keep = (preferId && agents.some((view) => view.id === preferId)
+    ? agents.find((view) => view.id === preferId)
+    : agents[0]) ?? agents[0]
+  const removed = new Set(agents.filter((view) => view.id !== keep.id).map((view) => view.id))
+  return {
+    views: viewsList.filter((view) => !removed.has(view.id)),
+    removed: [...removed],
+  }
+}
+
 export function healAgentDockLayout(
   layout: Node | undefined,
   viewsList: SavedView[],
@@ -54,11 +102,25 @@ export function healAgentDockLayout(
 ): { changed: boolean; layout: Node | undefined } {
   const base = layout ? migrateLayout(layout) : { type: 'tabs' as const, views: [] as string[], active: 0 }
   const agentIds = agentViewIds(viewsList)
-  if (agentIds.size === 0 || !agentsNeedDockMigration(base, agentIds)) {
-    return { changed: false, layout: undefined }
+  let next = base
+  let changed = false
+  if (agentIds.size > 1) {
+    const single = keepSingleAgentInLayout(next, agentIds, focus)
+    if (single.removed.length > 0) {
+      next = single.layout
+      changed = true
+    }
+    const deduped = dedupeAgentTabsInLayout(next, agentIds, focus)
+    if (deduped.removed.length > 0) {
+      next = deduped.layout
+      changed = true
+    }
+  }
+  if (agentIds.size === 0 || !agentsNeedDockMigration(next, agentIds)) {
+    return changed ? { changed: true, layout: next } : { changed: false, layout: undefined }
   }
   return {
     changed: true,
-    layout: migrateAgentsToRightDock(base, [...agentIds], focus),
+    layout: migrateAgentsToRightDock(next, [...agentIds].filter((id) => views(next).includes(id)), focus),
   }
 }

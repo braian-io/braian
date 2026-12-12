@@ -103,6 +103,7 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
   const defs = useQuery({
     queryKey: catalog ? ['definitions', catalog] : ['definitions'],
     queryFn: () => scope(() => api.get('/v1/definitions')),
+    enabled: Boolean(catalog),
     staleTime: 60_000,
   })
   const proposal = useQuery({
