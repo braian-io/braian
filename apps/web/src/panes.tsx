@@ -410,7 +410,8 @@ export function ObjectTable({
     publishSelectionScope(view.id, null)
     selectedRef.current = []
     setSelected([])
-  }, [view.id])
+    if (session.objectId) session.setObjectId(null)
+  }, [view.id, session])
   const rememberRows = (rows: ObjRow[]) => {
     const next = new Map<string, ObjRow>()
     for (const row of rows) if (row.id) next.set(row.id, row)

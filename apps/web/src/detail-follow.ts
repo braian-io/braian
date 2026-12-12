@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { views as layoutViews, type LayoutDoc } from './layout'
-import { readSelection, subscribeUiSelections, uiSelectionVersion, type SelectedObject } from './ui-context'
+import {
+  readMarkedSelection,
+  readSelection,
+  subscribeUiSelections,
+  uiSelectionVersion,
+  type SelectedObject,
+} from './ui-context'
 
 export type DetailFollowDoc = Pick<LayoutDoc, 'layout' | 'focus' | 'zoom'>
 export type DetailFollowView = { id: string; type: string }
@@ -88,7 +94,14 @@ export function useDetailFollow(
     }
     if (seenSelectionVersion.current === selectionVersion) return
     seenSelectionVersion.current = selectionVersion
-    setObjectId((current) => detailForSelection(current, readSelection(activeList)))
+    setObjectId((current) => {
+      const selection = readSelection(activeList)
+      if (selection.length === 0 && current) {
+        const marked = readMarkedSelection()
+        if (marked?.id === current) return current
+      }
+      return detailForSelection(current, selection)
+    })
   }, [selectionVersion, setObjectId])
   return listId
 }

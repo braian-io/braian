@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tabGroup } from './layout'
 import { ObjectDetail } from './panes'
 import { activeListOf, detailForSelection, useDetailFollow, type DetailFollowDoc } from './detail-follow'
-import { publishSelection, resetUiContext } from './ui-context'
+import { publishMarked, publishSelection, resetUiContext } from './ui-context'
 
 const viewList = [
   { id: 'tree', type: 'structure_tree' },
@@ -46,6 +46,7 @@ describe('detail follows the active list', () => {
     const view = render(<Harness current={doc('products')} />)
     await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('old'))
 
+    publishMarked(null)
     publishSelection('products', [])
     await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('empty'))
   })
