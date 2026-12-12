@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable } from './ui'
+import { mainTable, showProducts } from './ui'
 
 async function loginProducts(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   await page.goto('/?ws=products&view=products&catalog=product')
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
+  await showProducts(page)
 }
 
 async function chooseSwedish(page: Page) {
@@ -31,8 +32,8 @@ test('Swedish labels for workspace tabs and History pane', async ({ page }) => {
 test('literal percent search does not return the full catalog', async ({ page }) => {
   test.setTimeout(180_000)
   await loginProducts(page)
+  await expect.poll(async () => mainTable(page).getByTestId('object-row').count(), { timeout: 60_000 }).toBeGreaterThan(10)
   const before = await mainTable(page).getByTestId('object-row').count()
-  expect(before).toBeGreaterThan(10)
   const filter = mainTable(page).getByTestId('quick-filter').first()
   await filter.fill('%')
   await expect.poll(() => mainTable(page).getByTestId('object-row').count(), { timeout: 60_000 }).toBe(0)
