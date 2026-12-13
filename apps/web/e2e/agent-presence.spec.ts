@@ -1,10 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { agentPaneTab, agentSessionView, agentTitleStubHint, expectToastClearsLists, mainTable, resetProductsLayout, setTheme, showProducts } from './ui'
+import { agentPaneTab, agentSessionView, agentTitleStubHint, expectToastClearsLists, mainTable, openAgentE2eSession, resetProductsLayout, setTheme, showProducts } from './ui'
 
 async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
+  await openAgentE2eSession(page)
   await showProducts(page)
 }
 

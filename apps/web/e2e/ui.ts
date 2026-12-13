@@ -121,6 +121,12 @@ export async function openLayoutSensitiveSession(page: Page) {
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
 }
 
+/** Agent chat specs: same as layout-sensitive session, then workspace chrome is ready. */
+export async function openAgentE2eSession(page: Page) {
+  await openLayoutSensitiveSession(page)
+  await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
+}
+
 /** Panes that host a Products (or named type) object table — not dock tabs. */
 export function productsTablePanes(page: Page, title = 'Products'): Locator {
   return page.locator('section.pane').filter({

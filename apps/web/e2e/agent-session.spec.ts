@@ -1,10 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { agentSessionView, expectToastClearsLists, mainTable, paneWithTab, setTheme } from './ui'
+import { agentSessionView, expectToastClearsLists, mainTable, openAgentE2eSession, paneWithTab, setTheme } from './ui'
 
 async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
+  await openAgentE2eSession(page)
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   const row = mainTable(page).getByTestId('object-row').first()
   const shown = await row.waitFor({ state: 'visible', timeout: 8_000 }).then(() => true).catch(() => false)

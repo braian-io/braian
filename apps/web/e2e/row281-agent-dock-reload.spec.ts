@@ -1,13 +1,11 @@
 // Row 281: tree/catalog pin must survive reload with the agent dock already open.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { closeAllAgentTabs, mainTable, paneWithTab } from './ui'
+import { closeAllAgentTabs, mainTable, openAgentE2eSession, paneWithTab } from './ui'
 
 type Box = { x: number; y: number; width: number; height: number }
 
 async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
+  await openAgentE2eSession(page)
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   const productsTab = page.locator('.pane-tab[data-view-type="object_table"]').filter({ hasText: /^Products/ }).first()
   if (await productsTab.count()) await productsTab.click()
