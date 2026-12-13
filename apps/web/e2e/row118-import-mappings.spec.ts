@@ -160,6 +160,7 @@ async function openImportMappingsTable(page: Page) {
   expect(response.ok()).toBeTruthy()
   const table = page.getByTestId('import-mappings')
   await expect(table).toBeVisible()
+  await waitForLayoutReady(page)
   return table
 }
 
