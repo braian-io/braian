@@ -2134,8 +2134,13 @@ export function Shell() {
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
     const plannedAgent = planTypeWorkspaceAgentView(current, typedViews.views)
-    const forceDockAgentViewIds = plannedAgent.create.length > 0
-      ? new Set(plannedAgent.create.map((row) => row.id))
+    const tabOpenAgentViewIds = agentRunList.isSuccess
+      ? (agentRunList.data ?? [])
+          .filter((run) => run.tab_open === true && run.view_id)
+          .map((run) => String(run.view_id))
+      : []
+    const forceDockAgentViewIds = plannedAgent.create.length > 0 || tabOpenAgentViewIds.length > 0
+      ? new Set([...plannedAgent.create.map((row) => row.id), ...tabOpenAgentViewIds])
       : undefined
     const viewsForHeal = withPlannedAgentViews(typedViews.views, plannedAgent.create)
     const suppressedAgentViewIds = agentRunList.isSuccess

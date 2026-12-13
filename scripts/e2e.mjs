@@ -179,6 +179,7 @@ const specs = [
   'e2e/click-test-k1-retest-round3.spec.ts',
   'e2e/click-test-k1-retest-round4-views-stale.spec.ts',
   'e2e/retest-round5-missing-agent-tab.spec.ts',
+  'e2e/retest-round6-pr501-agent-tab.spec.ts',
   'e2e/click-test-k6-k10.spec.ts',
   'e2e/row211-new-from-template.spec.ts',
   'e2e/row213-open-view.spec.ts',
