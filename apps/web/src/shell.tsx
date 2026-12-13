@@ -115,6 +115,7 @@ import {
 } from './active-workspace'
 import {
   healAgentDockLayout,
+  personalAgentDockHealOptions,
   planTypeWorkspaceAgentView,
   withPlannedAgentViews,
   type AgentDockHealOptions,
@@ -1575,19 +1576,23 @@ export function Shell() {
     const canonical = canonicalDoc(current)
     const local = readLayoutStore(key)
     const listed = viewRows(current.views)
-    const agentViewIds = new Set(listed.filter((view) => view.type === 'agent').map((view) => view.id))
+    const typedListed = dropUnknownViewTypes(listed).views
     const provisional = local ? migrateDoc(local.document) : canonical
-    const layoutHasAgentTab =
-      agentViewIds.size > 0
-      && layoutViews(migrateLayout(provisional.layout)).some((id) => agentViewIds.has(id))
-    if (layoutHasAgentTab && !agentRunList.isSuccess) {
-      healPendingFor.current = current.id
-      setLayoutHealPending(true)
-      docRef.current = null
-      setDoc(null)
-      return
+    if (loadedFor.current === stamp) {
+      const reopenHeal = personalAgentDockHealOptions(
+        current,
+        typedListed,
+        provisional.layout,
+        agentRunList.isSuccess ? agentRunList.data : undefined,
+        Boolean(local),
+      )
+      const retry =
+        agentRunList.isSuccess
+        && layoutHealNeeded(current, listed, provisional.layout, provisional.focus, reopenHeal)
+      if (!retry) return
+      loadedFor.current = ''
+      migratedRef.current.delete(current.id)
     }
-    if (loadedFor.current === stamp) return
     loadedFor.current = stamp
     canonicalRef.current = canonical.layout
     sharedLayoutDirtyRef.current = false
@@ -1600,19 +1605,19 @@ export function Shell() {
   // Paint local or the shared layout first. A dangling or incomplete model
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
-    const suppressedAgentViewIds = agentRunList.isSuccess
-      ? new Set(
-          (agentRunList.data ?? [])
-            .filter((run) => run.tab_open === false && run.view_id)
-            .map((run) => String(run.view_id)),
-        )
-      : undefined
+    const loadAgentHeal = personalAgentDockHealOptions(
+      current,
+      typedListed,
+      provisional.layout,
+      agentRunList.isSuccess ? agentRunList.data : undefined,
+      Boolean(local),
+    )
     const holdForHeal = layoutHealNeeded(
       current,
       listed,
       provisional.layout,
       provisional.focus,
-      { allowOrphanAgentDock: false, suppressedAgentViewIds },
+      loadAgentHeal,
     )
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
@@ -1643,18 +1648,17 @@ export function Shell() {
         }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
-        const inlineSuppressed = agentRunList.isSuccess
-          ? new Set(
-              (agentRunList.data ?? [])
-                .filter((run) => run.tab_open === false && run.view_id)
-                .map((run) => String(run.view_id)),
-            )
-          : undefined
         const inlineHeal = healLayoutDocument(
           current,
           listed,
           { layout: next.layout, focus: next.focus },
-          { allowOrphanAgentDock: false, suppressedAgentViewIds: inlineSuppressed },
+          personalAgentDockHealOptions(
+            current,
+            dropUnknownViewTypes(listed).views,
+            next.layout,
+            agentRunList.isSuccess ? agentRunList.data : undefined,
+            Boolean(server.document) || Boolean(fresh),
+          ),
         )
         if (inlineHeal.changed) {
           next = {
@@ -1666,7 +1670,14 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout, next.focus, { allowOrphanAgentDock: false, suppressedAgentViewIds: inlineSuppressed })) {
+        const afterStateHeal = personalAgentDockHealOptions(
+          current,
+          dropUnknownViewTypes(listed).views,
+          next.layout,
+          agentRunList.isSuccess ? agentRunList.data : undefined,
+          Boolean(server.document) || Boolean(fresh),
+        )
+        if (layoutHealNeeded(current, listed, next.layout, next.focus, afterStateHeal)) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
@@ -2165,40 +2176,18 @@ export function Shell() {
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
     const plannedAgent = planTypeWorkspaceAgentView(current, typedViews.views)
-    const tabOpenAgentViewIds = agentRunList.isSuccess
-      ? (agentRunList.data ?? [])
-          .filter((run) => run.tab_open === true && run.view_id)
-          .map((run) => String(run.view_id))
-      : []
-    const paintedLayoutBeforeHeal = paintedDoc ? migrateLayout(paintedDoc.layout) : undefined
-    const paintedAgentOpen =
-      paintedLayoutBeforeHeal && agentRunList.isSuccess
-        ? layoutViews(paintedLayoutBeforeHeal).filter((id) => typedViews.views.some((view) => view.id === id && view.type === 'agent'))
-        : undefined
-    const workspaceAgentIds = new Set(typedViews.views.filter((view) => view.type === 'agent').map((view) => view.id))
-    const tabOpenForceDock =
-      serverHasPersonal && paintedDoc && (paintedAgentOpen?.length ?? 0) === 0
-        ? tabOpenAgentViewIds.filter((id) => workspaceAgentIds.has(id))
-        : []
-    const forceDockIds = [...plannedAgent.create.map((row) => row.id), ...tabOpenForceDock]
-    const forceDockAgentViewIds = forceDockIds.length > 0 ? new Set(forceDockIds) : undefined
     const viewsForHeal = withPlannedAgentViews(typedViews.views, plannedAgent.create)
-    const suppressedAgentViewIds = agentRunList.isSuccess
-      ? new Set(
-          (agentRunList.data ?? [])
-            .filter((run) => run.tab_open === false && run.view_id)
-            .map((run) => String(run.view_id)),
-        )
-      : undefined
-    const personalAgentHeal: AgentDockHealOptions = {
-      allowOrphanAgentDock: false,
-      suppressedAgentViewIds,
-      forceDockAgentViewIds,
-    }
+    const personalAgentHeal = personalAgentDockHealOptions(
+      current,
+      typedViews.views,
+      paintedDoc?.layout,
+      agentRunList.data,
+      serverHasPersonal,
+    )
     const sharedAgentHeal: AgentDockHealOptions = {
       allowOrphanAgentDock: !isTypeWorkspace(current.share_token),
-      suppressedAgentViewIds,
-      forceDockAgentViewIds,
+      suppressedAgentViewIds: personalAgentHeal.suppressedAgentViewIds,
+      forceDockAgentViewIds: personalAgentHeal.forceDockAgentViewIds,
     }
     let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
@@ -2267,14 +2256,27 @@ export function Shell() {
       create: [...(modelPatch.create ?? []), ...plannedAgent.create],
       layout,
     }
-    migratedRef.current.add(current.id)
     if (!patch.changed) {
+      const painted = paintedDoc ?? { layout: migrateLayout(current.layout), id: current.id, title: current.name }
+      if (
+        !layoutHealNeeded(
+          current,
+          viewsForHeal,
+          painted.layout,
+          paintedFocus,
+          personalAgentHeal,
+        )
+      ) {
+        migratedRef.current.add(current.id)
+      }
       if (healPendingFor.current === current.id) {
         healPendingFor.current = null
         setLayoutHealPending(false)
       }
       return
     }
+    if (migratedRef.current.has(current.id)) return
+    migratedRef.current.add(current.id)
     healPendingFor.current = current.id
     setLayoutHealPending(true)
     const buildAgentCreates = async (creates: AgentViewCreate[]): Promise<AgentViewCreate[]> => {

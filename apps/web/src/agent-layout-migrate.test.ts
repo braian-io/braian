@@ -6,6 +6,7 @@ import {
   dedupeAgentViews,
   healAgentDockLayout,
   migrateAgentsToRightDock,
+  personalAgentDockHealOptions,
   planTypeWorkspaceAgentView,
   withPlannedAgentViews,
 } from './agent-layout-migrate'
@@ -128,6 +129,27 @@ describe('healAgentDockLayout', () => {
     })
     expect(healed.changed).toBe(true)
     expect(views(healed.layout!).filter((id) => id === 'agent-new')).toEqual(['agent-new'])
+  })
+
+  it('personalAgentDockHealOptions force-docks tab_open views with no Agent tab open', () => {
+    const seeded = 'agent-seeded'
+    const runs = [
+      { id: 'run-1', tab_open: true, view_id: seeded, workspace_id: 'ws-1', title: 't', status: 'idle' as const },
+    ]
+    const viewsList: SavedView[] = [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+      { id: seeded, type: 'agent', title: 'Agent', state: { run_id: 'run-1' } },
+    ]
+    const opts = personalAgentDockHealOptions(
+      { share_token: 'braian-type-product' },
+      viewsList,
+      tabGroup([table]),
+      runs,
+      true,
+    )
+    expect(opts.forceDockAgentViewIds?.has(seeded)).toBe(true)
+    const healed = healAgentDockLayout(tabGroup([table]), viewsList, table, opts)
+    expect(views(healed.layout!).filter((id) => id === seeded)).toEqual([seeded])
   })
 
   it('docks an existing agent when tab_open forces dock on a personal layout', () => {

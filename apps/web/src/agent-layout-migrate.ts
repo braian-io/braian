@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import type { AgentRunSummary } from './agent-runs'
 import { activate, agentDockShare, dockEdge, insert, leaves, migrateLayout, normalize, remove, views, type Node, type TabsNode } from './layout'
 import type { SavedView } from './type-labels'
 import { isTypeWorkspace } from './type-workspaces'
@@ -200,6 +201,41 @@ export type AgentDockHealOptions = {
   suppressedAgentViewIds?: ReadonlySet<string>
   /** Newly planned agent views must dock even when allowOrphanAgentDock is false. */
   forceDockAgentViewIds?: ReadonlySet<string>
+}
+
+/** Personal layout heal: respect tab_open false, force-dock tab_open true when no Agent tab is open. */
+export function personalAgentDockHealOptions(
+  workspace: { share_token?: string | null },
+  viewsList: SavedView[],
+  layout: Node | undefined,
+  agentRuns: readonly AgentRunSummary[] | undefined,
+  treatAsPersonal: boolean,
+): AgentDockHealOptions {
+  const planned = planTypeWorkspaceAgentView(workspace, viewsList)
+  const workspaceAgentIds = new Set(viewsList.filter((view) => view.type === 'agent').map((view) => view.id))
+  const openAgentInLayout = layout
+    ? views(migrateLayout(layout)).filter((id) => workspaceAgentIds.has(id))
+    : []
+  const tabOpenForceDock =
+    treatAsPersonal && openAgentInLayout.length === 0
+      ? (agentRuns ?? [])
+          .filter((run) => run.tab_open === true && run.view_id)
+          .map((run) => String(run.view_id))
+          .filter((id) => workspaceAgentIds.has(id))
+      : []
+  const forceDockIds = [...planned.create.map((row) => row.id), ...tabOpenForceDock]
+  const suppressed = agentRuns
+    ? new Set(
+        agentRuns
+          .filter((run) => run.tab_open === false && run.view_id)
+          .map((run) => String(run.view_id)),
+      )
+    : undefined
+  return {
+    allowOrphanAgentDock: false,
+    suppressedAgentViewIds: suppressed,
+    forceDockAgentViewIds: forceDockIds.length > 0 ? new Set(forceDockIds) : undefined,
+  }
 }
 
 export function healAgentDockLayout(
