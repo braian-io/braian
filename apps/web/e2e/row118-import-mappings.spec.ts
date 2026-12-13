@@ -3,7 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { MASTER_CATALOG_ID } from './catalog-products-fixture'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
-import { ensureNoAgentTabs } from './ui'
+import { ensureNoAgentTabs, waitForLayoutReady } from './ui'
 
 const OTHER_EDITOR = {
   email: 'e2e-import-other@braian.local',
@@ -61,6 +61,7 @@ const csv = {
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
+  await waitForLayoutReady(page)
   await ensureNoAgentTabs(page)
 }
 
@@ -198,7 +199,11 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   await expect(table).toContainText('Updated')
   const row = table.locator('.standard-grid-row').filter({ hasText: name })
   await expect(row).toBeVisible()
-  await row.locator('[data-column="name"]').dblclick()
+  await waitForLayoutReady(page)
+  await ensureNoAgentTabs(page)
+  const nameCell = row.locator('[data-column="name"]')
+  await nameCell.scrollIntoViewIfNeeded()
+  await nameCell.dblclick({ timeout: 60_000 })
   const editor = page.getByTestId('standard-cell-editor')
   await expect(editor).toBeVisible()
   await editor.fill(renamed)

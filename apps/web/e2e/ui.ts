@@ -79,6 +79,12 @@ export async function ensureNoAgentTabs(page: Page, timeout = 30_000) {
   }, { timeout }).toBe(0)
 }
 
+/** Type-workspace agent heal blocks the dock until migration finishes. */
+export async function waitForLayoutReady(page: Page, timeout = 120_000) {
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout })
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout })
+}
+
 const PRODUCTS_SHARE_TOKEN = 'braian-type-product'
 
 /** Panes that host a Products (or named type) object table — not dock tabs. */
