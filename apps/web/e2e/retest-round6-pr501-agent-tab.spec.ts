@@ -164,13 +164,22 @@ test.describe('retest round 6 PR-501 agent tab heal', () => {
       await page.reload()
       await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
       await openWorkspaceTab(page, own.name)
+      await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
       await expect.poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] }).toBe(1)
+      await page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT'
+          && new URL(response.url()).pathname.includes('/state')
+          && response.ok(),
+        { timeout: 60_000 },
+      ).catch(() => undefined)
       const agentTab = page.locator('.pane-tab[data-view-type="agent"]').first()
       await agentTab.click()
       await expect(page.getByTestId('agent-view')).toBeVisible({ timeout: 30_000 })
 
       await page.reload()
       await openWorkspaceTab(page, own.name)
+      await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
       await expect.poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] }).toBe(1)
 
       const tabToClose = page.locator('.pane-tab[data-view-type="agent"]').first()
@@ -182,6 +191,7 @@ test.describe('retest round 6 PR-501 agent tab heal', () => {
 
       await page.reload()
       await openWorkspaceTab(page, own.name)
+      await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
       await expect.poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] }).toBe(0)
 
       expect(errors.bad, `no 4xx/5xx on /v1 during heal: ${JSON.stringify(errors.bad)}`).toEqual([])
