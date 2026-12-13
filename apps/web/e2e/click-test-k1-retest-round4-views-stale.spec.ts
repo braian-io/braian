@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 import { SEED_JUICE_PRODUCT_KEY, SEED_JUICE_PRODUCT_NAME } from './seed-product-names'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
+import { ensureNoAgentTabs, mainTable, paneWithTab, waitForLayoutReady } from './ui'
 
 const WORKSPACE_TABS = ['Items', 'Data model', 'Catalogs', 'Review', 'Products'] as const
 
@@ -19,7 +19,8 @@ async function loginProducts(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   await page.goto('/?ws=products&view=products&catalog=product')
-  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  await waitForLayoutReady(page)
+  await ensureNoAgentTabs(page)
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
@@ -61,7 +62,11 @@ test('demo navigation emits zero stale_view on POST /v1/views', async ({ page })
   }
 
   const productsPaneAfter = paneWithTab(page, 'Products')
-  await mainTable(page).click({ position: { x: 24, y: 24 } })
+  await waitForLayoutReady(page)
+  await ensureNoAgentTabs(page)
+  const tableAfter = mainTable(page)
+  await expect(tableAfter).toBeVisible({ timeout: 60_000 })
+  await tableAfter.click({ position: { x: 24, y: 24 } })
   const focus = await page.getByTestId('dock').getAttribute('data-focus')
   expect(focus).toBeTruthy()
   const maximize = page.locator(`[data-pane="${focus}"]`).getByTestId('pane-maximize')

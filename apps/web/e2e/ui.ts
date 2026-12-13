@@ -156,6 +156,7 @@ export function demoWorkspaceName(tableTitle: string): string {
 export async function openDemoWorkspace(page: Page, tableTitle: string) {
   const workspace = demoWorkspaceName(tableTitle)
   await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  await waitForLayoutReady(page)
   await ensureNoAgentTabs(page).catch(() => undefined)
 }
 
