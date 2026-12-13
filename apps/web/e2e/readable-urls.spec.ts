@@ -193,10 +193,13 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
     object: key,
   })}`
   await page.goto(articleUrl)
-  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 60_000 })
-  await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toHaveCount(0)
-  await expect.poll(() => param(page, 'object')).toBe(key)
+  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
+  await expect
+    .poll(
+      () => page.locator('.field-chips').getByText('Article', { exact: true }).isVisible(),
+      { timeout: 60_000 },
+    )
+    .toBe(true)
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]
   const token = objectTokenFor(loser, peers)

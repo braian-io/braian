@@ -63,6 +63,11 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** Canonical Products gained a seeded Agent view; user template copies do not. */
+function comparableViewTypes(views: Array<{ type: string }>) {
+  return views.map((view) => view.type).filter((type) => type !== 'agent').sort()
+}
+
 async function chooseTemplate(page: Page, palette: Locator, name: string) {
   await palette.getByTestId('palette-input').fill(name)
   const option = palette.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}`) })
@@ -109,9 +114,7 @@ test('New from template on Products creates uniquely named copies and leaves the
     expect(after.filter((row) => row.share_token === PRODUCTS_TOKEN)).toHaveLength(1)
 
     const copy2Detail = await getWorkspace(page, copy2!.id)
-    expect(copy2Detail.views.map((view) => view.type).sort()).toEqual(
-      originalBefore.views.map((view) => view.type).sort(),
-    )
+    expect(comparableViewTypes(copy2Detail.views)).toEqual(comparableViewTypes(originalBefore.views))
 
     const second = await openNewFromTemplate(page)
     await chooseTemplate(page, second, 'Products')

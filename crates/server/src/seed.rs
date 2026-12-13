@@ -877,7 +877,10 @@ async fn ensure_seeded_type_workspace_agent_views(
         let workspace_id = Uuid::parse_str(workspace)?;
         let view_id = Uuid::parse_str(view)?;
         let run_id = Uuid::parse_str(run)?;
-        let mut state = store.view_state(view_id).await?.unwrap_or_else(|| json!({}));
+        let mut state = store
+            .view_state(view_id)
+            .await?
+            .unwrap_or_else(|| json!({}));
         let linked = state
             .get("run_id")
             .and_then(Value::as_str)
