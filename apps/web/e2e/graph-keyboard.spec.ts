@@ -2,8 +2,7 @@
 // Merged so these cases share one database reseed. Each block is the former spec.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { openSignedIn } from './session'
-import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
+import { mainTable, openDemoWorkspace, openLayoutSensitiveSession, paneWithTab, setTheme } from './ui'
 
 {
   // Former e2e/graph.spec.ts
@@ -13,7 +12,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await page.addInitScript(() => {
       localStorage.setItem('braian.theme', JSON.stringify('dark'))
     })
-    await openSignedIn(page)
+    await openLayoutSensitiveSession(page)
     await expect(mainTable(page)).toBeVisible()
   }
   
@@ -280,8 +279,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
   }
   
   async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await openLayoutSensitiveSession(page)
   }
   
   async function applyLayout(page: Page, layout: LayoutNode, workspaceName: string) {
@@ -572,7 +570,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await page.addInitScript(() => {
       localStorage.setItem('braian.theme', JSON.stringify('dark'))
     })
-    await openSignedIn(page)
+    await openLayoutSensitiveSession(page)
     await expect(mainTable(page)).toBeVisible()
   }
   

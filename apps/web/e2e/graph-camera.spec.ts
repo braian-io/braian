@@ -4,8 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openSignedIn } from './session'
-import { openDemoWorkspace, paneWithTab } from './ui'
+import { openDemoWorkspace, openLayoutSensitiveSession, paneWithTab } from './ui'
 
 {
   // Former e2e/row128f-graph-camera.spec.ts
@@ -49,8 +48,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   ])
   
   async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await openLayoutSensitiveSession(page)
   }
   
   async function applyLayout(page: Page, layout: LayoutNode, workspaceName = 'Products') {
@@ -868,8 +866,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   ])
   
   async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await openLayoutSensitiveSession(page)
   }
   
   async function applyLayout(page: Page, layout: LayoutNode, workspaceName = 'Products') {
@@ -1506,8 +1503,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   }
   
   async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await openLayoutSensitiveSession(page)
   }
   
   async function applyLayout(page: Page, layout: LayoutNode, workspaceName = 'Products') {
@@ -2103,8 +2099,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
   }
   
   async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await openLayoutSensitiveSession(page)
   }
   
   async function resolveWorkspace(page: Page, workspaceName: string): Promise<Workspace> {

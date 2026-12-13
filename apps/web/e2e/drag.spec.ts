@@ -1,7 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
 import { saveAttributeTableDraft } from './allowed-trees-table-draft'
-import { mainTable } from './ui'
+import { mainTable, openLayoutSensitiveSession } from './ui'
 
 type Workspace = {
   id: string
@@ -13,7 +12,7 @@ type Workspace = {
 }
 
 async function login(page: Page) {
-  await openSignedIn(page)
+  await openLayoutSensitiveSession(page)
   await expect(mainTable(page).getByTestId('object-row').first()).toBeVisible()
 }
 

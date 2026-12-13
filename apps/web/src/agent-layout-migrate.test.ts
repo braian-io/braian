@@ -144,6 +144,21 @@ describe('healAgentDockLayout', () => {
     expect(views(healed.layout!).filter((id) => id === seeded)).toEqual([seeded])
   })
 
+  it('removes user-closed agent tabs from a saved layout', () => {
+    const closed = 'agent-closed'
+    const viewsList: SavedView[] = [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+      { id: closed, type: 'agent', title: 'Agent', state: { run_id: 'run-1' } },
+    ]
+    const withAgent = dockEdge(tabGroup([table]), closed, 'right', 0.3)
+    const healed = healAgentDockLayout(withAgent, viewsList, table, {
+      allowOrphanAgentDock: true,
+      suppressedAgentViewIds: new Set([closed]),
+    })
+    expect(healed.changed).toBe(true)
+    expect(views(healed.layout!).filter((id) => id === closed)).toEqual([])
+  })
+
   it('does not re-dock a user-closed agent when personal heal blocks orphan dock', () => {
     const closed = 'agent-closed'
     const viewsList: SavedView[] = [

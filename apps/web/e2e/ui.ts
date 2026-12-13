@@ -71,6 +71,29 @@ export async function closeAllAgentTabs(page: Page) {
 
 const PRODUCTS_SHARE_TOKEN = 'braian-type-product'
 
+/** Canonical demo compose runs seeded for type workspaces (PR #501 ids). */
+const SEEDED_TYPE_AGENT_RUNS = [
+  '018f2000-0000-7000-8000-00000000030c',
+  '018f2000-0000-7000-8000-00000000050c',
+  '018f2000-0000-7000-8000-00000000070c',
+] as const
+
+/** Mark seeded type-workspace Agent tabs user-closed so layout specs see full-width Products. */
+export async function markSeededTypeWorkspaceAgentsClosed(page: Page) {
+  for (const runId of SEEDED_TYPE_AGENT_RUNS) {
+    await page.request.patch(`/v1/agent/runs/${runId}`, { data: { tab_open: false } })
+  }
+}
+
+/** Login helper for layout-sensitive specs that assume no docked Agent column. */
+export async function openLayoutSensitiveSession(page: Page) {
+  const { openSignedIn } = await import('./session')
+  await openSignedIn(page)
+  await markSeededTypeWorkspaceAgentsClosed(page)
+  await page.reload()
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+}
+
 /** Panes that host a Products (or named type) object table — not dock tabs. */
 export function productsTablePanes(page: Page, title = 'Products'): Locator {
   return page.locator('section.pane').filter({

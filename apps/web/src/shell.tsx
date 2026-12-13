@@ -106,7 +106,7 @@ import { LinkDropHost } from './link-drop'
 import { HelpDialog } from './help-dialog'
 import { registerModelCommandRunners } from './model-commands'
 import { createWorkspaceFromTemplate, typeWorkspaceTemplate, workspaceTemplates } from './templates'
-import { missingTypeWorkspaces, orderWorkspaces, typeKeyFromShare, typeShareToken } from './type-workspaces'
+import { isTypeWorkspace, missingTypeWorkspaces, orderWorkspaces, typeKeyFromShare, typeShareToken } from './type-workspaces'
 import {
   openWorkspaceAfterRefetch,
   readActiveWorkspaceId,
@@ -2139,9 +2139,15 @@ export function Shell() {
           .filter((run) => run.tab_open === true && run.view_id)
           .map((run) => String(run.view_id))
       : []
-    const forceDockAgentViewIds = plannedAgent.create.length > 0 || tabOpenAgentViewIds.length > 0
-      ? new Set([...plannedAgent.create.map((row) => row.id), ...tabOpenAgentViewIds])
-      : undefined
+    const paintedLayoutBeforeHeal = paintedDoc ? migrateLayout(paintedDoc.layout) : undefined
+    const paintedAgentOpen =
+      paintedLayoutBeforeHeal && agentRunList.isSuccess
+        ? layoutViews(paintedLayoutBeforeHeal).filter((id) => typedViews.views.some((view) => view.id === id && view.type === 'agent'))
+        : undefined
+    const tabOpenForceDock =
+      serverHasPersonal && paintedDoc && (paintedAgentOpen?.length ?? 0) === 0 ? tabOpenAgentViewIds : []
+    const forceDockIds = [...plannedAgent.create.map((row) => row.id), ...tabOpenForceDock]
+    const forceDockAgentViewIds = forceDockIds.length > 0 ? new Set(forceDockIds) : undefined
     const viewsForHeal = withPlannedAgentViews(typedViews.views, plannedAgent.create)
     const suppressedAgentViewIds = agentRunList.isSuccess
       ? new Set(
@@ -2156,7 +2162,7 @@ export function Shell() {
       forceDockAgentViewIds,
     }
     const sharedAgentHeal: AgentDockHealOptions = {
-      allowOrphanAgentDock: true,
+      allowOrphanAgentDock: !isTypeWorkspace(current.share_token),
       suppressedAgentViewIds,
       forceDockAgentViewIds,
     }

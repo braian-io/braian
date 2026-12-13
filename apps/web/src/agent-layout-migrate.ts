@@ -212,6 +212,15 @@ export function healAgentDockLayout(
   const agentIds = agentViewIds(viewsList)
   let next = base
   let changed = false
+  const suppressed = options?.suppressedAgentViewIds
+  if (suppressed && suppressed.size > 0) {
+    for (const id of suppressed) {
+      if (!views(next).includes(id)) continue
+      next = remove(next, id)
+      changed = true
+    }
+    next = normalize(next)
+  }
   if (agentIds.size > 1) {
     const single = keepSingleAgentInLayout(next, agentIds, focus)
     if (single.removed.length > 0) {
