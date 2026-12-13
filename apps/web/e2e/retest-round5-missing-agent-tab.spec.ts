@@ -1,69 +1,90 @@
-// QA retest round 5: Products workspace persisted with zero agent views and tabs.
+// QA retest round 5: type workspace with zero agent views/tabs heals to one Agent tab.
 import { expect, test, type Page, type Response } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab, productsTablePanes } from './ui'
 
-const PRODUCT_SHARE = 'braian-type-product'
+const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
+const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
 
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
 }
 
-async function productsWorkspaceId(page: Page): Promise<string> {
-  const listed = await page.request.get('/v1/workspaces')
-  expect(listed.ok()).toBeTruthy()
-  const body = (await listed.json()) as {
-    workspaces: Array<{ id: string; name: string; share_token?: string | null }>
+/** Minimal Products-shaped type workspace with no agent view (post-PR-499 corruption). */
+async function createTypeWorkspaceWithoutAgent(page: Page) {
+  const workspaceId = crypto.randomUUID()
+  const slug = workspaceId.slice(0, 8)
+  const name = `Round5 heal ${slug}`
+  const shareToken = `braian-type-product-round5-${slug}`
+  const views = Array.from({ length: 8 }, () => crypto.randomUUID())
+  const [tree, selections, main, peer, detail, graph, history, attributes] = views
+  const layout = {
+    type: 'split',
+    dir: 'horizontal',
+    ratios: [0.22, 0.78],
+    children: [
+      { type: 'tabs', views: [tree, selections], active: 0 },
+      {
+        type: 'split',
+        dir: 'horizontal',
+        ratios: [0.5, 0.5],
+        children: [
+          { type: 'tabs', views: [main], active: 0 },
+          {
+            type: 'split',
+            dir: 'horizontal',
+            ratios: [0.5, 0.5],
+            children: [
+              { type: 'tabs', views: [peer], active: 0 },
+              { type: 'tabs', views: [detail, graph, history, attributes], active: 0 },
+            ],
+          },
+        ],
+      },
+    ],
   }
-  const hit = body.workspaces.find((row) => row.share_token === PRODUCT_SHARE || row.name === 'Products')
-  if (!hit) throw new Error('missing canonical Products workspace')
-  return hit.id
-}
-
-/** Drop agent views and strip agent tabs from layout, matching demo after PR #499. */
-async function persistProductsWithoutAgent(page: Page, workspaceId: string) {
-  const workspace = await page.request.get(`/v1/workspaces/${workspaceId}`)
-  expect(workspace.ok()).toBeTruthy()
-  const body = (await workspace.json()) as {
-    views?: Array<{ id: string; type: string }>
-    layout?: { type: string; views?: string[]; children?: unknown[] }
-  }
-  const toDelete = (body.views ?? []).filter((view) => view.type === 'agent').map((view) => view.id)
-  for (const id of toDelete) {
-    const deleted = await page.request.delete(`/v1/views/${id}`)
-    expect(deleted.ok() || deleted.status() === 404, `delete agent view ${deleted.status()}`).toBeTruthy()
-  }
-  const stripAgents = (node: typeof body.layout): typeof body.layout => {
-    if (!node || typeof node !== 'object') return node
-    if (node.type === 'tabs' && Array.isArray(node.views)) {
-      return { ...node, views: node.views.filter((id) => !toDelete.includes(id)) }
-    }
-    if (Array.isArray(node.children)) {
-      return { ...node, children: node.children.map((child) => stripAgents(child as typeof body.layout)) }
-    }
-    return node
-  }
-  const layout = stripAgents(body.layout)
-  const saved = await page.request.post('/v1/workspaces', {
-    data: {
-      id: workspaceId,
-      name: 'Products',
-      locked: true,
-      share_token: PRODUCT_SHARE,
-      layout,
-    },
+  const columns = ['number', 'name', 'type', 'status']
+  const created = await page.request.post('/v1/workspaces', {
+    data: { id: workspaceId, name, locked: false, share_token: shareToken, layout },
   })
-  expect(saved.ok(), `rewrite Products layout ${saved.status()}`).toBeTruthy()
-  const me = await page.request.get('/v1/me')
-  const userId = ((await me.json()) as { user_id?: string }).user_id
-  if (userId) {
-    await page.evaluate(
-      (key) => localStorage.removeItem(key),
-      `braian.layout.${userId}.default.${workspaceId}`,
-    )
+  expect(created.ok(), `create workspace ${created.status()}`).toBeTruthy()
+
+  for (const view of [
+    { id: tree, type: 'structure_tree', title: 'Structure', pane: 'left', position: 0, state: {} },
+    { id: selections, type: 'assortment_list', title: 'Selections', pane: 'left', position: 1, state: {} },
+    {
+      id: main,
+      type: 'object_table',
+      title: 'Products',
+      pane: 'main',
+      position: 2,
+      state: { columns, sort: 'number', object_type: PRODUCT_TYPE_ID, type_key: 'product' },
+    },
+    {
+      id: peer,
+      type: 'object_table',
+      title: 'Articles',
+      pane: 'main',
+      position: 3,
+      state: {
+        columns,
+        sort: 'number',
+        object_type: ARTICLE_TYPE_ID,
+        type_key: 'article',
+        source: { kind: 'peer', viewId: main, selection: 'row' },
+      },
+    },
+    { id: detail, type: 'object_detail', title: 'Detail', pane: 'main', position: 4, state: { language: 'en' } },
+    { id: graph, type: 'graph', title: 'Graph', pane: 'main', position: 5, state: {} },
+    { id: history, type: 'history', title: 'History', pane: 'main', position: 6, state: {} },
+    { id: attributes, type: 'class_attributes', title: 'Group attributes', pane: 'main', position: 7, state: {} },
+  ]) {
+    const response = await page.request.post('/v1/views', {
+      data: { ...view, workspace_id: workspaceId },
+    })
+    expect(response.ok(), `create view ${view.type} ${response.status()}`).toBeTruthy()
   }
-  await page.request.delete(`/v1/workspaces/${workspaceId}/state?environment=default`)
+  return { workspaceId, name }
 }
 
 function trackClientErrors(page: Page) {
@@ -82,38 +103,58 @@ function trackClientErrors(page: Page) {
   }
 }
 
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(productsTablePanes(page)).toHaveCount(1, { timeout: 60_000 })
-  await expect(mainTable(page, 'Products').getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+async function openWorkspaceTab(page: Page, name: string) {
+  const tab = page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${name}`) })
+  await tab.click()
+  await expect(tab).toHaveClass(/active/)
+  await expect(page.locator('section.pane .pane-tab[data-view-type="object_table"]', { hasText: 'Products' }).first())
+    .toBeVisible({ timeout: 60_000 })
 }
 
 async function agentTabCount(page: Page) {
   return page.locator('.pane-tab[data-view-type="agent"]').count()
 }
 
+async function waitForAgentTab(page: Page, workspaceId: string) {
+  await expect
+    .poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] })
+    .toBe(1)
+  const workspace = await page.request.get(`/v1/workspaces/${workspaceId}`)
+  expect(workspace.ok()).toBeTruthy()
+  const body = (await workspace.json()) as { views?: Array<{ type: string }> }
+  expect(body.views?.filter((view) => view.type === 'agent') ?? []).toHaveLength(1)
+}
+
 test.describe('retest round 5 missing agent tab heal', () => {
-  test('Products regains exactly one Agent tab after corrupted saved state', async ({ page }) => {
-    test.setTimeout(240_000)
+  test('type workspace regains exactly one Agent tab when views were empty', async ({ page }) => {
+    test.setTimeout(300_000)
     await login(page)
-    const workspaceId = await productsWorkspaceId(page)
-    await persistProductsWithoutAgent(page, workspaceId)
+    const own = await createTypeWorkspaceWithoutAgent(page)
 
     const errors = trackClientErrors(page)
     try {
       await page.reload()
-      await openProducts(page)
-      await expect.poll(() => agentTabCount(page)).toBe(1)
-      const tab = page.locator('.pane-tab[data-view-type="agent"]').first()
-      await expect(tab).toBeVisible()
-      await expect(paneWithTab(page, 'Products')).toBeVisible()
+      await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+
+      const createdView = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST'
+          && response.url().includes('/v1/views')
+          && response.ok(),
+        { timeout: 90_000 },
+      )
+      await openWorkspaceTab(page, own.name)
+      await createdView.catch(() => undefined)
+      await waitForAgentTab(page, own.workspaceId)
 
       await page.reload()
-      await openProducts(page)
-      await expect.poll(() => agentTabCount(page)).toBe(1)
+      await openWorkspaceTab(page, own.name)
+      await waitForAgentTab(page, own.workspaceId)
       expect(errors.bad, `no 4xx/5xx on /v1 during heal: ${JSON.stringify(errors.bad)}`).toEqual([])
     } finally {
       errors.stop()
+      const deleted = await page.request.delete(`/v1/workspaces/${own.workspaceId}`)
+      expect(deleted.ok() || deleted.status() === 404).toBeTruthy()
     }
   })
 })

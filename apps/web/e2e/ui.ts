@@ -128,6 +128,7 @@ export function demoWorkspaceName(tableTitle: string): string {
 export async function openDemoWorkspace(page: Page, tableTitle: string) {
   const workspace = demoWorkspaceName(tableTitle)
   await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  await closeAllAgentTabs(page).catch(() => undefined)
 }
 
 /** Focus the Products table in the pane that owns the main object table. */

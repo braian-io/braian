@@ -2108,7 +2108,14 @@ export function Shell() {
 
   useEffect(() => {
     const current = workspace.data
-    if (!current || !defs.data || migratedRef.current.has(current.id)) return
+    if (!current || !defs.data) return
+    const listedEarly = viewRows(current.views)
+    const typedEarly = dropUnknownViewTypes(listedEarly)
+    const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
+    if (migratedRef.current.has(current.id)) {
+      if (!needsAgentRestore) return
+      migratedRef.current.delete(current.id)
+    }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return
     const serverDoc = personalGate.document
     const serverHasPersonal = Boolean(serverDoc)

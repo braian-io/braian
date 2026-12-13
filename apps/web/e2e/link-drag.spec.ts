@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { openSignedIn } from './session'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { mainTable, paneWithTab, setTheme } from './ui'
+import { closeAllAgentTabs, mainTable, paneWithTab, setTheme } from './ui'
 
 // Drag a table row onto another table's row, or onto a Detail link section.
 // Several selected rows travel together. A pair with no link type only explains itself.
@@ -344,6 +344,7 @@ test('the light theme shows the drag highlight, dialogs, and toast', async ({ pa
 
 async function openArticles(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
+  await closeAllAgentTabs(page)
   const table = mainTable(page, 'Articles')
   const search = table.getByPlaceholder('Search')
   if (await search.inputValue()) await search.fill('')

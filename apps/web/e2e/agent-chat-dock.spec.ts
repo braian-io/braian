@@ -12,6 +12,7 @@ async function login(page: Page) {
   const products = page.locator('.pane-tab[data-view-type="object_table"]').filter({ hasText: /^Products/ }).first()
   if (await products.count()) await products.click()
   await expect(mainTable(page, 'Products').getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
+  await closeAllAgentTabs(page)
 }
 
 async function openAgentAsk(page: Page, prompt: string) {

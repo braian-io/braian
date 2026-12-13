@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openSignedIn } from './session'
-import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
+import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 {
   // Former e2e/row128-type-menu.spec.ts
@@ -254,6 +254,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui
   
   async function openObjectGraph(page: Page, title: 'Articles' | 'Products', key: string) {
     await openDemoWorkspace(page, title)
+    await closeAllAgentTabs(page)
     const pane = page.locator('section.pane').filter({
       has: page.locator('.pane-tab[data-view-type="object_table"]', { hasText: title }),
     })
@@ -471,6 +472,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui
   
   async function openObjectGraph(page: Page, item: { title: string; key: string }) {
     await openDemoWorkspace(page, item.title)
+    await closeAllAgentTabs(page)
     const pane = paneWithTab(page, item.title)
     await pane.getByTestId('quick-filter').fill(item.key)
     const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
@@ -773,6 +775,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui
   
   async function openObjectGraph(page: Page, item: { title: string; key: string }) {
     await openDemoWorkspace(page, item.title)
+    await closeAllAgentTabs(page)
     const pane = paneWithTab(page, item.title)
     await pane.getByTestId('quick-filter').fill(item.key)
     const row = pane.getByTestId('object-row').filter({ hasText: item.key }).first()
