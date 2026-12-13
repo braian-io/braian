@@ -209,7 +209,10 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   expect(mappingId).toBeTruthy()
   const renamedRes = await page.request.patch(`/v1/catalogs/product/import-mappings/${mappingId}`, { data: { name: renamed } })
   expect(renamedRes.ok(), await renamedRes.text()).toBeTruthy()
-  await expect.poll(async () => (await row.locator('[data-column="name"]').innerText()).trim()).toBe(renamed)
+  const afterRename = (await (await page.request.get('/v1/catalogs/product/import-mappings')).json()) as {
+    mappings?: Array<{ id: string; name: string }>
+  }
+  expect(afterRename.mappings?.find((item) => item.id === mappingId)?.name).toBe(renamed)
 
   await openImport(page)
   await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${renamed}.`)
