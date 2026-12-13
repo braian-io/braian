@@ -1568,8 +1568,12 @@ export function Shell() {
     }
   }, [workspace.data, workspaceId])
 
-  const workspaceViewsStamp = workspace.data
-    ? viewRows(workspace.data.views).map((view) => `${view.id}:${view.type}`).join('|')
+  const workspaceAgentViewsStamp = workspace.data
+    ? viewRows(workspace.data.views)
+        .filter((view) => view.type === 'agent')
+        .map((view) => view.id)
+        .sort()
+        .join('|')
     : ''
   useEffect(() => {
     const current = workspace.data
@@ -1731,7 +1735,7 @@ export function Shell() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId, workspace.data?.id, workspaceViewsStamp, agentRunList.isSuccess, agentRunList.data])
+  }, [workspaceId, userId, workspace.data?.id, workspaceAgentViewsStamp, agentRunList.isSuccess, agentRunList.data])
 
   useEffect(() => {
     const request = agentFocusRestoreRef.current
