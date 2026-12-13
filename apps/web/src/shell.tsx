@@ -1568,6 +1568,9 @@ export function Shell() {
     }
   }, [workspace.data, workspaceId])
 
+  const workspaceViewsStamp = workspace.data
+    ? viewRows(workspace.data.views).map((view) => `${view.id}:${view.type}`).join('|')
+    : ''
   useEffect(() => {
     const current = workspace.data
     if (!workspaceId || !userId || !current || current.id !== workspaceId) return
@@ -1728,7 +1731,7 @@ export function Shell() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId, workspace.data?.id, agentRunList.isSuccess, agentRunList.data])
+  }, [workspaceId, userId, workspace.data?.id, workspaceViewsStamp, agentRunList.isSuccess, agentRunList.data])
 
   useEffect(() => {
     const request = agentFocusRestoreRef.current
@@ -2156,11 +2159,25 @@ export function Shell() {
     const listedEarly = viewRows(current.views)
     const typedEarly = dropUnknownViewTypes(listedEarly)
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
-    if (migratedRef.current.has(current.id)) {
-      if (!needsAgentRestore) return
-      migratedRef.current.delete(current.id)
-    }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return
+    if (migratedRef.current.has(current.id)) {
+      if (needsAgentRestore) {
+        migratedRef.current.delete(current.id)
+      } else {
+        const gateDoc = personalGate.document ? migrateDoc(personalGate.document) : null
+        const resumeHeal = personalAgentDockHealOptions(
+          current,
+          typedEarly.views,
+          gateDoc?.layout ?? migrateLayout(current.layout),
+          agentRunList.data,
+          Boolean(gateDoc),
+        )
+        const layoutToCheck = gateDoc?.layout ?? migrateLayout(current.layout)
+        if (layoutHealNeeded(current, typedEarly.views, layoutToCheck, gateDoc?.focus, resumeHeal)) {
+          migratedRef.current.delete(current.id)
+        } else return
+      }
+    }
     const serverDoc = personalGate.document
     const serverHasPersonal = Boolean(serverDoc)
     const types = typeNames(defs.data)

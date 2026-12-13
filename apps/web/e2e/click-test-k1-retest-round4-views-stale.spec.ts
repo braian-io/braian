@@ -60,7 +60,8 @@ test('demo navigation emits zero stale_view on POST /v1/views', async ({ page })
     await expect(tab).toHaveClass(/active/, { timeout: 60_000 })
   }
 
-  const productsPaneAfter = paneWithTab(page, 'Products')
+  await page.goto('/?ws=products&view=products&catalog=product')
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
   await mainTable(page).click({ position: { x: 24, y: 24 } })
