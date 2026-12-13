@@ -26,6 +26,7 @@ async function closeAgentTab(page: Page, title: string) {
   const escaped = agentTitleStubHint(title).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
   const tabs = page.locator(`.pane-tab[data-view-type="agent"][title*="${escaped}"]`)
   const before = await tabs.count()
+  await expect(tab).toBeVisible({ timeout: 60_000 })
   await tab.hover()
   await tab.getByRole('button', { name: 'Close tab' }).click()
   await expect(tabs).toHaveCount(before - 1)

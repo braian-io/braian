@@ -18,6 +18,7 @@ async function openWorkspaceTab(
   tableTestId: string,
 ) {
   await page.getByRole('button', { name: workspace }).click()
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
   const tab = page.locator('.pane-tab').filter({ hasText: label }).first()
   await expect(tab).toBeVisible({ timeout: 30_000 })
   await tab.click()
@@ -99,6 +100,7 @@ test('List values shows purple active row on click and arrow keys', async ({ pag
   const status = lists.filter({ hasText: 'Status' }).first()
   await expect(status).toBeVisible()
   await status.click()
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
 
   await openWorkspaceTab(page, 'Data model', 'List values', 'value-list-values-table')
   await assertRowSelection(page, 'value-list-values-table')

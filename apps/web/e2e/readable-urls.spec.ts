@@ -193,7 +193,9 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
     object: key,
   })}`
   await page.goto(articleUrl)
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
   await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
+  await expect(page.getByTestId('object-detail')).toHaveAttribute('data-detail-ready', 'true', { timeout: 60_000 })
   await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 60_000 })
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]

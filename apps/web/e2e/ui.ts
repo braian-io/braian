@@ -119,6 +119,7 @@ export async function openLayoutSensitiveSession(page: Page) {
   await clearTypeWorkspacePersonalLayouts(page)
   await page.reload()
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
 }
 
 /** Agent chat specs: same as layout-sensitive session, then workspace chrome is ready. */
@@ -163,6 +164,7 @@ export async function resetProductsLayout(page: Page, title = 'Products') {
 
 async function showProductsInner(page: Page, title = 'Products') {
   await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${title}`) }).click()
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
   const rows = mainTable(page, title).getByTestId('object-row')
   if (await rows.first().isVisible().catch(() => false)) return
   const pane = paneWithTab(page, title)
