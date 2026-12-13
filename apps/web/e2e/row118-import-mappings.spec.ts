@@ -3,6 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { MASTER_CATALOG_ID } from './catalog-products-fixture'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
+import { ensureNoAgentTabs } from './ui'
 
 const OTHER_EDITOR = {
   email: 'e2e-import-other@braian.local',
@@ -60,6 +61,7 @@ const csv = {
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
+  await ensureNoAgentTabs(page)
 }
 
 async function openImport(page: Page) {
@@ -169,7 +171,7 @@ async function closeImport(page: Page) {
 }
 
 test('saved import mappings can be listed, renamed, reapplied and deleted', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const name = `Row 118 ${Date.now().toString().slice(-6)}`
   const renamed = `${name} renamed`
   await login(page)
