@@ -10,7 +10,24 @@ import {
   planTypeWorkspaceAgentView,
   withPlannedAgentViews,
 } from './agent-layout-migrate'
+import type { AgentRunSummary } from './agent-runs'
 import type { SavedView } from './type-labels'
+
+function agentRun(patch: Partial<AgentRunSummary>): AgentRunSummary {
+  return {
+    id: 'run',
+    title: 'prompt',
+    status: 'done',
+    mode: 'foreground',
+    session_kind: 'own',
+    hidden: false,
+    tab_open: true,
+    workspace_id: 'ws-1',
+    created_at: '2026-11-04T18:00:00Z',
+    updated_at: '2026-11-04T18:00:00Z',
+    ...patch,
+  }
+}
 
 const table = 'table'
 const detail = 'detail'
@@ -133,9 +150,7 @@ describe('healAgentDockLayout', () => {
 
   it('personalAgentDockHealOptions force-docks tab_open views with no Agent tab open', () => {
     const seeded = 'agent-seeded'
-    const runs = [
-      { id: 'run-1', tab_open: true, view_id: seeded, workspace_id: 'ws-1', title: 't', status: 'idle' as const },
-    ]
+    const runs = [agentRun({ id: 'run-1', tab_open: true, view_id: seeded })]
     const viewsList: SavedView[] = [
       { id: table, type: 'object_table', title: 'Products', state: {} },
       { id: seeded, type: 'agent', title: 'Agent', state: { run_id: 'run-1' } },
