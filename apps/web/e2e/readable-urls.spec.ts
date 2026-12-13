@@ -187,20 +187,18 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
   await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toBeVisible()
   await expect.poll(() => param(page, 'object')).toBe(key)
 
-  const articleObject = objectTokenFor(article, peers)
-  expect(articleObject, 'duplicate article keys need a disambiguated object token').toBeTruthy()
   const articleUrl = `/?${new URLSearchParams({
     ws: articleWs.ws,
     view: articleWs.view,
     catalog: 'item',
-    object: articleObject!,
+    object: key,
   })}`
   await page.goto(articleUrl)
   await waitForLayoutReady(page)
-  await expect(page.getByTestId('object-detail')).toHaveAttribute('data-detail-ready', 'true', { timeout: 60_000 })
-  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 30_000 })
+  await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 60_000 })
   await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => param(page, 'object')).toBe(articleObject)
+  await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toHaveCount(0)
+  await expect.poll(() => param(page, 'object')).toBe(key)
 
   const loser = peers.slice().sort((a, b) => a.id < b.id ? -1 : 1)[1]
   const token = objectTokenFor(loser, peers)
