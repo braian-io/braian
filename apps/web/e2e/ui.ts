@@ -81,7 +81,8 @@ const SEEDED_TYPE_AGENT_RUNS = [
 /** Mark seeded type-workspace Agent tabs user-closed so layout specs see full-width Products. */
 export async function markSeededTypeWorkspaceAgentsClosed(page: Page) {
   for (const runId of SEEDED_TYPE_AGENT_RUNS) {
-    await page.request.patch(`/v1/agent/runs/${runId}`, { data: { tab_open: false } })
+    const patched = await page.request.patch(`/v1/agent/runs/${runId}`, { data: { tab_open: false } })
+    expect(patched.ok() || patched.status() === 404, `patch agent run ${runId}`).toBeTruthy()
   }
 }
 
@@ -92,6 +93,10 @@ export async function openLayoutSensitiveSession(page: Page) {
   await markSeededTypeWorkspaceAgentsClosed(page)
   await page.reload()
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  const products = page.locator('nav.tabs').getByRole('button', { name: /^Products/ })
+  if (await products.isVisible().catch(() => false)) await products.click()
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
+  await expect.poll(() => page.locator('.pane-tab[data-view-type="agent"]').count(), { timeout: 120_000 }).toBe(0)
 }
 
 /** Panes that host a Products (or named type) object table — not dock tabs. */

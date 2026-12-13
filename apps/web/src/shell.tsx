@@ -1571,10 +1571,24 @@ export function Shell() {
     const current = workspace.data
     if (!workspaceId || !userId || !current || current.id !== workspaceId) return
     const stamp = `${userId}:${workspaceId}`
-    if (loadedFor.current === stamp) return
-    loadedFor.current = stamp
     const key = layoutStorageKey(userId, workspaceId)
     const canonical = canonicalDoc(current)
+    const local = readLayoutStore(key)
+    const listed = viewRows(current.views)
+    const agentViewIds = new Set(listed.filter((view) => view.type === 'agent').map((view) => view.id))
+    const provisional = local ? migrateDoc(local.document) : canonical
+    const layoutHasAgentTab =
+      agentViewIds.size > 0
+      && layoutViews(migrateLayout(provisional.layout)).some((id) => agentViewIds.has(id))
+    if (layoutHasAgentTab && !agentRunList.isSuccess) {
+      healPendingFor.current = current.id
+      setLayoutHealPending(true)
+      docRef.current = null
+      setDoc(null)
+      return
+    }
+    if (loadedFor.current === stamp) return
+    loadedFor.current = stamp
     canonicalRef.current = canonical.layout
     sharedLayoutDirtyRef.current = false
     dirtyRef.current = false
@@ -1583,13 +1597,23 @@ export function Shell() {
     layoutBaseDoc.current = null
     layoutVersioned.current = false
     layoutBaseReady.current = false
-    const local = readLayoutStore(key)
-    const listed = viewRows(current.views)
-    // Paint local or the shared layout first. A dangling or incomplete model
+  // Paint local or the shared layout first. A dangling or incomplete model
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
-    const provisional = local ? migrateDoc(local.document) : canonical
-    const holdForHeal = layoutHealNeeded(current, listed, provisional.layout, provisional.focus, { allowOrphanAgentDock: false })
+    const suppressedAgentViewIds = agentRunList.isSuccess
+      ? new Set(
+          (agentRunList.data ?? [])
+            .filter((run) => run.tab_open === false && run.view_id)
+            .map((run) => String(run.view_id)),
+        )
+      : undefined
+    const holdForHeal = layoutHealNeeded(
+      current,
+      listed,
+      provisional.layout,
+      provisional.focus,
+      { allowOrphanAgentDock: false, suppressedAgentViewIds },
+    )
     if (holdForHeal) {
       migratedRef.current.delete(current.id)
       healPendingFor.current = current.id
@@ -1619,11 +1643,18 @@ export function Shell() {
         }
         const fresh = readLayoutStore(key)
         let next = reconcileLayout(fresh, server, canonical)
+        const inlineSuppressed = agentRunList.isSuccess
+          ? new Set(
+              (agentRunList.data ?? [])
+                .filter((run) => run.tab_open === false && run.view_id)
+                .map((run) => String(run.view_id)),
+            )
+          : undefined
         const inlineHeal = healLayoutDocument(
           current,
           listed,
           { layout: next.layout, focus: next.focus },
-          { allowOrphanAgentDock: false },
+          { allowOrphanAgentDock: false, suppressedAgentViewIds: inlineSuppressed },
         )
         if (inlineHeal.changed) {
           next = {
@@ -1635,7 +1666,7 @@ export function Shell() {
           dirtyRef.current = true
           saveGen.current += 1
         }
-        if (layoutHealNeeded(current, listed, next.layout, next.focus, { allowOrphanAgentDock: false })) {
+        if (layoutHealNeeded(current, listed, next.layout, next.focus, { allowOrphanAgentDock: false, suppressedAgentViewIds: inlineSuppressed })) {
           migratedRef.current.delete(current.id)
           healPendingFor.current = current.id
           setLayoutHealPending(true)
@@ -1686,7 +1717,7 @@ export function Shell() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId, workspace.data?.id])
+  }, [workspaceId, userId, workspace.data?.id, agentRunList.isSuccess, agentRunList.data])
 
   useEffect(() => {
     const request = agentFocusRestoreRef.current
