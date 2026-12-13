@@ -1575,6 +1575,18 @@ export function Shell() {
         .sort()
         .join('|')
     : ''
+  const agentRunHealStamp =
+    workspaceId && agentRunList.isSuccess
+      ? (agentRunList.data ?? [])
+          .filter((run) => {
+            const viewId = run.view_id?.trim()
+            if (!viewId) return false
+            return !run.workspace_id || run.workspace_id === workspaceId
+          })
+          .map((run) => `${run.id}:${run.tab_open ? 1 : 0}:${run.view_id}`)
+          .sort()
+          .join('|')
+      : ''
   useEffect(() => {
     const current = workspace.data
     if (!workspaceId || !userId || !current || current.id !== workspaceId) return
@@ -1735,7 +1747,7 @@ export function Shell() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId, workspace.data?.id, workspaceAgentViewsStamp, agentRunList.isSuccess, agentRunList.data])
+  }, [workspaceId, userId, workspace.data?.id, workspaceAgentViewsStamp, agentRunList.isSuccess, agentRunHealStamp])
 
   useEffect(() => {
     const request = agentFocusRestoreRef.current
@@ -2457,7 +2469,7 @@ export function Shell() {
         setDoc(fallback)
       }
     })()
-  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
+  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunHealStamp])
 
   const session: Session = {
     group,
