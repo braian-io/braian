@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
+import { ensureNoAgentTabs, mainTable, paneWithTab, removeDetailLink } from './ui'
 
 async function closeTrashTab(page: Page) {
   const trashTab = page.locator('.pane-tab').filter({ hasText: /^Trash/ }).first()
@@ -236,8 +236,8 @@ test('removing a link updates the peer list at once and Trash restore brings the
   await expect(detail).toBeVisible()
   const linkRow = detail.getByTestId('link-row').filter({ hasText: removed.peer_key }).first()
   await expect(linkRow).toBeVisible()
-  await linkRow.click({ button: 'right' })
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
+  await ensureNoAgentTabs(page)
+  await removeDetailLink(page, linkRow)
   const confirm = page.getByTestId('link-confirm')
   if (await confirm.isVisible()) {
     await confirm.getByTestId('link-confirm-remove').click()
