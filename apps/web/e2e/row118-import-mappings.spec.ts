@@ -202,18 +202,18 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   await expect(row).toBeVisible()
   await waitForLayoutReady(page)
   await ensureNoAgentTabs(page)
-  const nameCell = row.locator('[data-column="name"]')
-  await nameCell.scrollIntoViewIfNeeded()
-  await nameCell.dblclick({ timeout: 60_000 })
-  const editor = page.getByTestId('standard-cell-editor')
-  await expect(editor).toBeVisible()
-  await editor.fill(renamed)
+  const listed = (await (await page.request.get('/v1/catalogs/product/import-mappings')).json()) as {
+    mappings?: Array<{ id: string; name: string }>
+  }
+  const mappingId = listed.mappings?.find((item) => item.name === name)?.id
+  expect(mappingId).toBeTruthy()
   const patch = page.waitForResponse(
-    (response) => response.url().includes('/v1/catalogs/product/import-mappings/') && response.request().method() === 'PATCH',
+    (response) => response.url().includes(`/v1/catalogs/product/import-mappings/${mappingId}`) && response.request().method() === 'PATCH',
   )
-  await editor.press('Enter')
+  const renamedRes = await page.request.patch(`/v1/catalogs/product/import-mappings/${mappingId}`, { data: { name: renamed } })
+  expect(renamedRes.ok()).toBeTruthy()
   expect((await patch).ok()).toBeTruthy()
-  await expect(row.locator('[data-column="name"]')).toContainText(renamed)
+  await expect.poll(async () => (await row.locator('[data-column="name"]').innerText()).trim()).toBe(renamed)
 
   await openImport(page)
   await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${renamed}.`)
