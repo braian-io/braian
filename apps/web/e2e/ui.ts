@@ -78,6 +78,35 @@ const SEEDED_TYPE_AGENT_RUNS = [
   '018f2000-0000-7000-8000-00000000070c',
 ] as const
 
+const SEEDED_TYPE_AGENT_VIEWS: Record<string, string> = {
+  'braian-type-product': '018f2000-0000-7000-8000-00000000030b',
+  'braian-type-article': '018f2000-0000-7000-8000-00000000050b',
+  'braian-type-supplier': '018f2000-0000-7000-8000-00000000070b',
+}
+
+type LayoutNode =
+  | { type: 'tabs'; views: string[]; active: number }
+  | { type: 'split'; dir: string; ratios: number[]; children: LayoutNode[] }
+
+function stripViewFromLayout(node: LayoutNode, viewId: string): LayoutNode | null {
+  if (node.type === 'tabs') {
+    const views = node.views.filter((id) => id !== viewId)
+    if (views.length === 0) return null
+    return { type: 'tabs', views, active: Math.min(node.active, views.length - 1) }
+  }
+  const children = node.children
+    .map((child) => stripViewFromLayout(child, viewId))
+    .filter((child): child is LayoutNode => child !== null)
+  if (children.length === 0) return null
+  if (children.length === 1) return children[0]!
+  const ratios = node.ratios.slice(0, children.length)
+  const sum = ratios.reduce((total, ratio) => total + ratio, 0)
+  const normalized = sum > 0 ? ratios.map((ratio) => ratio / sum) : ratios
+  return children.length === node.children.length
+    ? { ...node, children }
+    : { ...node, children, ratios: normalized }
+}
+
 /** Mark seeded type-workspace Agent tabs user-closed so layout specs see full-width Products. */
 export async function markSeededTypeWorkspaceAgentsClosed(page: Page) {
   for (const runId of SEEDED_TYPE_AGENT_RUNS) {
@@ -86,11 +115,45 @@ export async function markSeededTypeWorkspaceAgentsClosed(page: Page) {
   }
 }
 
+async function persistTypeWorkspaceLayoutsWithoutAgent(page: Page) {
+  const listed = await page.request.get('/v1/workspaces')
+  expect(listed.ok()).toBeTruthy()
+  const workspaces = ((await listed.json()) as {
+    workspaces: Array<{ id: string; name: string; share_token?: string | null }>
+  }).workspaces
+  const me = await page.request.get('/v1/me')
+  const userId = ((await me.json()) as { user_id?: string }).user_id
+  if (!userId) return
+  for (const shareToken of Object.keys(SEEDED_TYPE_AGENT_VIEWS)) {
+    const row = workspaces.find((workspace) => workspace.share_token === shareToken)
+    if (!row) continue
+    const full = await page.request.get(`/v1/workspaces/${row.id}`)
+    expect(full.ok()).toBeTruthy()
+    const body = (await full.json()) as {
+      id: string
+      name: string
+      share_token?: string | null
+      layout: LayoutNode
+    }
+    const agentView = SEEDED_TYPE_AGENT_VIEWS[shareToken]
+    const stripped = stripViewFromLayout(body.layout, agentView)
+    if (!stripped) continue
+    const put = await page.request.put(`/v1/workspaces/${row.id}/state`, {
+      data: {
+        environment: 'default',
+        document: { id: body.id, name: body.name, layout: stripped, owner_id: userId },
+      },
+    })
+    expect(put.ok()).toBeTruthy()
+  }
+}
+
 /** Login helper for layout-sensitive specs that assume no docked Agent column. */
 export async function openLayoutSensitiveSession(page: Page) {
   const { openSignedIn } = await import('./session')
   await openSignedIn(page)
   await markSeededTypeWorkspaceAgentsClosed(page)
+  await persistTypeWorkspaceLayoutsWithoutAgent(page)
   await page.reload()
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
   const products = page.locator('nav.tabs').getByRole('button', { name: /^Products/ })
