@@ -2175,15 +2175,10 @@ export function Shell() {
       paintedLayoutBeforeHeal && agentRunList.isSuccess
         ? layoutViews(paintedLayoutBeforeHeal).filter((id) => typedViews.views.some((view) => view.id === id && view.type === 'agent'))
         : undefined
-    const canonicalSeededAgentViewIds = new Set([
-      '018f2000-0000-7000-8000-00000000030b',
-      '018f2000-0000-7000-8000-00000000050b',
-      '018f2000-0000-7000-8000-00000000070b',
-    ])
     const workspaceAgentIds = new Set(typedViews.views.filter((view) => view.type === 'agent').map((view) => view.id))
     const tabOpenForceDock =
       serverHasPersonal && paintedDoc && (paintedAgentOpen?.length ?? 0) === 0
-        ? tabOpenAgentViewIds.filter((id) => canonicalSeededAgentViewIds.has(id) && workspaceAgentIds.has(id))
+        ? tabOpenAgentViewIds.filter((id) => workspaceAgentIds.has(id))
         : []
     const forceDockIds = [...plannedAgent.create.map((row) => row.id), ...tabOpenForceDock]
     const forceDockAgentViewIds = forceDockIds.length > 0 ? new Set(forceDockIds) : undefined
