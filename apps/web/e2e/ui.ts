@@ -141,10 +141,10 @@ async function persistTypeWorkspaceLayoutsWithoutAgent(page: Page) {
     const put = await page.request.put(`/v1/workspaces/${row.id}/state`, {
       data: {
         environment: 'default',
-        document: { id: body.id, name: body.name, layout: stripped, owner_id: userId },
+        document: { id: body.id, title: body.name, layout: stripped },
       },
     })
-    expect(put.ok()).toBeTruthy()
+    expect(put.ok(), `personal layout without agent ${put.status()}`).toBeTruthy()
   }
 }
 

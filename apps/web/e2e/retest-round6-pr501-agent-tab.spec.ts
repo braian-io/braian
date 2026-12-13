@@ -115,9 +115,8 @@ async function createPostPr501ProductsShape(page: Page) {
       environment: 'default',
       document: {
         id: workspaceId,
-        name,
+        title: name,
         layout,
-        owner_id: userId,
       },
     },
   })
