@@ -113,7 +113,13 @@ import {
   resolveActiveWorkspaceId,
   writeActiveWorkspaceId,
 } from './active-workspace'
-import { healAgentDockLayout, type AgentDockHealOptions } from './agent-layout-migrate'
+import {
+  healAgentDockLayout,
+  planTypeWorkspaceAgentView,
+  withPlannedAgentViews,
+  type AgentDockHealOptions,
+  type AgentViewCreate,
+} from './agent-layout-migrate'
 import { REQUEST_ASK_AGENT, type AskAgentRequest } from './ask-agent'
 import { decideAgentToggle } from './agent-chat-toggle'
 import { requestDetailFieldFlush } from './detail-autosave'
@@ -2102,7 +2108,16 @@ export function Shell() {
 
   useEffect(() => {
     const current = workspace.data
-    if (!current || !defs.data || migratedRef.current.has(current.id)) return
+    if (!current || !defs.data) return
+    // Orphan agent dock heal uses tab_open; wait so seed/login never re-layouts mid-test.
+    if (!agentRunList.isSuccess) return
+    const listedEarly = viewRows(current.views)
+    const typedEarly = dropUnknownViewTypes(listedEarly)
+    const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
+    if (migratedRef.current.has(current.id)) {
+      if (!needsAgentRestore) return
+      migratedRef.current.delete(current.id)
+    }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return
     const serverDoc = personalGate.document
     const serverHasPersonal = Boolean(serverDoc)
@@ -2118,7 +2133,11 @@ export function Shell() {
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
     const paintedFocus = paintedDoc?.focus
-    const viewsForHeal = typedViews.views
+    const plannedAgent = planTypeWorkspaceAgentView(current, typedViews.views)
+    const forceDockAgentViewIds = plannedAgent.create.length > 0
+      ? new Set(plannedAgent.create.map((row) => row.id))
+      : undefined
+    const viewsForHeal = withPlannedAgentViews(typedViews.views, plannedAgent.create)
     const suppressedAgentViewIds = agentRunList.isSuccess
       ? new Set(
           (agentRunList.data ?? [])
@@ -2129,10 +2148,12 @@ export function Shell() {
     const personalAgentHeal: AgentDockHealOptions = {
       allowOrphanAgentDock: false,
       suppressedAgentViewIds,
+      forceDockAgentViewIds,
     }
     const sharedAgentHeal: AgentDockHealOptions = {
       allowOrphanAgentDock: true,
       suppressedAgentViewIds,
+      forceDockAgentViewIds,
     }
     let healedRemovedViewIds: string[] = []
     if (paintedDoc) {
@@ -2179,16 +2200,18 @@ export function Shell() {
     if (personalLayoutHeal?.removedViewIds.length) {
       healedRemovedViewIds = [...new Set([...healedRemovedViewIds, ...personalLayoutHeal.removedViewIds])]
     }
-    const layout = serverHasPersonal
+    let layout = serverHasPersonal
       ? personalLayoutHeal?.changed
         ? personalLayoutHeal.doc.layout
         : undefined
       : (modelPatch.layout ?? catalogsLayout ?? agentLayout)
+    if (plannedAgent.create.length > 0 && layout == null) layout = layoutForPainted
     const patch = {
       changed:
         objectPatch.changed
         || modelPatch.views.length > 0
         || (modelPatch.create?.length ?? 0) > 0
+        || plannedAgent.create.length > 0
         || catalogsFromPainted.changed
         || catalogsFromServer.changed
         || typedViews.removed.length > 0
@@ -2196,7 +2219,7 @@ export function Shell() {
         || Boolean(personalLayoutHeal?.changed),
       name: objectPatch.name,
       views: [...objectPatch.views, ...modelPatch.views],
-      create: modelPatch.create,
+      create: [...(modelPatch.create ?? []), ...plannedAgent.create],
       layout,
     }
     migratedRef.current.add(current.id)
@@ -2209,77 +2232,106 @@ export function Shell() {
     }
     healPendingFor.current = current.id
     setLayoutHealPending(true)
-    void persistWorkspaceMigration(current, patch, {
-      postView: async (body) => {
-        const existing = viewRows(workspaceRef.current?.views).find((view) => view.id === body.id)
-        if (!existing) return api.post('/v1/views', { body })
-        await mergeViewRef.current(
-          { ...existing, type: body.type, title: body.title, pane: body.pane, position: body.position },
-          body.workspace_id,
-          body.state,
-          existing,
-        )
-      },
-      postWorkspace: (body) => api.post('/v1/workspaces', { body }),
-      putPersonalLayout: async (layout) => {
-        const next = canonicalDoc({
-          id: current.id,
-          name: patch.name ?? current.name,
-          layout,
-          owner_id: current.owner_id,
-        })
-        const gateFocus = personalGate?.document
-          ? migrateDoc(personalGate.document).focus
-          : undefined
-        const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
-        if (keepFocus) next.focus = keepFocus
-        docRef.current = next
-        dirtyRef.current = false
-        sharedLayoutDirtyRef.current = false
-        setDoc(next)
-        loadedFor.current = `${userId}:${current.id}`
-        const saved = layoutVersioned.current
-          ? await saveVersionedLayout({
-              baseUpdatedAt: layoutBaseUpdatedAt.current,
-              baseDocument: layoutBaseDoc.current,
-              localDocument: next,
-              latest: () => (docRef.current?.id === next.id ? docRef.current : next),
-              put: (document, expectedUpdatedAt) => api.put('/v1/workspaces/{id}/state', {
-                params: { path: { id: current.id } },
-                body: {
-                  environment: LAYOUT_ENVIRONMENT,
-                  document: stampedLayout(document),
-                  expected_updated_at: expectedUpdatedAt,
-                },
-              }),
-              refetch: async () => {
-                const fresh = await api.get('/v1/workspaces/{id}/state', {
-                  params: { path: { id: current.id }, query: { environment: LAYOUT_ENVIRONMENT } },
-                })
-                return {
-                  document: fresh.document ? migrateDoc(fresh.document) : null,
-                  updated_at: fresh.updated_at ?? null,
-                }
-              },
-              isConflict: (error) => error instanceof ApiError && error.status === 409,
-              onConflict: () => acknowledgeWriteError(409),
+    const buildAgentCreates = async (creates: AgentViewCreate[]): Promise<AgentViewCreate[]> => {
+      if (creates.length === 0) return creates
+      let runs = agentRunList.data
+      if (!runs) {
+        try {
+          runs = await listAgentRuns()
+        } catch {
+          runs = []
+        }
+      }
+      const enriched: AgentViewCreate[] = []
+      for (const row of creates) {
+        if (row.type !== 'agent' || String((row.state as Record<string, unknown>)?.run_id ?? '').trim()) {
+          enriched.push(row)
+          continue
+        }
+        const reused = pickEmptyComposeRun(runs, current.id, viewsForHeal, [])
+        if (reused) {
+          enriched.push({ ...row, state: { ...row.state, run_id: reused.id } })
+          continue
+        }
+        const detail = await composeAgentRun({ context: readUiContext(), workspace_id: current.id })
+        enriched.push({ ...row, state: { ...row.state, run_id: detail.id } })
+      }
+      return enriched
+    }
+    void (async () => {
+      try {
+        const create = await buildAgentCreates(patch.create as AgentViewCreate[])
+        const migrationPatch = { ...patch, create }
+        await persistWorkspaceMigration(current, migrationPatch, {
+          postView: async (body) => {
+            const existing = viewRows(workspaceRef.current?.views).find((view) => view.id === body.id)
+            if (!existing) return api.post('/v1/views', { body })
+            await mergeViewRef.current(
+              { ...existing, type: body.type, title: body.title, pane: body.pane, position: body.position },
+              body.workspace_id,
+              body.state,
+              existing,
+            )
+          },
+          postWorkspace: (body) => api.post('/v1/workspaces', { body }),
+          putPersonalLayout: async (layout) => {
+            const next = canonicalDoc({
+              id: current.id,
+              name: patch.name ?? current.name,
+              layout,
+              owner_id: current.owner_id,
             })
-          : await api.put('/v1/workspaces/{id}/state', {
-              params: { path: { id: current.id } },
-              body: { environment: LAYOUT_ENVIRONMENT, document: stampedLayout(next) },
-            }).then((row) => ({ document: next, updated_at: row.updated_at }))
-        layoutBaseUpdatedAt.current = saved.updated_at
-        layoutBaseDoc.current = saved.document
-        layoutVersioned.current = true
-        layoutBaseReady.current = true
-        writeLayoutStore(key, saved.document)
-      },
-      freeObject,
-    })
-      .then(async () => {
+            const gateFocus = personalGate?.document
+              ? migrateDoc(personalGate.document).focus
+              : undefined
+            const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
+            if (keepFocus) next.focus = keepFocus
+            docRef.current = next
+            dirtyRef.current = false
+            sharedLayoutDirtyRef.current = false
+            setDoc(next)
+            loadedFor.current = `${userId}:${current.id}`
+            const saved = layoutVersioned.current
+              ? await saveVersionedLayout({
+                  baseUpdatedAt: layoutBaseUpdatedAt.current,
+                  baseDocument: layoutBaseDoc.current,
+                  localDocument: next,
+                  latest: () => (docRef.current?.id === next.id ? docRef.current : next),
+                  put: (document, expectedUpdatedAt) => api.put('/v1/workspaces/{id}/state', {
+                    params: { path: { id: current.id } },
+                    body: {
+                      environment: LAYOUT_ENVIRONMENT,
+                      document: stampedLayout(document),
+                      expected_updated_at: expectedUpdatedAt,
+                    },
+                  }),
+                  refetch: async () => {
+                    const fresh = await api.get('/v1/workspaces/{id}/state', {
+                      params: { path: { id: current.id }, query: { environment: LAYOUT_ENVIRONMENT } },
+                    })
+                    return {
+                      document: fresh.document ? migrateDoc(fresh.document) : null,
+                      updated_at: fresh.updated_at ?? null,
+                    }
+                  },
+                  isConflict: (error) => error instanceof ApiError && error.status === 409,
+                  onConflict: () => acknowledgeWriteError(409),
+                })
+              : await api.put('/v1/workspaces/{id}/state', {
+                  params: { path: { id: current.id } },
+                  body: { environment: LAYOUT_ENVIRONMENT, document: stampedLayout(next) },
+                }).then((row) => ({ document: next, updated_at: row.updated_at }))
+            layoutBaseUpdatedAt.current = saved.updated_at
+            layoutBaseDoc.current = saved.document
+            layoutVersioned.current = true
+            layoutBaseReady.current = true
+            writeLayoutStore(key, saved.document)
+          },
+          freeObject,
+        })
         // Merge creates into the workspace cache before painting so dock never
         // briefly resolves new template ids as Unavailable / Nothing to show.
-        const created = (patch.create ?? []).map((view) => ({
+        const created = (migrationPatch.create ?? []).map((view) => ({
           id: view.id,
           workspace_id: current.id,
           type: view.type,
@@ -2289,7 +2341,7 @@ export function Shell() {
           state: view.state,
         }))
         const byId = new Map(listed.map((view) => [view.id, view]))
-        for (const view of patch.views) {
+        for (const view of migrationPatch.views) {
           const prev = byId.get(view.id)
           if (!prev) continue
           byId.set(view.id, {
@@ -2315,7 +2367,7 @@ export function Shell() {
         // catalog switch cannot POST it back onto the workspace row.
         const nextWorkspace = {
           ...current,
-          name: patch.name ?? current.name,
+          name: migrationPatch.name ?? current.name,
           layout: current.layout,
           views: nextViews,
         }
@@ -2325,8 +2377,7 @@ export function Shell() {
         setLayoutHealPending(false)
         await queryClient.invalidateQueries({ queryKey: ['workspace', current.id] })
         await queryClient.invalidateQueries({ queryKey: ['workspaces'] })
-      })
-      .catch((reason: unknown) => {
+      } catch (reason: unknown) {
         reportWriteError(reason)
         // Allow a later open/reload to retry. Roll the painted layout back to canonical.
         migratedRef.current.delete(current.id)
@@ -2336,8 +2387,9 @@ export function Shell() {
         const fallback = canonicalDoc(current)
         docRef.current = fallback
         setDoc(fallback)
-      })
-  }, [workspace.data, defs.data, queryClient, userId, personalGate])
+      }
+    })()
+  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
 
   const session: Session = {
     group,

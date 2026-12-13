@@ -1,5 +1,7 @@
+import type { Json } from './api'
 import { activate, agentDockShare, dockEdge, insert, leaves, migrateLayout, normalize, remove, views, type Node, type TabsNode } from './layout'
 import type { SavedView } from './type-labels'
+import { isTypeWorkspace } from './type-workspaces'
 
 const AGENT_DOCK_SHARE = 0.3
 const RIGHT_EDGE_EPS = 1e-3
@@ -149,11 +151,55 @@ export function dedupeAgentViews(
   }
 }
 
+export type AgentViewCreate = {
+  id: string
+  type: 'agent'
+  title: string
+  state: Json
+  pane?: string
+  position?: number
+}
+
+/** Canonical type workspaces (Products, Items, …) keep one Agent pane when views were lost. */
+export function planTypeWorkspaceAgentView(
+  workspace: { share_token?: string | null },
+  viewsList: SavedView[],
+  options?: { newId?: () => string },
+): { create: AgentViewCreate[] } {
+  if (!isTypeWorkspace(workspace.share_token)) return { create: [] }
+  if (viewsList.some((view) => view.type === 'agent')) return { create: [] }
+  const newId = options?.newId ?? (() => crypto.randomUUID())
+  const id = newId()
+  return {
+    create: [{
+      id,
+      type: 'agent',
+      title: 'Agent', // i18n-allow seeded view title
+      state: {},
+      pane: 'main',
+      position: viewsList.length,
+    }],
+  }
+}
+
+export function withPlannedAgentViews(viewsList: SavedView[], create: readonly AgentViewCreate[]): SavedView[] {
+  if (create.length === 0) return viewsList
+  const planned = create.map((row) => ({
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    state: row.state,
+  }))
+  return [...viewsList, ...planned]
+}
+
 export type AgentDockHealOptions = {
   /** False when healing a saved personal layout that may intentionally omit Agent. */
   allowOrphanAgentDock?: boolean
   /** Agent view ids the user closed (tab_open false); do not re-dock these. */
   suppressedAgentViewIds?: ReadonlySet<string>
+  /** Newly planned agent views must dock even when allowOrphanAgentDock is false. */
+  forceDockAgentViewIds?: ReadonlySet<string>
 }
 
 export function healAgentDockLayout(
@@ -181,8 +227,14 @@ export function healAgentDockLayout(
     }
   }
   const openInLayout = views(next).filter((id) => agentIds.has(id))
-  if (options?.allowOrphanAgentDock !== false && agentIds.size > 0 && openInLayout.length === 0) {
-    const dockIds = [...agentIds].filter((id) => !options?.suppressedAgentViewIds?.has(id))
+  const mayOrphanDock = options?.allowOrphanAgentDock !== false
+  const forcedDock = options?.forceDockAgentViewIds
+  if ((mayOrphanDock || (forcedDock && forcedDock.size > 0)) && agentIds.size > 0 && openInLayout.length === 0) {
+    const dockIds = [...agentIds].filter((id) => {
+      if (forcedDock?.has(id)) return true
+      if (!mayOrphanDock) return false
+      return !options?.suppressedAgentViewIds?.has(id)
+    })
     if (dockIds.length > 0) {
       return {
         changed: true,

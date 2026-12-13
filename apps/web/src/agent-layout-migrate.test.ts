@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { dockEdge, leaves, splitPair, tabGroup, views } from './layout'
-import { agentViewIds, agentsNeedDockMigration, dedupeAgentViews, healAgentDockLayout, migrateAgentsToRightDock } from './agent-layout-migrate'
+import {
+  agentViewIds,
+  agentsNeedDockMigration,
+  dedupeAgentViews,
+  healAgentDockLayout,
+  migrateAgentsToRightDock,
+  planTypeWorkspaceAgentView,
+  withPlannedAgentViews,
+} from './agent-layout-migrate'
 import type { SavedView } from './type-labels'
 
 const table = 'table'
@@ -104,6 +112,36 @@ describe('healAgentDockLayout', () => {
     const healed = healAgentDockLayout(tabGroup([table]), viewsList, table)
     expect(healed.changed).toBe(true)
     expect(views(healed.layout!).filter((id) => id === orphan)).toEqual([orphan])
+  })
+
+  it('docks a planned agent when personal heal omits orphan re-dock', () => {
+    const planned = planTypeWorkspaceAgentView({ share_token: 'braian-type-product' }, [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+    ], { newId: () => 'agent-new' })
+    const viewsList = withPlannedAgentViews(
+      [{ id: table, type: 'object_table', title: 'Products', state: {} }],
+      planned.create,
+    )
+    const healed = healAgentDockLayout(tabGroup([table]), viewsList, table, {
+      allowOrphanAgentDock: false,
+      forceDockAgentViewIds: new Set(planned.create.map((row) => row.id)),
+    })
+    expect(healed.changed).toBe(true)
+    expect(views(healed.layout!).filter((id) => id === 'agent-new')).toEqual(['agent-new'])
+  })
+
+  it('does not re-dock a user-closed agent when personal heal blocks orphan dock', () => {
+    const closed = 'agent-closed'
+    const viewsList: SavedView[] = [
+      { id: table, type: 'object_table', title: 'Products', state: {} },
+      { id: closed, type: 'agent', title: 'Agent', state: { run_id: 'run-1' } },
+    ]
+    const healed = healAgentDockLayout(tabGroup([table]), viewsList, table, {
+      allowOrphanAgentDock: false,
+      suppressedAgentViewIds: new Set([closed]),
+    })
+    expect(healed.changed).toBe(false)
+    expect(views(healed.layout ?? tabGroup([table])).filter((id) => id === closed)).toEqual([])
   })
 
   it('repairs a horizontal split when the agent is not on the right', () => {
