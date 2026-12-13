@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { openSignedIn } from './session'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { closeAllAgentTabs, mainTable, paneWithTab, setTheme } from './ui'
+import { closeAllAgentTabs, mainTable, paneWithTab, removeDetailLink, setTheme } from './ui'
 
 // Drag a table row onto another table's row, or onto a Detail link section.
 // Several selected rows travel together. A pair with no link type only explains itself.
@@ -44,7 +44,7 @@ test('dragging one row onto another table creates the link', async ({ page }) =>
     .poll(async () => await linked.getAttribute('data-just-linked'), { timeout: 15_000 })
     .toBe('true')
   await shot(page, 'link-drag-feedback-dark.png')
-  await removeLink(page, linked)
+  await removeDetailLink(page, linked)
   await expect(linked).toHaveCount(0)
 })
 
@@ -242,7 +242,7 @@ test('Remove link still works after the link values changed', async ({ page }) =
     data: { values: { sort_order: { value: '9' } } },
   })
   expect(patched.ok(), `patch link ${patched.status()} ${await patched.text()}`).toBeTruthy()
-  await removeLink(page, linked)
+  await removeDetailLink(page, linked)
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-OAT-1L' })).toHaveCount(0)
 })
 
@@ -454,14 +454,3 @@ async function expectNoFloatingNotice(page: Page) {
   await expect(page.locator('[data-testid="inline-action-notice"]')).toHaveCount(0)
 }
 
-async function openLinkContextMenu(page: Page, linked: Locator) {
-  await linked.scrollIntoViewIfNeeded()
-  await linked.focus()
-  await page.keyboard.press('Control+Enter')
-  await expect(page.getByTestId('context-menu')).toBeVisible()
-}
-
-async function removeLink(page: Page, linked: Locator) {
-  await openLinkContextMenu(page, linked)
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
-}

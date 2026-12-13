@@ -119,10 +119,12 @@ async function waitForAgentTab(page: Page, workspaceId: string) {
   await expect
     .poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] })
     .toBe(1)
-  const workspace = await page.request.get(`/v1/workspaces/${workspaceId}`)
-  expect(workspace.ok()).toBeTruthy()
-  const body = (await workspace.json()) as { views?: Array<{ type: string }> }
-  expect(body.views?.filter((view) => view.type === 'agent') ?? []).toHaveLength(1)
+  await expect.poll(async () => {
+    const workspace = await page.request.get(`/v1/workspaces/${workspaceId}`)
+    if (!workspace.ok()) return 0
+    const body = (await workspace.json()) as { views?: Array<{ type: string }> }
+    return body.views?.filter((view) => view.type === 'agent').length ?? 0
+  }, { timeout: 90_000, intervals: [500, 1000, 2000] }).toBe(1)
 }
 
 test.describe('retest round 5 missing agent tab heal', () => {

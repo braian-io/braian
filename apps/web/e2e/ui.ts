@@ -85,6 +85,18 @@ export async function waitForLayoutReady(page: Page, timeout = 120_000) {
   await expect(page.getByTestId('dock')).toBeVisible({ timeout })
 }
 
+export async function openDetailLinkContextMenu(page: Page, linked: Locator) {
+  await linked.scrollIntoViewIfNeeded()
+  await linked.focus()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByTestId('context-menu')).toBeVisible()
+}
+
+export async function removeDetailLink(page: Page, linked: Locator) {
+  await openDetailLinkContextMenu(page, linked)
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
+}
+
 const PRODUCTS_SHARE_TOKEN = 'braian-type-product'
 
 /** Panes that host a Products (or named type) object table — not dock tabs. */
