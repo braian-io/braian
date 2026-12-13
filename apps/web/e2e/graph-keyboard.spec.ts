@@ -3,7 +3,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { openSignedIn } from './session'
-import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
+import { ensureNoAgentTabs, mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
 
 {
   // Former e2e/graph.spec.ts
@@ -24,6 +24,7 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await expect(page.locator('.pane-tab[data-view-type="object_table"]', { hasText: 'Articles' })).toBeVisible({
       timeout: 30_000,
     })
+    await ensureNoAgentTabs(page)
   }
   
   function articlesPane(page: Page) {
@@ -94,8 +95,9 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await page.mouse.down()
     await page.mouse.move(x + 70, y + 28, { steps: 10 })
     await page.mouse.up()
-    await expect(page.getByTestId('graph-unpin')).toBeVisible()
-    await page.getByTestId('graph-unpin').click()
+    const unpin = page.getByTestId('graph-unpin')
+    await expect(unpin).toBeVisible({ timeout: 30_000 })
+    await unpin.click({ timeout: 30_000 })
     await expect(page.getByTestId('graph-unpin')).toHaveCount(0)
   
     await page.getByTestId('legend-value').click()

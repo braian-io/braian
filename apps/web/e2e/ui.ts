@@ -69,6 +69,16 @@ export async function closeAllAgentTabs(page: Page) {
   }
 }
 
+/** Layout tests need the agent dock collapsed; heal may re-open a tab once on load. */
+export async function ensureNoAgentTabs(page: Page, timeout = 30_000) {
+  await expect.poll(async () => {
+    const tabs = page.locator('.pane-tab[data-view-type="agent"]')
+    const count = await tabs.count()
+    if (count > 0) await closeAllAgentTabs(page)
+    return count
+  }, { timeout }).toBe(0)
+}
+
 const PRODUCTS_SHARE_TOKEN = 'braian-type-product'
 
 /** Panes that host a Products (or named type) object table — not dock tabs. */
@@ -128,7 +138,7 @@ export function demoWorkspaceName(tableTitle: string): string {
 export async function openDemoWorkspace(page: Page, tableTitle: string) {
   const workspace = demoWorkspaceName(tableTitle)
   await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
-  await closeAllAgentTabs(page).catch(() => undefined)
+  await ensureNoAgentTabs(page).catch(() => undefined)
 }
 
 /** Focus the Products table in the pane that owns the main object table. */

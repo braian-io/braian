@@ -12,6 +12,7 @@ const shots = process.env.BRAIAN_SHOTS
 test.beforeEach(async ({ page }) => {
   await openSignedIn(page)
   await expect(page.getByTestId('object-row').first()).toBeVisible()
+  await closeAllAgentTabs(page)
 })
 
 test('dragging one row onto another table creates the link', async ({ page }) => {
@@ -44,6 +45,7 @@ test('dragging one row onto another table creates the link', async ({ page }) =>
     .toBe('true')
   await shot(page, 'link-drag-feedback-dark.png')
   await linked.click({ button: 'right' })
+  await expect(page.getByTestId('context-menu')).toBeVisible()
   await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
   await expect(linked).toHaveCount(0)
 })
@@ -243,6 +245,7 @@ test('Remove link still works after the link values changed', async ({ page }) =
   })
   expect(patched.ok(), `patch link ${patched.status()} ${await patched.text()}`).toBeTruthy()
   await linked.click({ button: 'right' })
+  await expect(page.getByTestId('context-menu')).toBeVisible()
   await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-OAT-1L' })).toHaveCount(0)
 })

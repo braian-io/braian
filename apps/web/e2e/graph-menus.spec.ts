@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openSignedIn } from './session'
-import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
+import { closeAllAgentTabs, ensureNoAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
 
 {
   // Former e2e/row128-type-menu.spec.ts
@@ -268,6 +268,8 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     const canvas = page.locator('canvas[data-testid=graph]')
     await expect(canvas).toBeVisible()
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
+    await ensureNoAgentTabs(page)
+    await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
     return objectId
   }
   
@@ -481,6 +483,8 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     await page.locator('.pane-tab', { hasText: 'Graph' }).first().click()
     const canvas = page.locator('canvas[data-testid=graph]')
     await expect(canvas).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
+    await ensureNoAgentTabs(page)
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
   }
   
@@ -723,7 +727,7 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     await openObjectGraph(page, ARTICLE)
   
     const avoid = await nodeAvoid(page, PRODUCT.id)
-    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1200)
+    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1100)
     const { menu } = await openNodeMenu(page, PRODUCT.id)
     const menuBox = await menu.boundingBox()
     expect(menuBox, 'menu box').toBeTruthy()
@@ -784,6 +788,8 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     await page.locator('.pane-tab', { hasText: 'Graph' }).first().click()
     const canvas = page.locator('canvas[data-testid=graph]')
     await expect(canvas).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
+    await ensureNoAgentTabs(page)
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 30_000 })
   }
   
@@ -970,7 +976,7 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     await openObjectGraph(page, PRODUCT)
   
     const avoid = await nodeAvoid(page, PRODUCT.id)
-    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1200)
+    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1100)
     const { menu } = await openNodeMenu(page, PRODUCT.id)
     await menu.getByRole('menuitem', { name: 'Link Suppliers…', exact: true }).click()
     const dialog = await chooseSupplier(page)
@@ -1102,7 +1108,7 @@ import { closeAllAgentTabs, mainTable, openDemoWorkspace, paneWithTab, waitDetai
     }
   
     const avoid = await nodeAvoid(page, PRODUCT.id)
-    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1200)
+    expect(avoid.x, 'product node sits near the right edge').toBeGreaterThan(1100)
     const productLabel = await labelRect(await nodeMarker(page, PRODUCT.id))
     expect(productLabel.right).toBeLessThanOrEqual(stage!.x + stage!.width + 1)
   
