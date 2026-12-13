@@ -3,7 +3,6 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { MASTER_CATALOG_ID } from './catalog-products-fixture'
 import { demoCredentials } from './demo'
 import { openSignedIn } from './session'
-import { ensureNoAgentTabs, waitForLayoutReady } from './ui'
 
 const OTHER_EDITOR = {
   email: 'e2e-import-other@braian.local',
@@ -61,8 +60,6 @@ const csv = {
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
-  await waitForLayoutReady(page)
-  await ensureNoAgentTabs(page)
 }
 
 async function openImport(page: Page) {
@@ -160,7 +157,6 @@ async function openImportMappingsTable(page: Page) {
   expect(response.ok()).toBeTruthy()
   const table = page.getByTestId('import-mappings')
   await expect(table).toBeVisible()
-  await waitForLayoutReady(page)
   return table
 }
 
@@ -173,7 +169,7 @@ async function closeImport(page: Page) {
 }
 
 test('saved import mappings can be listed, renamed, reapplied and deleted', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(120_000)
   const name = `Row 118 ${Date.now().toString().slice(-6)}`
   const renamed = `${name} renamed`
   await login(page)
@@ -200,19 +196,16 @@ test('saved import mappings can be listed, renamed, reapplied and deleted', asyn
   await expect(table).toContainText('Updated')
   const row = table.locator('.standard-grid-row').filter({ hasText: name })
   await expect(row).toBeVisible()
-  await waitForLayoutReady(page)
-  await ensureNoAgentTabs(page)
-  const listed = (await (await page.request.get('/v1/catalogs/product/import-mappings')).json()) as {
-    mappings?: Array<{ id: string; name: string }>
-  }
-  const mappingId = listed.mappings?.find((item) => item.name === name)?.id
-  expect(mappingId).toBeTruthy()
-  const renamedRes = await page.request.patch(`/v1/catalogs/product/import-mappings/${mappingId}`, { data: { name: renamed } })
-  expect(renamedRes.ok(), await renamedRes.text()).toBeTruthy()
-  const afterRename = (await (await page.request.get('/v1/catalogs/product/import-mappings')).json()) as {
-    mappings?: Array<{ id: string; name: string }>
-  }
-  expect(afterRename.mappings?.find((item) => item.id === mappingId)?.name).toBe(renamed)
+  await row.locator('[data-column="name"]').dblclick()
+  const editor = page.getByTestId('standard-cell-editor')
+  await expect(editor).toBeVisible()
+  await editor.fill(renamed)
+  const patch = page.waitForResponse(
+    (response) => response.url().includes('/v1/catalogs/product/import-mappings/') && response.request().method() === 'PATCH',
+  )
+  await editor.press('Enter')
+  expect((await patch).ok()).toBeTruthy()
+  await expect(row.locator('[data-column="name"]')).toContainText(renamed)
 
   await openImport(page)
   await expect(page.getByTestId('import-saved-mapping-status')).toHaveText(`Using saved mapping ${renamed}.`)

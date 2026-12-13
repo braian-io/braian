@@ -13,8 +13,8 @@ use braian_model::{
 use braian_rules::CompiledModel;
 use braian_search::Typesense;
 use braian_store::{
-    Actor, BatchKind, CatalogId, Error, MASTER_CATALOG_ID, ObjectOp, PrincipalId, ProposalRow,
-    Store,
+    Actor, AgentRunUpdate, BatchKind, CatalogId, Error, MASTER_CATALOG_ID, NewAgentRun, ObjectOp,
+    PrincipalId, ProposalRow, Store,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -626,6 +626,7 @@ async fn seed_demo_surface(
         .await?;
     store.delete_view_type("leverantor").await?; // english-check: allow-line
     save_views(store, defs).await?;
+    ensure_seeded_type_workspace_agent_views(store, user).await?;
     // Selections belong to a type. The article Cheese keeps the food:cheese group.
     // Organic is assigned to article: the generator marks more articles than
     // products with organic_eu, and this seed runs before those objects exist.
@@ -849,6 +850,78 @@ fn ensure_structure_tree_source(state: &mut Value, tree_id: &str) -> bool {
     }
 }
 
+/// Canonical type workspaces keep a closed Agent tab so client heal does not
+/// async-create views or re-dock on every e2e login (demo corruption is different).
+async fn ensure_seeded_type_workspace_agent_views(
+    store: &Store,
+    user: &braian_store::UserRecord,
+) -> anyhow::Result<()> {
+    let sessions = [
+        (
+            "018f2000-0000-7000-8000-000000000003",
+            "018f2000-0000-7000-8000-00000000030b",
+            "018f2000-0000-7000-8000-00000000030c",
+        ),
+        (
+            "018f2000-0000-7000-8000-000000000005",
+            "018f2000-0000-7000-8000-00000000050b",
+            "018f2000-0000-7000-8000-00000000050c",
+        ),
+        (
+            "018f2000-0000-7000-8000-000000000007",
+            "018f2000-0000-7000-8000-00000000070b",
+            "018f2000-0000-7000-8000-00000000070c",
+        ),
+    ];
+    for (workspace, view, run) in sessions {
+        let workspace_id = Uuid::parse_str(workspace)?;
+        let view_id = Uuid::parse_str(view)?;
+        let run_id = Uuid::parse_str(run)?;
+        let mut state = store.view_state(view_id).await?.unwrap_or_else(|| json!({}));
+        let linked = state
+            .get("run_id")
+            .and_then(Value::as_str)
+            .and_then(|value| Uuid::parse_str(value).ok());
+        let principal_id = user.principal_id.as_uuid();
+        if store
+            .agent_run_for(run_id, principal_id, Some(user.id))
+            .await?
+            .is_none()
+        {
+            store
+                .insert_agent_run_compose(&NewAgentRun {
+                    id: run_id,
+                    user_id: Some(user.id),
+                    principal_id,
+                    workspace_id: Some(workspace_id),
+                    title: "Agent".into(),
+                    context: json!({}),
+                })
+                .await?;
+            store
+                .patch_agent_run(
+                    run_id,
+                    principal_id,
+                    Some(user.id),
+                    &AgentRunUpdate {
+                        tab_open: Some(false),
+                        view_id: Some(view_id),
+                        set_view: true,
+                        mode: None,
+                        hidden: None,
+                        session_kind: None,
+                    },
+                )
+                .await?;
+        }
+        if linked != Some(run_id) {
+            state["run_id"] = json!(run_id.to_string());
+            store.update_view_state(view_id, &state).await?;
+        }
+    }
+    Ok(())
+}
+
 async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
     let views = [
         (
@@ -1023,6 +1096,15 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             json!({}),
         ),
         (
+            "018f2000-0000-7000-8000-00000000030b",
+            "018f2000-0000-7000-8000-000000000003",
+            "agent",
+            "Agent",
+            "main",
+            9,
+            json!({}),
+        ),
+        (
             "018f2000-0000-7000-8000-000000000501",
             "018f2000-0000-7000-8000-000000000005",
             "structure_tree",
@@ -1077,6 +1159,15 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             json!({}),
         ),
         (
+            "018f2000-0000-7000-8000-00000000050b",
+            "018f2000-0000-7000-8000-000000000005",
+            "agent",
+            "Agent",
+            "main",
+            9,
+            json!({}),
+        ),
+        (
             "018f2000-0000-7000-8000-000000000701",
             "018f2000-0000-7000-8000-000000000007",
             "assortment_list",
@@ -1110,6 +1201,15 @@ async fn save_views(store: &Store, defs: &DefinitionSet) -> anyhow::Result<()> {
             "History",
             "right",
             2,
+            json!({}),
+        ),
+        (
+            "018f2000-0000-7000-8000-00000000070b",
+            "018f2000-0000-7000-8000-000000000007",
+            "agent",
+            "Agent",
+            "main",
+            4,
             json!({}),
         ),
         (

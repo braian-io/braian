@@ -20,11 +20,6 @@ type WorkspaceDetail = {
   views: Array<{ id: string; type: string }>
 }
 
-/** Heal may add an agent view to the canonical Products workspace; copies do not inherit that. */
-function comparableViewTypes(views: Array<{ type: string }>) {
-  return views.map((view) => view.type).filter((type) => type !== 'agent').sort()
-}
-
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
@@ -114,7 +109,9 @@ test('New from template on Products creates uniquely named copies and leaves the
     expect(after.filter((row) => row.share_token === PRODUCTS_TOKEN)).toHaveLength(1)
 
     const copy2Detail = await getWorkspace(page, copy2!.id)
-    expect(comparableViewTypes(copy2Detail.views)).toEqual(comparableViewTypes(originalBefore.views))
+    expect(copy2Detail.views.map((view) => view.type).sort()).toEqual(
+      originalBefore.views.map((view) => view.type).sort(),
+    )
 
     const second = await openNewFromTemplate(page)
     await chooseTemplate(page, second, 'Products')

@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openSignedIn } from './session'
-import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady } from './ui'
+import { openDemoWorkspace, paneWithTab } from './ui'
 
 {
   // Former e2e/row128f-graph-camera.spec.ts
@@ -81,8 +81,6 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
       await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspaceName}`) }).click()
       await expect(page.getByTestId('dock')).toBeVisible()
     }
-    await waitForLayoutReady(page)
-    await ensureNoAgentTabs(page).catch(() => undefined)
   }
   
   async function openGraph(page: Page, title: string, key: string) {
@@ -94,8 +92,7 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
     await row.click()
     if ((await graphCanvas(page).count()) === 0) {
       const graphTab = page.locator('.pane-tab', { hasText: 'Graph' }).first()
-      await expect(graphTab).toBeVisible({ timeout: 60_000 })
-      await graphTab.click()
+      if ((await graphTab.count()) > 0) await graphTab.click()
     }
     await waitGraph(page)
   }
@@ -903,8 +900,6 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
       await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspaceName}`) }).click()
       await expect(page.getByTestId('dock')).toBeVisible()
     }
-    await waitForLayoutReady(page)
-    await ensureNoAgentTabs(page).catch(() => undefined)
   }
   
   function graphCanvas(page: Page) {
@@ -971,8 +966,7 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
     await row.click()
     if ((await graphCanvas(page).count()) === 0) {
       const graphTab = page.locator('.pane-tab', { hasText: 'Graph' }).first()
-      await expect(graphTab).toBeVisible({ timeout: 60_000 })
-      await graphTab.click()
+      if ((await graphTab.count()) > 0) await graphTab.click()
     }
     await waitGraph(page)
     await page.mouse.move(4, 4)
@@ -1544,8 +1538,6 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
       await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${workspaceName}`) }).click()
       await expect(page.getByTestId('dock')).toBeVisible()
     }
-    await waitForLayoutReady(page)
-    await ensureNoAgentTabs(page).catch(() => undefined)
   }
   
   function graphCanvas(page: Page) {
@@ -1612,8 +1604,7 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
     await row.click()
     if ((await graphCanvas(page).count()) === 0) {
       const graphTab = page.locator('.pane-tab', { hasText: 'Graph' }).first()
-      await expect(graphTab).toBeVisible({ timeout: 60_000 })
-      await graphTab.click()
+      if ((await graphTab.count()) > 0) await graphTab.click()
     }
     await waitGraph(page)
     await page.mouse.move(4, 4)
@@ -2197,8 +2188,7 @@ import { ensureNoAgentTabs, openDemoWorkspace, paneWithTab, waitForLayoutReady }
     await row.click()
     if ((await graphCanvas(page).count()) === 0) {
       const graphTab = page.locator('.pane-tab', { hasText: 'Graph' }).first()
-      await expect(graphTab).toBeVisible({ timeout: 60_000 })
-      await graphTab.click()
+      if ((await graphTab.count()) > 0) await graphTab.click()
     }
     await waitGraph(page)
     await page.mouse.move(4, 4)

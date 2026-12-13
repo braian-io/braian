@@ -3,7 +3,7 @@ import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ensureNoAgentTabs, mainTable, setTheme } from './ui'
+import { mainTable, setTheme } from './ui'
 
 const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'row239-shots')
 mkdirSync(shots, { recursive: true })
@@ -23,7 +23,6 @@ async function openProducts(page: Page) {
   await tab.click()
   await expect(tab).toHaveClass(/active/)
   await expect(mainTable(page)).toBeVisible()
-  await ensureNoAgentTabs(page)
 }
 
 async function pickProduct(page: Page): Promise<{ id: string; key: string; name: string; brand: string }> {

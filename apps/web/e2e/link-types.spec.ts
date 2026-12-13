@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { ensureNoAgentTabs, mainTable, paneWithTab, removeDetailLink, waitForLayoutReady } from './ui'
+import { mainTable, paneWithTab } from './ui'
 
 async function closeTrashTab(page: Page) {
   const trashTab = page.locator('.pane-tab').filter({ hasText: /^Trash/ }).first()
@@ -13,8 +13,6 @@ async function closeTrashTab(page: Page) {
 
 async function login(page: Page) {
   await openSignedIn(page)
-  await waitForLayoutReady(page)
-  await ensureNoAgentTabs(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
@@ -38,7 +36,6 @@ async function ensureNoteAttribute(page: Page) {
 }
 
 async function openObject(page: Page, key: string) {
-  await waitForLayoutReady(page)
   await expect(page.getByTestId('workspace')).toBeVisible()
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('palette-input')
@@ -46,7 +43,7 @@ async function openObject(page: Page, key: string) {
   await expect(page.getByRole('option').first()).toContainText(key)
   await expect(palette).toHaveAttribute('data-palette-active', /^\d+$/)
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('object-detail')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('object-detail')).toBeVisible()
   await expect(page.getByTestId('object-detail')).toContainText(key)
 }
 
@@ -165,8 +162,6 @@ test('removing a link with values opens a plain confirm with no text input', asy
     expect(linked.ok(), `create link ${linked.status()} ${await linked.text()}`).toBeTruthy()
 
     await page.reload()
-    await waitForLayoutReady(page)
-    await ensureNoAgentTabs(page)
     await openObject(page, fromNumber)
 
     const linkRow = page.getByTestId('link-row').filter({ hasText: toNumber }).first()
@@ -215,8 +210,6 @@ test('removing a link updates the peer list at once and Trash restore brings the
   await login(page)
   const { product, articles: linked } = await productWithArticles(page)
   await page.reload()
-  await waitForLayoutReady(page)
-  await ensureNoAgentTabs(page)
 
   const productsTab = page.locator('nav.tabs').getByRole('button', { name: /^Products/ })
   await productsTab.click()
@@ -243,8 +236,8 @@ test('removing a link updates the peer list at once and Trash restore brings the
   await expect(detail).toBeVisible()
   const linkRow = detail.getByTestId('link-row').filter({ hasText: removed.peer_key }).first()
   await expect(linkRow).toBeVisible()
-  await ensureNoAgentTabs(page)
-  await removeDetailLink(page, linkRow)
+  await linkRow.click({ button: 'right' })
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
   const confirm = page.getByTestId('link-confirm')
   if (await confirm.isVisible()) {
     await confirm.getByTestId('link-confirm-remove').click()

@@ -2109,6 +2109,8 @@ export function Shell() {
   useEffect(() => {
     const current = workspace.data
     if (!current || !defs.data) return
+    // Orphan agent dock heal uses tab_open; wait so seed/login never re-layouts mid-test.
+    if (!agentRunList.isSuccess) return
     const listedEarly = viewRows(current.views)
     const typedEarly = dropUnknownViewTypes(listedEarly)
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
@@ -2387,7 +2389,7 @@ export function Shell() {
         setDoc(fallback)
       }
     })()
-  }, [workspace.data, defs.data, queryClient, userId, personalGate])
+  }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
 
   const session: Session = {
     group,

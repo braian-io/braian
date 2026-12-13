@@ -3,7 +3,7 @@ import { openSignedIn } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeAllAgentTabs, mainTable, setTheme } from './ui'
+import { mainTable, setTheme } from './ui'
 
 const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'focus-screenshots')
 
@@ -992,7 +992,6 @@ for (const passTheme of ['dark', 'light'] as const) test(`tab close target grows
   test.setTimeout(120_000)
   await page.addInitScript((t) => localStorage.setItem('braian.theme', JSON.stringify(t)), passTheme)
   await login(page)
-  await closeAllAgentTabs(page)
 
   const productsPane = page.locator('section.pane').filter({
     has: page.locator('.pane-tab', { hasText: 'Products' }),

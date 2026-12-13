@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { openSignedIn } from './session'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { closeAllAgentTabs, mainTable, paneWithTab, removeDetailLink, setTheme } from './ui'
+import { mainTable, paneWithTab, setTheme } from './ui'
 
 // Drag a table row onto another table's row, or onto a Detail link section.
 // Several selected rows travel together. A pair with no link type only explains itself.
@@ -12,7 +12,6 @@ const shots = process.env.BRAIAN_SHOTS
 test.beforeEach(async ({ page }) => {
   await openSignedIn(page)
   await expect(page.getByTestId('object-row').first()).toBeVisible()
-  await closeAllAgentTabs(page)
 })
 
 test('dragging one row onto another table creates the link', async ({ page }) => {
@@ -44,7 +43,8 @@ test('dragging one row onto another table creates the link', async ({ page }) =>
     .poll(async () => await linked.getAttribute('data-just-linked'), { timeout: 15_000 })
     .toBe('true')
   await shot(page, 'link-drag-feedback-dark.png')
-  await removeDetailLink(page, linked)
+  await linked.click({ button: 'right' })
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
   await expect(linked).toHaveCount(0)
 })
 
@@ -242,7 +242,8 @@ test('Remove link still works after the link values changed', async ({ page }) =
     data: { values: { sort_order: { value: '9' } } },
   })
   expect(patched.ok(), `patch link ${patched.status()} ${await patched.text()}`).toBeTruthy()
-  await removeDetailLink(page, linked)
+  await linked.click({ button: 'right' })
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-OAT-1L' })).toHaveCount(0)
 })
 
@@ -343,7 +344,6 @@ test('the light theme shows the drag highlight, dialogs, and toast', async ({ pa
 
 async function openArticles(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Items/ }).click()
-  await closeAllAgentTabs(page)
   const table = mainTable(page, 'Articles')
   const search = table.getByPlaceholder('Search')
   if (await search.inputValue()) await search.fill('')
@@ -453,4 +453,3 @@ async function shot(page: Page, name: string) {
 async function expectNoFloatingNotice(page: Page) {
   await expect(page.locator('[data-testid="inline-action-notice"]')).toHaveCount(0)
 }
-

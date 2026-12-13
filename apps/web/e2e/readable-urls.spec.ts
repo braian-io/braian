@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { waitForLayoutReady } from './ui'
 import { encodeObjectKey, objectTokenFor, publicToken, slugify } from '../src/url-public'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -194,7 +193,6 @@ test('duplicate names and keys stay unambiguous, including a short id', async ({
     object: key,
   })}`
   await page.goto(articleUrl)
-  await waitForLayoutReady(page)
   await expect(page.locator('.detail-id')).toHaveText(key, { timeout: 60_000 })
   await expect(page.locator('.field-chips').getByText('Article', { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(page.locator('.field-chips').getByText('Product', { exact: true })).toHaveCount(0)
