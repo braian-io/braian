@@ -44,9 +44,7 @@ test('dragging one row onto another table creates the link', async ({ page }) =>
     .poll(async () => await linked.getAttribute('data-just-linked'), { timeout: 15_000 })
     .toBe('true')
   await shot(page, 'link-drag-feedback-dark.png')
-  await linked.click({ button: 'right' })
-  await expect(page.getByTestId('context-menu')).toBeVisible()
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
+  await removeLink(page, linked)
   await expect(linked).toHaveCount(0)
 })
 
@@ -244,9 +242,7 @@ test('Remove link still works after the link values changed', async ({ page }) =
     data: { values: { sort_order: { value: '9' } } },
   })
   expect(patched.ok(), `patch link ${patched.status()} ${await patched.text()}`).toBeTruthy()
-  await linked.click({ button: 'right' })
-  await expect(page.getByTestId('context-menu')).toBeVisible()
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
+  await removeLink(page, linked)
   await expect(page.getByTestId('link-row').filter({ hasText: 'ART-OAT-1L' })).toHaveCount(0)
 })
 
@@ -456,4 +452,16 @@ async function shot(page: Page, name: string) {
 
 async function expectNoFloatingNotice(page: Page) {
   await expect(page.locator('[data-testid="inline-action-notice"]')).toHaveCount(0)
+}
+
+async function openLinkContextMenu(page: Page, linked: Locator) {
+  await linked.scrollIntoViewIfNeeded()
+  await linked.focus()
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByTestId('context-menu')).toBeVisible()
+}
+
+async function removeLink(page: Page, linked: Locator) {
+  await openLinkContextMenu(page, linked)
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Remove link' }).click()
 }
