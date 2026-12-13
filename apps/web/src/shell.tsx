@@ -529,7 +529,6 @@ export function Shell() {
   const backToMineRef = useRef<() => void>(() => {})
   const mineDocRef = useRef<LayoutDoc | null>(null)
   const viewingRunId = useSyncExternalStore(subscribeViewingAgent, viewingAgentRunId, viewingAgentRunId)
-  const restoredAgents = useRef<string | null>(null)
   const applyViewTypeSourceRef = useRef<(typeId: string, viewId?: string) => Promise<void>>(async () => undefined)
   const applyViewPeerSourceRef = useRef<(peerViewId: string, viewId?: string, linkType?: string) => Promise<void>>(async () => undefined)
   const toggleViewSourceLockRef = useRef<(viewId?: string) => Promise<void>>(async () => undefined)
@@ -1306,14 +1305,28 @@ export function Shell() {
     )
   }
 
+  const restoredAgentsStamp = useRef('')
   useEffect(() => {
     const surface = workspace.data
-    if (!surface || !doc || !userId) return
-    if (restoredAgents.current === surface.id) return
-    restoredAgents.current = surface.id
-    void listAgentRuns()
+    if (!surface || !doc || !userId || layoutHealPending) return
+    const openViewIds = layoutViews(doc.layout)
+    const agentViewIdsOnSurface = new Set(
+      viewRows(surface.views).filter((view) => view.type === 'agent').map((view) => view.id),
+    )
+    const runsHere = agentRunList.isSuccess ? agentRunsForWorkspace(agentRunList.data ?? [], surface.id).here : []
+    const tabOpenAwaitingDock = runsHere.some((run) => {
+      const viewId = run.view_id?.trim() ?? ''
+      return run.tab_open && viewId && agentViewIdsOnSurface.has(viewId) && !openViewIds.includes(viewId)
+    })
+    if (tabOpenAwaitingDock) {
+      restoredAgentsStamp.current = ''
+      return
+    }
+    const stamp = `${surface.id}:${openViewIds.filter((id) => agentViewIdsOnSurface.has(id)).sort().join('|')}`
+    if (restoredAgentsStamp.current === stamp) return
+    restoredAgentsStamp.current = stamp
+  void listAgentRuns()
       .then((runs) => {
-        const openViewIds = layoutViews(doc.layout)
         const { restore, stale } = agentRunsToRestoreInLayout(runs, surface.id, openViewIds)
         for (const run of stale) {
           void patchAgentRun(run.id, { tab_open: false }).catch((reason: unknown) => reportWriteError(reason))
@@ -1321,7 +1334,7 @@ export function Shell() {
         for (const run of restore) openAgentRunRef.current(run)
       })
       .catch((reason: unknown) => reportWriteError(reason))
-  }, [workspace.data, doc, userId])
+  }, [workspace.data, doc, userId, layoutHealPending, agentRunList.isSuccess, agentRunList.data])
 
   useEffect(() => {
     const onRun = (event: Event) => {

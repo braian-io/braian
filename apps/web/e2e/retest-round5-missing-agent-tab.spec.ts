@@ -116,6 +116,7 @@ async function agentTabCount(page: Page) {
 }
 
 async function waitForAgentTab(page: Page, workspaceId: string) {
+  await expect(page.getByTestId('layout-heal-loading')).toHaveCount(0, { timeout: 120_000 })
   await expect
     .poll(() => agentTabCount(page), { timeout: 90_000, intervals: [500, 1000, 2000] })
     .toBe(1)
