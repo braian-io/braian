@@ -1,4 +1,4 @@
-// Frozen marketing artifacts. Trackaton analytics, the sitemap and robots.txt are
+// Frozen marketing artifacts. Umami analytics, the sitemap and robots.txt are
 // owned outside this app's copy work; the PR that changes them must update these
 // hashes deliberately and say so in its review notes.
 import { createHash } from 'node:crypto'
@@ -9,8 +9,7 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const expected = {
-  trackatonQueue: 'c83d197889dd74532c6d710097fe6e1f94236a3c17741e3420347c0eb5b698b2',
-  trackatonTag: 'eed966c25b92ef646ee1111c178db5430322ba2136349c2ec206eddcf036f199',
+  umamiTag: '5a476e3580ed15ad02f2dc8a5206700274e7c482d8feae11b9c18b0b514e23db',
   sitemap: 'eaa0cadff578c8bdc2bc797c5346904ee02a80a6b7d08eb8faaa4db3d9051fda',
   robots: 'a783ab1141f6f2223ea4705d158044253e58d9535289e18ba9469bd906e42bea',
 }
@@ -18,16 +17,16 @@ const expected = {
 const sha = (value) => createHash('sha256').update(value).digest('hex')
 
 const html = readFileSync(resolve(root, 'index.html'), 'utf8')
-const queue = html.match(/<script>\s*window\.trackaton[\s\S]*?<\/script>/)
-const tag = html.match(/<script\s+src="https:\/\/trackaton\.com\/track\.js"[\s\S]*?<\/script>/)
+const umami = html.match(
+  /<script defer src="https:\/\/umami\.glennsvanberg\.se\/script\.js"[\s\S]*?<\/script>/,
+)
 
-if (!queue || !tag) {
-  throw new Error('index.html no longer contains the Trackaton queue script and track.js tag')
+if (!umami) {
+  throw new Error('index.html no longer contains the Umami script tag')
 }
 
 const actual = {
-  trackatonQueue: sha(queue[0]),
-  trackatonTag: sha(tag[0]),
+  umamiTag: sha(umami[0]),
   sitemap: sha(readFileSync(resolve(root, 'public/sitemap.xml'), 'utf8')),
   robots: sha(readFileSync(resolve(root, 'public/robots.txt'), 'utf8')),
 }
@@ -45,4 +44,4 @@ if (failed) {
   process.exit(1)
 }
 
-console.log('Frozen landing artifacts unchanged (Trackaton snippet, sitemap.xml, robots.txt).')
+console.log('Frozen landing artifacts unchanged (Umami snippet, sitemap.xml, robots.txt).')
