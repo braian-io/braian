@@ -1368,6 +1368,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/share/views/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["open_view_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/share/{token}": {
         parameters: {
             query?: never;
@@ -1379,6 +1395,22 @@ export interface paths {
         put?: never;
         /** Open a workspace by share token */
         post: operations["open_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shared-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_shared_views"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1791,6 +1823,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/views/{view_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/views/{view_id}/column-prefs": {
         parameters: {
             query?: never;
@@ -1802,6 +1850,38 @@ export interface paths {
         put: operations["put_column_prefs"];
         post?: never;
         delete: operations["delete_column_prefs"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/views/{view_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["copy_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/views/{view_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["share_view"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2323,6 +2403,19 @@ export interface components {
             sentence: string;
             /** Format: int64 */
             values: number;
+        };
+        CopyViewBody: {
+            /**
+             * Format: uuid
+             * @description Workspace that receives the independent copy.
+             */
+            workspace_id: string;
+        };
+        CopyViewResponse: {
+            /** Format: uuid */
+            id: string;
+            updated_at: string;
+            view: components["schemas"]["WorkspaceView"];
         };
         CreateLink: {
             /** Format: uuid */
@@ -3290,6 +3383,10 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        ShareViewBody: {
+            /** @description `true` shares the view with every signed-in user. `false` makes it private. */
+            shared: boolean;
+        };
         /** @description A value list defined once and referenced by attributes. */
         SharedValueList: {
             id: components["schemas"]["ValueListId"];
@@ -3586,16 +3683,25 @@ export interface components {
             updated_at: string;
         };
         WorkspaceView: {
+            can_edit: boolean;
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
             pane: string;
             /** Format: int32 */
             position: number;
+            share_token?: string | null;
+            shared: boolean;
             state: components["schemas"]["FreeObject"];
             title: string;
             type: string;
             /** @description RFC3339 time of the last saved view state. */
             updated_at: string;
+            visibility: string;
+            /** Format: uuid */
+            workspace_id: string;
         };
     };
     responses: never;
@@ -7275,6 +7381,47 @@ export interface operations {
             };
         };
     };
+    open_view_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description View share token */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared view for this token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceView"];
+                };
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown or unshared token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     open_share: {
         parameters: {
             query?: never;
@@ -7295,6 +7442,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkspaceRow"];
                 };
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_shared_views: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shared views in this installation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or unknown token */
             401: {
@@ -8564,6 +8738,47 @@ export interface operations {
             };
         };
     };
+    get_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description View id */
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description View the caller may open */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceView"];
+                };
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing view, or a private view the caller does not own */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_column_prefs: {
         parameters: {
             query?: {
@@ -8668,6 +8883,105 @@ export interface operations {
             };
             /** @description Missing or unknown token */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    copy_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description View id */
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyViewBody"];
+            };
+        };
+        responses: {
+            /** @description New private view owned by the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyViewResponse"];
+                };
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing view or workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    share_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description View id */
+                view_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareViewBody"];
+            };
+        };
+        responses: {
+            /** @description Updated visibility and share token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceView"];
+                };
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Caller is not the owner or an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing view */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

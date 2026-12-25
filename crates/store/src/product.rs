@@ -626,27 +626,24 @@ impl Store {
             return Ok(None);
         };
         let mut body = workspace_json(&row);
-        let views = client
-            .query(
-                "SELECT id, type_key, title, pane, position, state, updated_at FROM views
-                 WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY pane, position",
-                &[&id],
-            )
-            .await?;
-        let views = views
-            .iter()
-            .map(|view| {
-                serde_json::json!({
-                    "id": view.get::<_, Uuid>("id"),
-                    "type": view.get::<_, String>("type_key"),
-                    "title": view.get::<_, String>("title"),
-                    "pane": view.get::<_, String>("pane"),
-                    "position": view.get::<_, i32>("position"),
-                    "state": view.get::<_, Value>("state"),
-                    "updated_at": view.get::<_, DateTime<Utc>>("updated_at").to_rfc3339(),
-                })
-            })
-            .collect::<Vec<_>>();
+        let views = self.workspace_views_all(id).await?;
+        body.as_object_mut()
+            .expect("workspace json")
+            .insert("views".into(), Value::Array(views));
+        Ok(Some(body))
+    }
+
+    /// Workspace document with views filtered for `user_id`.
+    pub async fn workspace_for(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        admin: bool,
+    ) -> Result<Option<Value>, Error> {
+        let Some(mut body) = self.workspace(id).await? else {
+            return Ok(None);
+        };
+        let views = self.workspace_views_for(id, user_id, admin).await?;
         body.as_object_mut()
             .expect("workspace json")
             .insert("views".into(), Value::Array(views));
@@ -974,6 +971,7 @@ impl Store {
         position: i32,
         patch: &Value,
         expected_updated_at: Option<Option<String>>,
+        owner_id: Option<Uuid>,
     ) -> Result<ViewWrite, Error> {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
@@ -1008,8 +1006,8 @@ impl Store {
             let initial = merge_view_state(&json!({}), patch);
             let inserted = tx
                 .query_opt(
-                    "INSERT INTO views (id, workspace_id, type_key, title, pane, position, state, updated_at)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+                    "INSERT INTO views (id, workspace_id, type_key, title, pane, position, state, updated_at, owner_id)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8)
                      ON CONFLICT (id) DO NOTHING
                      RETURNING updated_at",
                     &[
@@ -1020,6 +1018,7 @@ impl Store {
                         &pane,
                         &position,
                         &initial,
+                        &owner_id,
                     ],
                 )
                 .await?;

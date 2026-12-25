@@ -5432,6 +5432,62 @@
         ]
       }
     },
+    "/v1/share/views/{token}": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "open_view_share",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "View share token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared view for this token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or unshared token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/share/{token}": {
       "post": {
         "tags": [
@@ -5460,6 +5516,34 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/shared-views": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "list_shared_views",
+        "responses": {
+          "200": {
+            "description": "Shared views in this installation"
           },
           "401": {
             "description": "Missing or unknown token",
@@ -7319,6 +7403,63 @@
         ]
       }
     },
+    "/v1/views/{view_id}": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "get_view",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "description": "View id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "View the caller may open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing view, or a private view the caller does not own",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/views/{view_id}/column-prefs": {
       "get": {
         "tags": [
@@ -7471,6 +7612,150 @@
           },
           "401": {
             "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/views/{view_id}/copy": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "copy_view",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "description": "View id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "New private view owned by the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyViewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing view or workspace",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/views/{view_id}/share": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "share_view",
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "description": "View id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated visibility and share token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller is not the owner or an admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing view",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9539,6 +9824,39 @@
           "values": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CopyViewBody": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workspace that receives the independent copy."
+          }
+        }
+      },
+      "CopyViewResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "updated_at",
+          "view"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/components/schemas/WorkspaceView"
           }
         }
       },
@@ -13095,6 +13413,18 @@
           }
         }
       },
+      "ShareViewBody": {
+        "type": "object",
+        "required": [
+          "shared"
+        ],
+        "properties": {
+          "shared": {
+            "type": "boolean",
+            "description": "`true` shares the view with every signed-in user. `false` makes it private."
+          }
+        }
+      },
       "SharedValueList": {
         "type": "object",
         "description": "A value list defined once and referenced by attributes.",
@@ -14106,12 +14436,28 @@
           "pane",
           "position",
           "state",
-          "updated_at"
+          "updated_at",
+          "workspace_id",
+          "owner_id",
+          "owner_name",
+          "visibility",
+          "shared",
+          "can_edit"
         ],
         "properties": {
+          "can_edit": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner_name": {
+            "type": "string"
           },
           "pane": {
             "type": "string"
@@ -14119,6 +14465,15 @@
           "position": {
             "type": "integer",
             "format": "int32"
+          },
+          "share_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shared": {
+            "type": "boolean"
           },
           "state": {
             "$ref": "#/components/schemas/FreeObject"
@@ -14132,6 +14487,13 @@
           "updated_at": {
             "type": "string",
             "description": "RFC3339 time of the last saved view state."
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }

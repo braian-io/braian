@@ -26,6 +26,7 @@ import { resetPaletteListScroll, scrollPaletteActiveItem } from './palette-list-
 import { argumentCommands, type OperationRecord } from './palette-operations'
 import { objectPaletteRows } from './palette-objects'
 import { viewPaletteRows } from './palette-views'
+import { sharedViewOwnerLabel, viewShareTarget, type ShareableView } from './view-share'
 import { workspacePaletteRows } from './palette-workspaces'
 import { addViewRootItem, addViewSubmenuRows, isAddViewRoot, parseAddViewChoice } from './palette-add-view'
 import { isLanguageRoot, languageSubmenuRows, parseLanguageChoice } from './palette-language'
@@ -187,10 +188,12 @@ export function CommandPalette({
   onFieldsConsumed,
   workspaceReady = true,
   catalogKey,
+  viewerId,
 }: {
   session: SessionLike
   workspaces: Array<{ id: string; name: string; share_token?: string | null }>
-  views: Array<{ id: string; title: string; type: string; state?: Json }>
+  views: Array<{ id: string; title: string; type: string; state?: Json } & ShareableView>
+  viewerId?: string
   ai?: boolean
   feedbackEnabled?: boolean
   onSendFeedback?: () => void
@@ -463,7 +466,7 @@ export function CommandPalette({
       ...argumentCommands(operationRecords, types),
       agentsPaletteRoot(),
       agentsTablePaletteItem(),
-      ...buildCatalog(workspaces, views, types, selectedKey, suggestionTotal, feedbackEnabled, theme, focusViewId),
+      ...buildCatalog(workspaces, views, viewerId, types, selectedKey, suggestionTotal, feedbackEnabled, theme, focusViewId),
       switchCatalogRootItem(currentCatalogName),
       {
         id: 'selections',
@@ -558,7 +561,7 @@ export function CommandPalette({
           ]),
       { id: 'attr:new', group: 'model' as const, title: copy.newAttribute, subtitle: copy.attributeDefinitions, keywords: ['attribute', 'create'] },
     ],
-    [workspaces, views, session.group, types, selectedKey, suggestionTotal, feedbackEnabled, theme, moveColumns, moveTarget, defs.data, operationRecords, focusViewId, deleteIds.join(','), selectionVersion, catalogPick],
+    [workspaces, views, viewerId, session.group, types, selectedKey, suggestionTotal, feedbackEnabled, theme, moveColumns, moveTarget, defs.data, operationRecords, focusViewId, deleteIds.join(','), selectionVersion, catalogPick],
   )
   const hits: PaletteItem[] = objectPaletteRows((found.data?.hits as Json[] | undefined) ?? [], defs.data)
   useEffect(() => {
@@ -782,7 +785,7 @@ export function CommandPalette({
         return
       }
       const rows = paramType === 'view'
-        ? viewPaletteRows(views, types, selectedKey)
+        ? viewPaletteRows(views, types, selectedKey, viewerId)
         : paramType === 'workspace'
           ? workspacePaletteRows(workspaces)
           : []
@@ -1395,7 +1398,11 @@ export function CommandPalette({
     }
     if (registryPaletteCommandIds.has(id)) {
       const channel = readChannelActive()
-      void runCommand(id, channel?.id ? { channelId: channel.id, channelName: channel.name } : {})
+      const focused = focusViewId ? views.find((view) => view.id === focusViewId) : undefined
+      void runCommand(id, {
+        ...(focused ? viewShareTarget(focused, viewerId) : {}),
+        ...(channel?.id ? { channelId: channel.id, channelName: channel.name } : {}),
+      })
       if (id !== 'agent:open') onClose()
       return
     }
@@ -1810,7 +1817,8 @@ function focusedStandard(defs: Json | undefined) {
 
 function buildCatalog(
   workspaces: Array<{ id: string; name: string; share_token?: string | null }>,
-  views: Array<{ id: string; title: string; type: string; state?: Json }>,
+  views: Array<{ id: string; title: string; type: string; state?: Json } & ShareableView>,
+  viewerId: string | undefined,
   types: ReturnType<typeof typeNames>,
   openTypeKey: string,
   suggestions: number,
@@ -1847,10 +1855,13 @@ function buildCatalog(
         id: `view:${view.id}`,
         group: 'views' as const,
         title: displayViewTitle(view, types, openTypeKey),
-        subtitle: copy.subtitleOpenView,
-        ...(view.type === 'structure_tree'
-          ? { keywords: [view.type, view.title, 'tree', 'structure'] as string[] }
-          : {}),
+        subtitle: sharedViewOwnerLabel(view, viewerId) || copy.subtitleOpenView,
+        keywords: [
+          view.type,
+          view.title,
+          ...(view.type === 'structure_tree' ? ['tree', 'structure'] : []),
+          ...(sharedViewOwnerLabel(view, viewerId) ? [sharedViewOwnerLabel(view, viewerId)] : []),
+        ],
       })),
     newFromTemplateRootItem(),
     { id: 'import:file', group: 'views', title: copy.importFile, subtitle: copy.subtitleImportDrop },
@@ -1872,6 +1883,7 @@ function buildCatalog(
         feedbackEnabled,
         ...(trashActive ? { trashKind: trashActive.kind, trashLabel: trashActive.name } : {}),
         ...(channelActive?.id ? { channelId: channelActive.id, channelName: channelActive.name } : {}),
+        ...(focused ? viewShareTarget(focused, viewerId) : {}),
         ...(focused?.type === 'object_table'
           ? {
               viewId: focused.id,

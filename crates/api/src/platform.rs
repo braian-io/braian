@@ -70,7 +70,24 @@ pub fn routes() -> axum::Router<AppState> {
         )
         .route("/v1/workspaces/{id}/assign", post(assign_workspace))
         .route("/v1/share/{token}", post(open_share))
+        .route(
+            "/v1/share/views/{token}",
+            post(crate::view_share::open_view_share),
+        )
         .route("/v1/views", post(save_view))
+        .route(
+            "/v1/shared-views",
+            get(crate::view_share::list_shared_views),
+        )
+        .route("/v1/views/{view_id}", get(crate::view_share::get_view))
+        .route(
+            "/v1/views/{view_id}/share",
+            post(crate::view_share::share_view),
+        )
+        .route(
+            "/v1/views/{view_id}/copy",
+            post(crate::view_share::copy_view),
+        )
         .route(
             "/v1/view-types",
             get(list_view_types).post(register_view_type),
@@ -805,6 +822,53 @@ fn registry() -> &'static [Operation] {
             permission: Role::Viewer,
             needs_approval: false,
             params: &[],
+        },
+        Operation {
+            name: "view.get",
+            title: "Open saved view",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[Param {
+                name: "id",
+                kind: "view",
+            }],
+        },
+        Operation {
+            name: "view.list_shared",
+            title: "List shared views",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "view.share",
+            title: "Share view",
+            permission: Role::Editor,
+            needs_approval: false,
+            params: &[Param {
+                name: "id",
+                kind: "view",
+            }],
+        },
+        Operation {
+            name: "view.copy",
+            title: "Copy to my views",
+            permission: Role::Editor,
+            needs_approval: false,
+            params: &[Param {
+                name: "id",
+                kind: "view",
+            }],
+        },
+        Operation {
+            name: "ui.copy_view_link",
+            title: "Copy view link",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[Param {
+                name: "id",
+                kind: "view",
+            }],
         },
         Operation {
             name: "model.attribute_usage",
@@ -3293,7 +3357,7 @@ async fn get_workspace(
     require_workspace_member(&state, id, user_id).await?;
     let mut workspace = state
         .store
-        .workspace(id)
+        .workspace_for(id, user_id, identity.role == Role::Admin)
         .await
         .map_err(store_status)?
         .ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "not_found", "workspace"))?;
@@ -3406,40 +3470,7 @@ pub(crate) async fn require_workspace_member(
     Ok(())
 }
 
-/// View must exist and the caller must be a member of its workspace.
-/// Always `404 not_found` / `view` — do not reveal existence to non-members.
-pub(crate) async fn require_view_member(
-    state: &AppState,
-    view_id: Uuid,
-    user_id: Uuid,
-) -> Result<(), Problem> {
-    let not_found = || Problem::new(StatusCode::NOT_FOUND, "not_found", "view");
-    let Some(workspace_id) = state
-        .store
-        .view_workspace_id(view_id)
-        .await
-        .map_err(store_status)?
-    else {
-        return Err(not_found());
-    };
-    let exists = state
-        .store
-        .workspace(workspace_id)
-        .await
-        .map_err(store_status)?
-        .is_some();
-    let member = state
-        .store
-        .workspace_is_member(workspace_id, user_id)
-        .await
-        .map_err(store_status)?;
-    if !exists || !member {
-        return Err(not_found());
-    }
-    Ok(())
-}
-
-fn membership_user_id(identity: &crate::auth::Identity) -> Result<Uuid, Problem> {
+pub(crate) fn membership_user_id(identity: &crate::auth::Identity) -> Result<Uuid, Problem> {
     identity
         .user_id
         .ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "not_found", "workspace"))
@@ -3657,6 +3688,14 @@ async fn open_share(
             .assign_workspace(id, user_id)
             .await
             .map_err(store_status)?;
+        if let Some(filtered) = state
+            .store
+            .workspace_for(id, user_id, identity.role == Role::Admin)
+            .await
+            .map_err(store_status)?
+        {
+            workspace = filtered;
+        }
     }
     translate_workspace_views(&state, &mut workspace).await;
     Ok(Json(workspace))
@@ -3671,18 +3710,20 @@ async fn save_view(
     let user_id = membership_user_id(&identity)?;
     require_workspace_member(&state, body.workspace_id, user_id).await?;
     let id = body.id.unwrap_or_else(Uuid::now_v7);
+    let mut workspace_id = body.workspace_id;
     if let Some(existing_ws) = state
         .store
         .view_workspace_id(id)
         .await
         .map_err(store_status)?
     {
-        // Updating an existing view: must already be a member of its workspace.
-        require_workspace_member(&state, existing_ws, user_id).await?;
+        crate::view_share::require_view_write(&state, &identity, id).await?;
+        // Keep the stored workspace. A recipient must not move a live shared view.
+        workspace_id = existing_ws;
     }
     if state
         .store
-        .workspace_locked(body.workspace_id)
+        .workspace_locked(workspace_id)
         .await
         .map_err(store_status)?
         && identity.role != Role::Admin
@@ -3716,13 +3757,14 @@ async fn save_view(
         .store
         .merge_view(
             id,
-            body.workspace_id,
+            workspace_id,
             &body.r#type,
             &body.title,
             &body.pane.unwrap_or_else(|| "main".into()),
             body.position.unwrap_or(0),
             &view_state,
             expected,
+            Some(user_id),
         )
         .await
         .map_err(store_status)?;
@@ -8194,6 +8236,10 @@ pub(crate) async fn run_operation(
         "put_view_column_prefs" => {
             crate::column_prefs::put_view_column_prefs_op(state, identity, args).await
         }
+        "view.get" => crate::view_share::get_view_op(state, identity, args).await,
+        "view.list_shared" => crate::view_share::list_shared_views_op(state, identity, args).await,
+        "view.share" => crate::view_share::share_view_op(state, identity, args).await,
+        "view.copy" => crate::view_share::copy_view_op(state, identity, args).await,
         "model.attribute_usage" => crate::attribute_catalog::usage(state, args).await,
         "model.undo" => crate::model_draft::undo_model(state, identity).await,
         "search" => {
@@ -10129,6 +10175,7 @@ mod tests {
         "close_view",
         "get_layout",
         "reset_layout",
+        "ui.copy_view_link",
     ];
 
     fn marked_product() -> Value {

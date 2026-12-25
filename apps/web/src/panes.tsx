@@ -11,6 +11,7 @@ import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { recordViewClock, resolveViewExpectedAt } from './view-save-clock'
 import { saveVersionedViewKeys, saveViewChange, viewStateRecord, type ViewState } from './view-state-save'
+import { viewCanEdit } from './view-share'
 import { activeCatalog, catalogKeyOf, inCatalog, isTypeId, peerLinkCatalog, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { parseUrlState } from './url-state'
 import { resolvePublicToken, type NamedId } from './url-public'
@@ -275,6 +276,7 @@ export type PanesView = {
   position?: number
   state: Json
   updated_at?: string | null
+  can_edit?: boolean
 }
 
 export type PanesWorkspace = {
@@ -539,6 +541,7 @@ export function ObjectTable({
   const prefsMutation = useSaveColumnPrefs(view.id, me.data?.user_id ?? '')
   const flushPrefsRef = useRef<(opts?: { keepalive?: boolean }) => void>(() => undefined)
   flushPrefsRef.current = (opts) => {
+    if (!viewCanEdit(view)) return
     const document = latestPrefsDocument.current
     if (!document || document.columns.length === 0) return
     // Never replay a settled snapshot on tab hide — that overwrites other tabs.
@@ -643,7 +646,7 @@ export function ObjectTable({
   }
 
   useEffect(() => {
-    if (workspace.locked) return
+    if (workspace.locked || !viewCanEdit(view)) return
     tableSaver.current?.schedule(() => latestTableSave.current)
     return () => tableSaver.current?.cancel()
   }, [sort, groupBy, sizes, view, workspace])
@@ -887,7 +890,7 @@ export function ObjectTable({
     .filter(Boolean)
     .join(' && ')
   const enableGroupAssortmentFilter = useCallback(async () => {
-    if (!explicitAll || workspace.locked) return
+    if (!explicitAll || workspace.locked || !viewCanEdit(view)) return
     const prevState = view.state
     const nextState = clearExplicitAllSource(view.state)
     const surface = queryClient.getQueryData<Json>(['workspace', workspace.id])
@@ -1410,7 +1413,7 @@ export function ObjectTable({
       localGroup: null,
       ...(clearTreeForUrlObject ? { globalGroup: null } : {}),
     })
-    if (peerSource && !workspace.locked) {
+    if (peerSource && !workspace.locked && viewCanEdit(view)) {
       const prevState = view.state
       const nextState = clearPeerSource(view.state)
       if (JSON.stringify(prevState) !== JSON.stringify(nextState)) {
@@ -3774,8 +3777,10 @@ export function ObjectTable({
                         window.removeEventListener('mousemove', move)
                         window.removeEventListener('mouseup', up)
                         // Commit may lag the last mousemove; read the live ref, not stale schedule source.
-                        tableSaver.current?.schedule(() => latestTableSave.current)
-                        tableSaver.current?.flush()
+                        if (viewCanEdit(view)) {
+                          tableSaver.current?.schedule(() => latestTableSave.current)
+                          tableSaver.current?.flush()
+                        }
                       }
                       window.addEventListener('mousemove', move)
                       window.addEventListener('mouseup', up)
