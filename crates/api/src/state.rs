@@ -7,7 +7,7 @@ use braian_rules::CompiledModel;
 use braian_search::Typesense;
 use braian_store::{CatalogId, Error, Store};
 use serde_json::{Value, json};
-use tokio::sync::{RwLock, broadcast, mpsc};
+use tokio::sync::{RwLock, Semaphore, broadcast, mpsc};
 use uuid::Uuid;
 
 const SEQ_SEEN_CAP: usize = 10_000;
@@ -15,6 +15,37 @@ const LIVE_QUEUE: usize = 1024;
 const WEBHOOK_QUEUE: usize = 256;
 const BULK_FLUSH_EVENTS: u64 = 200;
 const BULK_FLUSH_EVERY: Duration = Duration::from_millis(200);
+const WEBHOOK_CONCURRENCY: usize = 8;
+const WEBHOOK_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const WEBHOOK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Enabled webhook rows: id, url, secret, assortment.
+pub type EnabledWebhook = (Uuid, String, String, Option<Uuid>);
+
+/// In-memory copy of enabled webhooks. `None` means the next delivery must load.
+#[derive(Clone, Default)]
+pub struct WebhookCache {
+    inner: Arc<RwLock<Option<Vec<EnabledWebhook>>>>,
+}
+
+impl WebhookCache {
+    pub async fn get_or_load(&self, store: &braian_store::Store) -> Vec<EnabledWebhook> {
+        if let Some(cached) = self.inner.read().await.clone() {
+            return cached;
+        }
+        let loaded = store.enabled_webhooks().await.unwrap_or_default();
+        *self.inner.write().await = Some(loaded.clone());
+        loaded
+    }
+
+    pub async fn invalidate(&self) {
+        *self.inner.write().await = None;
+    }
+
+    pub async fn snapshot(&self) -> Option<Vec<EnabledWebhook>> {
+        self.inner.read().await.clone()
+    }
+}
 
 use crate::auth::Identity;
 use crate::bulk_gate::BulkGate;
@@ -29,6 +60,7 @@ pub struct AppState {
     pub live: broadcast::Sender<Value>,
     pub cookie_secure: bool,
     pub bulk: BulkGate,
+    pub webhooks: WebhookCache,
     seen: Arc<Mutex<SeqSeen>>,
     live_tx: mpsc::Sender<Value>,
     index_tx: Option<mpsc::Sender<IndexJob>>,
@@ -135,10 +167,27 @@ impl AppState {
         let (live_tx, mut live_rx) = mpsc::channel::<Value>(LIVE_QUEUE);
         let (hook_tx, mut hook_rx) = mpsc::channel::<Value>(WEBHOOK_QUEUE);
         let hook_store = store.clone();
+        let hook_models = ModelCache::default();
+        let hook_webhooks = WebhookCache::default();
+        let worker_models = hook_models.clone();
+        let worker_webhooks = hook_webhooks.clone();
         tokio::spawn(async move {
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder()
+                .connect_timeout(WEBHOOK_CONNECT_TIMEOUT)
+                .timeout(WEBHOOK_TIMEOUT)
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new());
+            let limit = Arc::new(Semaphore::new(WEBHOOK_CONCURRENCY));
             while let Some(body) = hook_rx.recv().await {
-                crate::platform::deliver_webhooks(&hook_store, &client, &body).await;
+                crate::platform::deliver_webhooks(
+                    &hook_store,
+                    &worker_models,
+                    &worker_webhooks,
+                    &client,
+                    &limit,
+                    &body,
+                )
+                .await;
             }
         });
         let broadcast = live.clone();
@@ -182,11 +231,12 @@ impl AppState {
         Self {
             store,
             identities: Arc::new(identities),
-            models: ModelCache::default(),
+            models: hook_models,
             search,
             live,
             cookie_secure,
             bulk: BulkGate::from_env(),
+            webhooks: hook_webhooks,
             seen: Arc::new(Mutex::new(SeqSeen::new(SEQ_SEEN_CAP))),
             live_tx,
             index_tx,
@@ -215,7 +265,7 @@ impl AppState {
     /// A repeated `seq` is ignored so a local write and the Postgres tail do
     /// not notify twice. Bulk events are folded by the worker. A full queue is
     /// dropped; the change is still in Postgres.
-    pub fn emit(&self, body: Value) {
+    pub fn emit(&self, mut body: Value) {
         if let Some(seq) = body.get("seq").and_then(Value::as_i64) {
             let mut seen = self
                 .seen
@@ -225,9 +275,21 @@ impl AppState {
                 return;
             }
         }
+        if body.get("catalog_id").is_none()
+            && let Some(object) = body.as_object_mut()
+        {
+            object.insert(
+                "catalog_id".into(),
+                json!(self.store.catalog_id().as_uuid()),
+            );
+        }
         if self.live_tx.try_send(body).is_err() {
             tracing::debug!("live queue is full");
         }
+    }
+
+    pub async fn invalidate_webhooks(&self) {
+        self.webhooks.invalidate().await;
     }
 }
 

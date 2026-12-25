@@ -30,7 +30,8 @@ mod view_repair;
 mod workspace_templates;
 
 pub use agent_runs::{
-    AgentMessageRow, AgentProposalLink, AgentRunRow, AgentRunUpdate, NewAgentRun, StaleEdit,
+    AGENT_RUN_LIST_LIMIT, AGENT_RUN_LIST_LIMIT_MAX, AgentMessageRow, AgentProposalLink,
+    AgentRunRow, AgentRunUpdate, NewAgentRun, StaleEdit,
 };
 pub use catalog_resolve::{
     CatalogRef, default_catalog_id, effective_catalog_id, view_catalog_override,

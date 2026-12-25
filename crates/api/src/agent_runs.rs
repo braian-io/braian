@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use braian_model::ObjectId;
@@ -40,6 +40,10 @@ fn require_viewer(identity: &Identity) -> Result<(), Problem> {
     crate::platform::require(identity, Role::Viewer)
 }
 
+fn note_agent_run(state: &AppState, id: Uuid) {
+    state.emit(json!({ "op": "agent_run", "run_id": id }));
+}
+
 async fn create_run(
     State(state): State<AppState>,
     Auth(identity): Auth,
@@ -67,6 +71,7 @@ async fn create_run(
             })
             .await
             .map_err(store_status)?;
+        note_agent_run(&state, id);
         return Ok(Json(load_detail(&state, &identity, id).await?));
     }
     state
@@ -114,18 +119,40 @@ async fn create_run(
         .map_err(store_status)?;
     spawn_session_title(state.clone(), id, prompt.clone());
     spawn_run(state.clone(), identity.clone(), id);
+    note_agent_run(&state, id);
     Ok(Json(load_detail(&state, &identity, id).await?))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct AgentRunListParams {
+    limit: Option<i64>,
+    before: Option<String>,
 }
 
 async fn list_runs(
     State(state): State<AppState>,
     Auth(identity): Auth,
+    Query(params): Query<AgentRunListParams>,
 ) -> Result<Json<crate::http_schema::AgentRunList>, Problem> {
     require_viewer(&identity)?;
     let user_id = resolve_user_id(&state, &identity).await?;
+    let limit = params
+        .limit
+        .unwrap_or(braian_store::AGENT_RUN_LIST_LIMIT)
+        .clamp(1, braian_store::AGENT_RUN_LIST_LIMIT_MAX);
+    let before = match params.before.as_deref() {
+        None | Some("") => None,
+        Some(raw) => Some(
+            chrono::DateTime::parse_from_rfc3339(raw)
+                .map_err(|error| {
+                    Problem::new(StatusCode::BAD_REQUEST, "invalid_before", error.to_string())
+                })?
+                .with_timezone(&Utc),
+        ),
+    };
     let runs = state
         .store
-        .list_agent_runs(identity.actor.actor.as_uuid(), user_id)
+        .list_agent_runs(identity.actor.actor.as_uuid(), user_id, limit, before)
         .await
         .map_err(store_status)?;
     Ok(Json(crate::http_schema::AgentRunList {
@@ -192,6 +219,7 @@ async fn patch_run(
             "agent run",
         ));
     }
+    note_agent_run(&state, id);
     Ok(Json(load_detail(&state, &identity, id).await?))
 }
 
@@ -235,6 +263,7 @@ async fn follow_up(
         .await
         .map_err(store_status)?;
     spawn_run(state.clone(), identity.clone(), id);
+    note_agent_run(&state, id);
     Ok(Json(load_detail(&state, &identity, id).await?))
 }
 
@@ -266,6 +295,7 @@ async fn take_over(
         )
         .await
         .map_err(store_status)?;
+    note_agent_run(&state, id);
     Ok(Json(load_detail(&state, &identity, id).await?))
 }
 
@@ -359,6 +389,7 @@ fn spawn_run(state: AppState, identity: Identity, run_id: Uuid) {
                 .finish_agent_run_if_working(run_id, "failed", Some(&error))
                 .await;
         }
+        note_agent_run(&state, run_id);
     });
 }
 
@@ -1582,6 +1613,7 @@ async fn persist_event(
         }
         _ => {}
     }
+    note_agent_run(state, run_id);
     Ok(())
 }
 

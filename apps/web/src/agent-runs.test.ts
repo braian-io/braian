@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { agentDisplayTitleFallback, agentDockTabSessionLabel, agentNoticeText, agentNotices, agentPaletteRows, agentRunPrompt, agentRunSearchHaystack, agentRunsForWorkspace, agentRunsToRestoreInLayout, agentSessionAccessibleDescription, agentSessionHeaderTitle, agentStatusLabel, agentTabTitle, agentViewTabPrompt, agentsPaletteRoot, backgroundNotices, backgroundWorkingCount, cleanAgentError, mergeRunSummary, sortAgentRuns, type AgentRunSummary } from './agent-runs'
+import { AgentRunError, agentDisplayTitleFallback, agentDockTabSessionLabel, agentNoticeText, agentNotices, agentPaletteRows, agentRunPrompt, agentRunSearchHaystack, agentRunsForWorkspace, agentRunsToRestoreInLayout, agentSessionAccessibleDescription, agentSessionHeaderTitle, agentStatusLabel, agentTabTitle, agentViewTabPrompt, agentsPaletteRoot, backgroundNotices, backgroundWorkingCount, cleanAgentError, mergeRunSummary, parseAgentResponse, sortAgentRuns, type AgentRunSummary } from './agent-runs'
+import { copy } from './i18n'
 
 function run(patch: Partial<AgentRunSummary>): AgentRunSummary {
   return {
@@ -196,5 +197,24 @@ describe('agent run presentation', () => {
       { type: 'agent', state: { run_id: 'r1' } },
       [run({ id: 'r1', title: 'Winter assortment plan' })],
     )).toBe('Winter assortment plan')
+  })
+})
+
+describe('agent run response parse', () => {
+  it('uses the load fallback for an HTML 502 with empty status text', async () => {
+    const response = new Response('<html>bad gateway</html>', { status: 502, statusText: '' })
+    await expect(parseAgentResponse(response, copy.agentRunLoadFailed)).rejects.toMatchObject({
+      status: 502,
+      message: copy.agentRunLoadFailed,
+    })
+    expect(copy.agentRunLoadFailed).toBe('The agent run could not be loaded.')
+  })
+
+  it('keeps the save fallback for a write that returns no JSON detail', async () => {
+    const response = new Response('nope', { status: 500, statusText: '' })
+    await expect(parseAgentResponse(response, copy.agentRunSaveFailed)).rejects.toBeInstanceOf(AgentRunError)
+    await expect(parseAgentResponse(new Response('nope', { status: 500, statusText: '' }), copy.agentRunSaveFailed)).rejects.toMatchObject({
+      message: copy.agentRunSaveFailed,
+    })
   })
 })
