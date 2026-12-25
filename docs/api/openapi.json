@@ -127,6 +127,26 @@
         ],
         "summary": "List this person's agent runs. Tabs, sessions and proposals survive a reload.",
         "operationId": "list_agent_runs",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum runs to return. Defaults to 50 and cannot exceed 200.",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "RFC 3339 timestamp. Only runs created strictly before this instant.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Agent runs, newest first",

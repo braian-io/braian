@@ -214,6 +214,7 @@ pub async fn apply_row(
         let current = defs.model_revision;
         let before = defs.clone();
         let purge = braian_model::purge_for(&defs, std::slice::from_ref(&change));
+        let clears_webhook_assortments = !purge.delete_types.is_empty();
         apply_all(&mut defs, std::slice::from_ref(&change)).map_err(model_status)?;
         defs.model_revision = current + 1;
         CompiledModel::compile(&defs).map_err(Problem::definitions)?;
@@ -234,6 +235,9 @@ pub async fn apply_row(
         {
             Ok(Some(receipt)) => {
                 state.models.invalidate().await;
+                if clears_webhook_assortments {
+                    state.invalidate_webhooks().await;
+                }
                 if draft_needs_reindex(&before, std::slice::from_ref(&change)) {
                     state.store.request_reindex().await.map_err(store_status)?;
                 }

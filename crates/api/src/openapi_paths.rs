@@ -835,7 +835,16 @@ fn operations() -> Vec<(HttpMethod, &'static str, Operation)> {
             "/v1/agent/runs",
             "list_agent_runs",
             "List this person's agent runs. Tabs, sessions and proposals survive a reload.",
-            vec![],
+            vec![
+                query_int(
+                    "limit",
+                    "Maximum runs to return. Defaults to 50 and cannot exceed 200.",
+                ),
+                query_string(
+                    "before",
+                    "RFC 3339 timestamp. Only runs created strictly before this instant.",
+                ),
+            ],
             None,
             Some("AgentRunList"),
             "200",
@@ -1187,6 +1196,28 @@ fn binary_schema() -> RefOr<Schema> {
             )))
             .build(),
     ))
+}
+
+fn query_int(name: &'static str, description: &'static str) -> Parameter {
+    ParameterBuilder::new()
+        .name(name)
+        .description(Some(description))
+        .parameter_in(ParameterIn::Query)
+        .required(Required::False)
+        .schema(Some(RefOr::T(Schema::Object(
+            ObjectBuilder::new().schema_type(Type::Integer).build(),
+        ))))
+        .build()
+}
+
+fn query_string(name: &'static str, description: &'static str) -> Parameter {
+    ParameterBuilder::new()
+        .name(name)
+        .description(Some(description))
+        .parameter_in(ParameterIn::Query)
+        .required(Required::False)
+        .schema(Some(string_schema()))
+        .build()
 }
 
 fn header_param(name: &'static str, description: &'static str) -> Parameter {

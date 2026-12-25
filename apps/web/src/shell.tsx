@@ -27,7 +27,7 @@ import { useObjectLand } from './use-object-land'
 import { ImportScreen } from './import/view'
 import { dropImportFiles, onImportLive, openImport, resumeImport, setImportCatalog, setImportDrag } from './import/controller'
 import { importRefreshesObjects, isFileDrag } from './import/model'
-import { SearchRefresh } from './live-refresh'
+import { SearchRefresh, invalidateLiveSearch, liveScopeFromEvent } from './live-refresh'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Toaster } from './components/ui/sonner'
@@ -1104,11 +1104,10 @@ export function Shell() {
     if (!booted || !me.isSuccess) return
     const source = new EventSource('/v1/stream', { withCredentials: true })
     const refresh = new SearchRefresh(
-      () => {
+      (scope) => {
         // One sweep: Typesense hits (Version) and pathValues (Description / hops)
         // must invalidate together or the row paints in two steps.
-        void queryClient.invalidateQueries({ queryKey: ['objects'] })
-        void queryClient.invalidateQueries({ queryKey: ['path-values'] })
+        invalidateLiveSearch(queryClient, scope)
       },
       (id, raw) => {
         if (liveOperation(raw) === 'delete') {
@@ -1120,10 +1119,24 @@ export function Shell() {
         void queryClient.invalidateQueries({ queryKey: ['history', id] })
       },
       queryClient,
+      () => queryClient.getQueryData<Array<{ id?: string; key?: string }>>(['catalogs']) ?? [],
     )
-    source.onopen = () => setLiveState('open')
+    source.onopen = () => {
+      setLiveState('open')
+      void queryClient.invalidateQueries({ queryKey: ['agent-run'] })
+      void queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
+    }
     source.onmessage = (event) => {
       setLiveState('message')
+      if (liveOperation(event.data) === 'agent_run') {
+        void queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
+        try {
+          const payload = JSON.parse(event.data) as { run_id?: string }
+          if (payload.run_id) void queryClient.invalidateQueries({ queryKey: ['agent-run', payload.run_id] })
+        } catch {
+          void queryClient.invalidateQueries({ queryKey: ['agent-run'] })
+        }
+      }
       if (isModelLiveEvent(event.data)) {
         emitModelLiveEvent(event.data)
         // Catalog create/delete commits with the model. Refresh the cached list
@@ -1136,7 +1149,7 @@ export function Shell() {
       const sentence = humanizeLive(event.data, singularFromLive(event.data, cachedDefinitions(queryClient)))
       if (sentence) push(sentence)
       if (importRefreshesObjects(event.data)) {
-        void queryClient.invalidateQueries({ queryKey: ['objects'] })
+        invalidateLiveSearch(queryClient, liveScopeFromEvent(event.data, queryClient.getQueryData(['catalogs']) ?? []))
       }
       refresh.onEvent(event.data)
     }
@@ -1162,7 +1175,7 @@ export function Shell() {
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
     enabled: Boolean(userId),
-    refetchInterval: userId ? 1000 : false,
+    notifyOnChangeProps: ['data', 'isSuccess', 'error'],
   })
   const workspaceRef = useRef(workspace.data)
   workspaceRef.current = workspace.data
@@ -2116,6 +2129,9 @@ export function Shell() {
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
     if (migratedRef.current.has(current.id)) {
       if (!needsAgentRestore) return
+      // composeAgentRun emits agent_run. A list refetch must not start a second
+      // heal while the first Agent view create is still in flight.
+      if (healPendingFor.current === current.id) return
       migratedRef.current.delete(current.id)
     }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return

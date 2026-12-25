@@ -77,6 +77,9 @@ pub async fn delete_model(
         {
             Ok(receipt) => {
                 state.models.invalidate().await;
+                if !purge.delete_types.is_empty() {
+                    state.invalidate_webhooks().await;
+                }
                 state.emit(serde_json::json!({
                     "seq": receipt.last_seq,
                     "op": "model",
