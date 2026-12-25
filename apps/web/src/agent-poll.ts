@@ -1,5 +1,28 @@
 /** Poll helpers for agent run lists and the open agent pane. */
 
+/** Slow pane/list refresh while a waiting run is open and the live stream is down. */
+export const AGENT_WAITING_FALLBACK_MS = 5000
+
+let liveConnected = true
+const liveListeners = new Set<() => void>()
+
+export function setAgentLiveConnected(value: boolean) {
+  if (liveConnected === value) return
+  liveConnected = value
+  for (const listener of liveListeners) listener()
+}
+
+export function agentLiveConnected(): boolean {
+  return liveConnected
+}
+
+export function subscribeAgentLiveConnected(listener: () => void) {
+  liveListeners.add(listener)
+  return () => {
+    liveListeners.delete(listener)
+  }
+}
+
 export function documentHidden(hidden = typeof document !== 'undefined' && document.hidden): boolean {
   return hidden
 }
@@ -7,19 +30,25 @@ export function documentHidden(hidden = typeof document !== 'undefined' && docum
 export function agentListPollMs(
   runs: Array<{ status?: string }> | undefined,
   hidden = documentHidden(),
+  live = agentLiveConnected(),
 ): number | false {
   if (hidden) return false
   if (!runs) return 1000
-  return runs.some((run) => run.status === 'working') ? 1000 : false
+  if (runs.some((run) => run.status === 'working')) return 1000
+  if (!live && runs.some((run) => run.status === 'waiting')) return AGENT_WAITING_FALLBACK_MS
+  return false
 }
 
 export function agentRunPollMs(
   status: string | undefined,
   hidden = documentHidden(),
+  live = agentLiveConnected(),
 ): number | false {
   if (hidden) return false
   if (status === 'working') return 400
-  if (status === 'waiting') return 1000
+  // Waiting is idle until the person replies. SSE `agent_run` covers that
+  // transition; poll only as a slow fallback when the stream is down.
+  if (status === 'waiting') return live ? false : AGENT_WAITING_FALLBACK_MS
   return false
 }
 

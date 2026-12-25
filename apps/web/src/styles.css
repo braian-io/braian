@@ -801,17 +801,14 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   overflow: hidden;
 }
 .agent-view-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'title title title'
-    'status actions time';
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-1_5);
   min-width: 0;
 }
 .agent-view-head h2 {
-  grid-area: title;
+  flex: 1 1 100%;
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
@@ -824,9 +821,11 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.agent-view-head .meta-chip { grid-area: status; }
-.agent-view-head time { grid-area: time; color: var(--muted); font-size: var(--text-md); justify-self: end; flex: none; }
-.agent-head-actions { grid-area: actions; display: flex; align-items: center; gap: var(--space-0_5); flex: none; justify-self: end; }
+.agent-view-head .meta-chip,
+.agent-view-head .agent-status-text { flex: none; }
+.agent-status-text { color: var(--text-2); font-size: var(--text-md); }
+.agent-view-head time { color: var(--muted); font-size: var(--text-md); flex: none; margin-left: auto; }
+.agent-head-actions { display: flex; align-items: center; gap: var(--space-0_5); flex: none; }
 .agent-view-head .agent-action { flex: none; justify-content: center; padding: 0; width: 28px; }
 button.agent-mode {
   appearance: none;
@@ -1195,6 +1194,21 @@ select.link-type-line { width: 100%; font-weight: 600; }
 }
 .draft-bar > span:first-child { flex: 1 1 8rem; min-width: 0; }
 .draft-bar .btn { flex: none; }
+.draft-unmapped { display: flex; flex-direction: column; gap: var(--space-1); }
+.draft-unmapped-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-1_5);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.draft-unmapped-row:hover { background: var(--hover); }
 .model-reload-bar { color: var(--text-2); }
 
 .standard-table-bar {
