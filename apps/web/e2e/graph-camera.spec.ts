@@ -107,6 +107,15 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 40_000 })
     await expect.poll(async () => canvas.getAttribute('data-settling'), { timeout: 60_000 }).not.toBe('true')
   }
+
+  async function showValueNodes(page: Page) {
+    const chip = page.getByTestId('legend-value')
+    await expect(chip).toBeVisible()
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('graph-fit').click()
+    await waitGraph(page)
+  }
   
   async function waitCameraStill(page: Page) {
     const canvas = graphCanvas(page)
@@ -439,6 +448,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await login(page)
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, 'Products', PRODUCT.key)
+    await showValueNodes(page)
     await page.mouse.move(4, 4)
     await waitLabelsAtRest(page)
   
@@ -801,9 +811,10 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await openGraph(page, 'Products', PRODUCT.key)
     // Hide the value/group/structure captions so the hub genuinely has free
     // space; the menu must then sit within the allowed 16 px of the node edge.
+    // Value nodes start hidden, so only click chips that are currently shown.
     for (const id of ['value', 'group', 'structure', 'class']) {
       const chip = page.getByTestId(`legend-${id}`)
-      if ((await chip.count()) > 0) await chip.click()
+      if ((await chip.count()) > 0 && (await chip.getAttribute('aria-pressed')) === 'true') await chip.click()
     }
     await page.mouse.move(4, 4)
     await waitCameraStill(page)
@@ -913,6 +924,15 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await expect(canvas).toBeVisible()
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 40_000 })
     await expect.poll(async () => canvas.getAttribute('data-settling'), { timeout: 60_000 }).not.toBe('true')
+  }
+
+  async function showValueNodes(page: Page) {
+    const chip = page.getByTestId('legend-value')
+    await expect(chip).toBeVisible()
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('graph-fit').click()
+    await waitGraph(page)
   }
   
   async function waitCameraStill(page: Page) {
@@ -1187,8 +1207,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await login(page)
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, ARTICLE.title, ARTICLE.key)
-    await page.getByTestId('legend-value').click()
-    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'true')
+    await showValueNodes(page)
   
     const valueId = await page
       .getByTestId('graph-nodes')
@@ -1236,8 +1255,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     const valueChip = page.getByTestId('legend-value')
     if ((await valueChip.count()) > 0) {
       await expect(valueChip).toHaveAttribute('aria-pressed', 'false')
-      await valueChip.click()
-      await expect(valueChip).toHaveAttribute('aria-pressed', 'true')
+      await showValueNodes(page)
     }
   
     const valueId = await page
@@ -1356,6 +1374,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await login(page)
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, ARTICLE.title, ARTICLE.key)
+    await showValueNodes(page)
     await waitLabelsAtRest(page)
   
     const atRest = await edgeRows(page)
@@ -1559,6 +1578,15 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await expect(canvas).toBeVisible()
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 40_000 })
     await expect.poll(async () => canvas.getAttribute('data-settling'), { timeout: 60_000 }).not.toBe('true')
+  }
+
+  async function showValueNodes(page: Page) {
+    const chip = page.getByTestId('legend-value')
+    await expect(chip).toBeVisible()
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('graph-fit').click()
+    await waitGraph(page)
   }
   
   async function waitCameraStill(page: Page) {
@@ -2026,6 +2054,7 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await login(page)
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, 'Articles', ARTICLE.key)
+    await showValueNodes(page)
     await page.mouse.move(4, 4)
     await waitLabelsAtRest(page)
   
@@ -2167,6 +2196,15 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await expect(canvas).toBeVisible()
     await expect(canvas).toHaveAttribute('data-settled', 'true', { timeout: 40_000 })
     await expect.poll(async () => canvas.getAttribute('data-settling'), { timeout: 60_000 }).not.toBe('true')
+  }
+
+  async function showValueNodes(page: Page) {
+    const chip = page.getByTestId('legend-value')
+    await expect(chip).toBeVisible()
+    if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click()
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('graph-fit').click()
+    await waitGraph(page)
   }
   
   async function waitCameraStill(page: Page) {
