@@ -97,6 +97,15 @@ export function channelKeyFromName(name: string): string {
   return attributeKey(name)
 }
 
+/** Feed and status exist only after POST /v1/channels returns an id. */
+export function channelIsPersisted(id: string | null | undefined): boolean {
+  return typeof id === 'string' && id.trim().length > 0
+}
+
+export function channelStatusIsEmpty(page: ChannelStatusPage | undefined): boolean {
+  return Boolean(page) && (page?.objects.length ?? 0) === 0
+}
+
 export function parseChannelStatus(value: unknown): ChannelStatus | null {
   return typeof value === 'string' && STATUSES.has(value as ChannelStatus) ? (value as ChannelStatus) : null
 }
