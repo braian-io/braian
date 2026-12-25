@@ -864,6 +864,10 @@ impl Store {
             ProposalWrite::AssortmentMembers { object_ids, .. } => Some(object_ids.clone()),
             _ => None,
         };
+        let deleted_assortment = match &write {
+            ProposalWrite::AssortmentDelete { id } => Some(*id),
+            _ => None,
+        };
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let outcome = self
@@ -890,6 +894,15 @@ impl Store {
                     }
                     if let Some(object_ids) = member_ids.as_deref() {
                         self.reevaluate_written_ids(object_ids).await;
+                    }
+                    if let Some(assortment_id) = deleted_assortment
+                        && let Err(error) = self.retire_assortment_channels(assortment_id).await
+                    {
+                        tracing::warn!(
+                            %assortment_id,
+                            %error,
+                            "channel retirement after selection delete failed"
+                        );
                     }
                 }
                 Ok(value.map(|committed| committed.receipt))

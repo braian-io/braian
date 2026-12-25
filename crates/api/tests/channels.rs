@@ -535,3 +535,196 @@ async fn missing_assortment_is_a_clean_error() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["code"], "assortment_not_found", "{body}");
 }
+
+#[tokio::test]
+async fn dynamic_assortment_filter_excludes_non_matching_objects() {
+    let (db, app) = app().await;
+    let cookie = selection_cookie(&db, &app, "channel-dynamic@braian.local").await;
+    let matched = create_item(&app, "CH-IN", Some("Chair")).await;
+    let other = create_item(&app, "CH-OUT", Some("Desk")).await;
+    let (status, _, saved) = call(
+        &app,
+        "POST",
+        "/v1/assortments",
+        None,
+        &[("cookie", &cookie), ("content-type", "application/json")],
+        Some(
+            r#"{"name":"Sku match","type":"item","kind":"dynamic","query":"type_key:=item && sku:=CH-IN"}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let assortment = saved["id"].as_str().unwrap();
+    let channel = create_channel(&app, assortment).await;
+    let channel_id = channel["id"].as_str().unwrap();
+
+    let (status, _, feed) = call(
+        &app,
+        "GET",
+        "/v1/channels/webshop/feed",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    assert!(feed_ids(&feed).contains(&matched), "{feed}");
+    assert!(
+        !feed_ids(&feed).contains(&other),
+        "dynamic channel published an object outside the filter: {feed}"
+    );
+
+    let (status, _, summary) = call(
+        &app,
+        "GET",
+        &format!("/v1/channels/{channel_id}/status"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    let ids: Vec<&str> = summary["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["object_id"].as_str())
+        .collect();
+    assert!(ids.contains(&matched.as_str()), "{summary}");
+    assert!(
+        !ids.contains(&other.as_str()),
+        "status listed an object outside the dynamic filter: {summary}"
+    );
+}
+
+#[tokio::test]
+async fn shrinking_fields_trims_a_stale_incomplete_payload() {
+    let (db, app) = app().await;
+    let cookie = selection_cookie(&db, &app, "channel-trim@braian.local").await;
+    let assortment = manual_assortment(&db, &app, &cookie).await;
+    let object_id = create_item(&app, "CH-TRIM", Some("Chair")).await;
+    add_member(&app, &assortment, &object_id).await;
+    let channel = create_channel(&app, &assortment).await;
+    let channel_id = channel["id"].as_str().unwrap();
+
+    let (status, _, patched) = call(
+        &app,
+        "PATCH",
+        &format!("/v1/objects/{object_id}"),
+        Some(HUMAN),
+        &[("content-type", "application/json"), ("if-match", "1")],
+        Some(r#"{"values":{"name":{"en-GB":null}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+
+    let (status, _, updated) = call(
+        &app,
+        "PUT",
+        &format!("/v1/channels/{channel_id}"),
+        Some(HUMAN),
+        &[("content-type", "application/json")],
+        Some(&format!(
+            r#"{{
+                "key":"webshop",
+                "name":"Webshop",
+                "assortment_id":"{assortment}",
+                "languages":["en-GB"],
+                "fields":["sku"],
+                "rules":[{{"attribute":"name"}}]
+            }}"#
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+
+    let (status, _, feed) = call(
+        &app,
+        "GET",
+        "/v1/channels/webshop/feed",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    let item = feed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["object_id"] == object_id)
+        .unwrap_or_else(|| panic!("stale payload left the feed: {feed}"));
+    assert_eq!(item["stale"], true, "{item}");
+    assert_eq!(item["payload"]["values"]["sku"], "CH-TRIM", "{item}");
+    assert!(
+        item["payload"]["values"].get("name").is_none(),
+        "shrunk channel still exposed a removed field: {item}"
+    );
+}
+
+#[tokio::test]
+async fn deleting_an_assortment_removes_channel_publications() {
+    let (db, app) = app().await;
+    let cookie = selection_cookie(&db, &app, "channel-drop-sel@braian.local").await;
+    let assortment = manual_assortment(&db, &app, &cookie).await;
+    let object_id = create_item(&app, "CH-DEL", Some("Chair")).await;
+    add_member(&app, &assortment, &object_id).await;
+    let channel = create_channel(&app, &assortment).await;
+    let channel_id = channel["id"].as_str().unwrap();
+
+    let (status, _, feed) = call(
+        &app,
+        "GET",
+        "/v1/channels/webshop/feed",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    assert!(feed_ids(&feed).contains(&object_id), "{feed}");
+
+    let (status, _, deleted) = call(
+        &app,
+        "DELETE",
+        &format!("/v1/assortments/{assortment}"),
+        None,
+        &[("cookie", &cookie)],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+
+    let (status, _, summary) = call(
+        &app,
+        "GET",
+        &format!("/v1/channels/{channel_id}/status"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    let row = summary["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["object_id"] == object_id)
+        .expect("status row");
+    assert_eq!(row["status"], "removed", "{row}");
+
+    let (status, _, feed) = call(
+        &app,
+        "GET",
+        "/v1/channels/webshop/feed",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    assert!(
+        !feed_ids(&feed).contains(&object_id),
+        "deleted assortment left a publication in the feed: {feed}"
+    );
+}

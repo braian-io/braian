@@ -9,9 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use braian_model::{DefinitionSet, Memberships, Object, ObjectId, TypeId};
+use braian_model::{
+    DefinitionSet, Memberships, Object, ObjectId, PathPart, TypeId, parse_path_text,
+};
 use braian_rules::{ChannelSpec, evaluate_channel, project_channel_payload};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::error::Error;
@@ -494,25 +496,132 @@ impl Store {
         if kind != "dynamic" {
             return self.assortment_member_ids(channel.assortment_id).await;
         }
-        // Dynamic membership is a search filter in the UI. Publication still
-        // needs a Postgres snapshot, so this scan takes live objects of the
-        // selection type in this catalog. `POST /evaluate` uses the same set.
+        self.dynamic_assortment_member_ids(&assortment).await
+    }
+
+    /// Live objects that match a dynamic selection's stored filter and `q`.
+    ///
+    /// Publication reads Postgres so a missing search index cannot widen the
+    /// assortment to every object of the type. A clause this matcher cannot
+    /// evaluate fails the channel evaluation instead of publishing extras.
+    async fn dynamic_assortment_member_ids(&self, assortment: &Value) -> Result<Vec<Uuid>, Error> {
         let type_id = assortment
             .get("type_id")
             .and_then(Value::as_str)
             .and_then(|value| Uuid::parse_str(value).ok());
+        let query = assortment.get("query").cloned().unwrap_or(Value::Null);
+        let filter = query
+            .get("filter")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        let text = query
+            .get("q")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if filter.is_empty() && text.is_empty() {
+            return Ok(Vec::new());
+        }
+        let defs = self.defs().await?.set.clone();
+        let clauses = parse_filter_clauses(&filter)?;
         let scan = ExportScan {
             type_id,
             order: ExportOrder::KeyAsc,
             ..ExportScan::default()
         };
-        let mut ids = Vec::new();
+        let mut candidates = Vec::new();
         self.for_each_export_chunk(&scan, |chunk| {
-            ids.extend(chunk.into_iter().map(|object| object.id));
+            candidates.extend(chunk);
             async { Ok(()) }
         })
         .await?;
-        Ok(ids)
+        let ids: Vec<Uuid> = candidates.iter().map(|object| object.id).collect();
+        let groups = self.group_tokens_for(&ids, &defs).await?;
+        let mut members = Vec::new();
+        for object in candidates {
+            let tokens = groups.get(&object.id).cloned().unwrap_or_default();
+            if object_matches_dynamic(&defs, &object, &tokens, &clauses, &text)? {
+                members.push(object.id);
+            }
+        }
+        Ok(members)
+    }
+
+    async fn group_tokens_for(
+        &self,
+        ids: &[Uuid],
+        defs: &DefinitionSet,
+    ) -> Result<HashMap<Uuid, BTreeSet<String>>, Error> {
+        let mut tokens = HashMap::new();
+        if ids.is_empty() {
+            return Ok(tokens);
+        }
+        let client = self.checkout().await?;
+        let rows = client
+            .query(
+                "SELECT object_id, structure_id, group_id
+                 FROM object_structures
+                 WHERE object_id = ANY($1)",
+                &[&ids],
+            )
+            .await?;
+        for row in rows {
+            let object_id: Uuid = row.get(0);
+            let structure_id: Uuid = row.get(1);
+            let group_id: Uuid = row.get(2);
+            let Some(structure) = defs
+                .structures
+                .iter()
+                .find(|item| item.id.as_uuid() == structure_id)
+            else {
+                continue;
+            };
+            let Some(group) = structure
+                .groups
+                .iter()
+                .find(|item| item.id.as_uuid() == group_id)
+            else {
+                continue;
+            };
+            tokens
+                .entry(object_id)
+                .or_insert_with(BTreeSet::new)
+                .insert(format!("{}:{}", structure.key, group.key));
+        }
+        Ok(tokens)
+    }
+
+    /// Recompute every channel that used this assortment. After a soft delete
+    /// the assortment is gone, so evaluation marks remaining publications removed.
+    pub async fn retire_assortment_channels(&self, assortment_id: Uuid) -> Result<(), Error> {
+        let client = self.checkout().await?;
+        let rows = client
+            .query(
+                "SELECT id FROM channels WHERE assortment_id = $1",
+                &[&assortment_id],
+            )
+            .await?;
+        drop(client);
+        for row in rows {
+            let channel_id: Uuid = row.get(0);
+            if self.channel(channel_id).await?.is_some() {
+                self.evaluate_channel(channel_id).await?;
+            } else {
+                self.mark_channel_publications_removed(channel_id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn mark_channel_publications_removed(&self, channel_id: Uuid) -> Result<(), Error> {
+        let existing = self.publication_object_ids(channel_id).await?;
+        for object_id in existing {
+            self.mark_publication_removed(channel_id, object_id).await?;
+        }
+        Ok(())
     }
 
     async fn publication_object_ids(&self, channel_id: Uuid) -> Result<Vec<Uuid>, Error> {
@@ -635,18 +744,30 @@ impl Store {
                 .await?;
             return Ok(());
         }
-        // Keep the last valid payload when a published object becomes incomplete.
+        // Keep the last valid payload when a published object becomes incomplete,
+        // but drop fields and languages the channel no longer exposes.
+        let existing = client
+            .query_opt(
+                "SELECT payload FROM channel_publications
+                 WHERE channel_id = $1 AND object_id = $2",
+                &[&channel_id, &exported.id],
+            )
+            .await?;
+        let trimmed = existing
+            .and_then(|row| row.get::<_, Option<Value>>(0))
+            .map(|payload| trim_feed_payload(&payload, defs, spec));
         client
             .execute(
                 "INSERT INTO channel_publications (
                     channel_id, object_id, status, published_version, published_seq,
                     payload, missing, evaluated_at
-                 ) VALUES ($1, $2, 'incomplete', NULL, NULL, NULL, $3, now())
+                 ) VALUES ($1, $2, 'incomplete', NULL, NULL, $4, $3, now())
                  ON CONFLICT (channel_id, object_id) DO UPDATE SET
                     status = 'incomplete',
+                    payload = COALESCE(EXCLUDED.payload, channel_publications.payload),
                     missing = EXCLUDED.missing,
                     evaluated_at = now()",
-                &[&channel_id, &exported.id, &missing],
+                &[&channel_id, &exported.id, &missing, &trimmed],
             )
             .await?;
         Ok(())
@@ -675,6 +796,306 @@ impl Store {
             )
             .await?;
         Ok(())
+    }
+}
+
+fn trim_feed_payload(payload: &Value, defs: &DefinitionSet, spec: &ChannelSpec) -> Value {
+    let mut trimmed = payload.clone();
+    let Some(values) = payload.get("values").and_then(Value::as_object) else {
+        return trimmed;
+    };
+    let mut kept = Map::new();
+    for field in &spec.fields {
+        let Some(raw) = values.get(field) else {
+            continue;
+        };
+        let projected = defs
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key == *field)
+            .map(|attribute| {
+                project_stored_value(attribute.language_dependent, raw, &spec.languages)
+            })
+            .unwrap_or_else(|| raw.clone());
+        kept.insert(field.clone(), projected);
+    }
+    if let Some(object) = trimmed.as_object_mut() {
+        object.insert("values".into(), Value::Object(kept));
+    }
+    trimmed
+}
+
+fn project_stored_value(language_dependent: bool, raw: &Value, languages: &[String]) -> Value {
+    if !language_dependent {
+        return raw.clone();
+    }
+    let Value::Object(map) = raw else {
+        return raw.clone();
+    };
+    let mut projected = Map::new();
+    for language in languages {
+        if let Some(value) = map.get(language) {
+            projected.insert(language.clone(), value.clone());
+        }
+    }
+    Value::Object(projected)
+}
+
+#[derive(Debug, Clone)]
+struct FilterClause {
+    field: String,
+    operator: String,
+    value: String,
+}
+
+fn parse_filter_clauses(filter: &str) -> Result<Vec<FilterClause>, Error> {
+    let mut clauses = Vec::new();
+    if filter.trim().is_empty() {
+        return Ok(clauses);
+    }
+    for part in filter.split("&&") {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let Some((field, operator, value)) = split_filter_clause(part) else {
+            return Err(Error::Data(format!(
+                "dynamic assortment filter cannot be evaluated: {part}"
+            )));
+        };
+        clauses.push(FilterClause {
+            field: field.to_owned(),
+            operator: operator.to_owned(),
+            value: value.to_owned(),
+        });
+    }
+    Ok(clauses)
+}
+
+fn split_filter_clause(clause: &str) -> Option<(&str, &str, &str)> {
+    const OPERATORS: &[&str] = &[":=", ":>=", ":<=", ":>", ":<", "!=", ":", "="];
+    let mut found = None;
+    for operator in OPERATORS {
+        if let Some(index) = clause.find(operator) {
+            let better = found.map(|(at, _)| index < at).unwrap_or(true);
+            if better {
+                found = Some((index, *operator));
+            }
+        }
+    }
+    let (index, operator) = found?;
+    let field = clause[..index].trim();
+    let value = clause[index + operator.len()..].trim();
+    if field.is_empty() {
+        return None;
+    }
+    Some((field, operator, value))
+}
+
+fn object_matches_dynamic(
+    defs: &DefinitionSet,
+    object: &crate::scan::ExportObject,
+    groups: &BTreeSet<String>,
+    clauses: &[FilterClause],
+    text: &str,
+) -> Result<bool, Error> {
+    if !text.is_empty() && !object_matches_text(object, text) {
+        return Ok(false);
+    }
+    for clause in clauses {
+        if !clause_matches(defs, object, groups, clause)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn object_matches_text(object: &crate::scan::ExportObject, text: &str) -> bool {
+    let needle = text.to_lowercase();
+    if object.key.to_lowercase().contains(&needle) {
+        return true;
+    }
+    object
+        .values
+        .values()
+        .any(|value| value_contains_text(value, &needle))
+}
+
+fn value_contains_text(value: &Value, needle: &str) -> bool {
+    match value {
+        Value::String(text) => text.to_lowercase().contains(needle),
+        Value::Array(items) => items.iter().any(|item| value_contains_text(item, needle)),
+        Value::Object(map) => map.values().any(|item| value_contains_text(item, needle)),
+        Value::Number(number) => number.to_string().contains(needle),
+        Value::Bool(flag) => flag.to_string().contains(needle),
+        Value::Null => false,
+    }
+}
+
+fn clause_matches(
+    defs: &DefinitionSet,
+    object: &crate::scan::ExportObject,
+    groups: &BTreeSet<String>,
+    clause: &FilterClause,
+) -> Result<bool, Error> {
+    let field = clause.field.as_str();
+    if field == "type_key" {
+        let type_key = defs
+            .types
+            .iter()
+            .find(|item| item.id.as_uuid() == object.type_id)
+            .map(|item| item.key.as_str())
+            .unwrap_or("");
+        return Ok(compare_text(type_key, &clause.operator, &clause.value));
+    }
+    if field == "groups" {
+        return Ok(compare_groups(groups, &clause.operator, &clause.value));
+    }
+    if field.contains('>') {
+        return Err(Error::Data(format!(
+            "dynamic assortment filter cannot be evaluated: {field}"
+        )));
+    }
+    let path = parse_path_text(field, defs, None).map_err(|message| {
+        Error::Data(format!(
+            "dynamic assortment filter cannot be evaluated: {message}"
+        ))
+    })?;
+    if path.via.is_some() || path.part != PathPart::Whole {
+        return Err(Error::Data(format!(
+            "dynamic assortment filter cannot be evaluated: {field}"
+        )));
+    }
+    let raw = object.values.get(&path.attribute);
+    Ok(compare_attribute(
+        raw,
+        path.language.as_deref(),
+        &clause.operator,
+        &clause.value,
+    ))
+}
+
+fn compare_groups(groups: &BTreeSet<String>, operator: &str, expected: &str) -> bool {
+    let wanted = filter_values(expected);
+    match operator {
+        "!=" => wanted.iter().all(|token| !groups.contains(token)),
+        _ => wanted.iter().any(|token| groups.contains(token)),
+    }
+}
+
+fn compare_attribute(
+    raw: Option<&Value>,
+    language: Option<&str>,
+    operator: &str,
+    expected: &str,
+) -> bool {
+    let Some(raw) = raw else {
+        return operator == "!=";
+    };
+    if let Some(language) = language {
+        let value = raw.get(language);
+        return compare_value(value, operator, expected);
+    }
+    if let Value::Object(map) = raw
+        && map.keys().any(|key| {
+            key.len() <= 16 && key.chars().all(|ch| ch.is_ascii_alphabetic() || ch == '-')
+        })
+        && map.values().all(|value| !value.is_object())
+    {
+        return map
+            .values()
+            .any(|value| compare_value(Some(value), operator, expected));
+    }
+    compare_value(Some(raw), operator, expected)
+}
+
+fn compare_value(raw: Option<&Value>, operator: &str, expected: &str) -> bool {
+    let wanted = filter_values(expected);
+    match operator {
+        "!=" => wanted
+            .iter()
+            .all(|item| !value_equals(raw, item) && !value_contains_token(raw, item)),
+        ":" => wanted.iter().any(|item| value_contains_token(raw, item)),
+        ":>" | ":>=" | ":<" | ":<=" => wanted
+            .iter()
+            .any(|item| compare_ordered(raw, operator, item)),
+        _ => wanted.iter().any(|item| value_equals(raw, item)),
+    }
+}
+
+fn compare_text(actual: &str, operator: &str, expected: &str) -> bool {
+    compare_value(Some(&Value::String(actual.to_owned())), operator, expected)
+}
+
+fn filter_values(expected: &str) -> Vec<String> {
+    let trimmed = expected.trim();
+    if let Some(inner) = trimmed
+        .strip_prefix('[')
+        .and_then(|text| text.strip_suffix(']'))
+    {
+        return inner
+            .split(',')
+            .map(|item| unquote(item.trim()))
+            .filter(|item| !item.is_empty())
+            .collect();
+    }
+    vec![unquote(trimmed)]
+}
+
+fn unquote(value: &str) -> String {
+    value
+        .trim()
+        .trim_matches('`')
+        .trim_matches('"')
+        .trim_matches('\'')
+        .to_owned()
+}
+
+fn value_equals(raw: Option<&Value>, expected: &str) -> bool {
+    let Some(raw) = raw else {
+        return false;
+    };
+    match raw {
+        Value::String(text) => text == expected,
+        Value::Bool(flag) => flag.to_string() == expected,
+        Value::Number(number) => number.to_string() == expected,
+        Value::Array(items) => items.iter().any(|item| value_equals(Some(item), expected)),
+        Value::Object(map) => map
+            .get("code")
+            .is_some_and(|code| value_equals(Some(code), expected)),
+        Value::Null => expected.is_empty(),
+    }
+}
+
+fn value_contains_token(raw: Option<&Value>, expected: &str) -> bool {
+    let Some(raw) = raw else {
+        return false;
+    };
+    value_contains_text(raw, &expected.to_lowercase())
+}
+
+fn compare_ordered(raw: Option<&Value>, operator: &str, expected: &str) -> bool {
+    let Some(actual) = raw.and_then(value_number) else {
+        return false;
+    };
+    let Ok(wanted) = expected.parse::<f64>() else {
+        return false;
+    };
+    match operator {
+        ":>" => actual > wanted,
+        ":>=" => actual >= wanted,
+        ":<" => actual < wanted,
+        ":<=" => actual <= wanted,
+        _ => false,
+    }
+}
+
+fn value_number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.parse().ok(),
+        Value::Object(map) => map.get("value").and_then(value_number),
+        _ => None,
     }
 }
 
@@ -753,4 +1174,82 @@ fn link_counts_from_export(
         *counts.entry(key.clone()).or_insert(0) += u32::try_from(peers.len()).unwrap_or(u32::MAX);
     }
     counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn defs() -> DefinitionSet {
+        serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap()
+    }
+
+    fn exported(sku: &str, type_id: Uuid) -> crate::scan::ExportObject {
+        let defs = defs();
+        let sku_id = defs
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key == "sku")
+            .unwrap()
+            .id;
+        let mut values = BTreeMap::new();
+        values.insert(sku_id, json!(sku));
+        crate::scan::ExportObject {
+            id: Uuid::nil(),
+            key: sku.to_owned(),
+            type_id,
+            version: 1,
+            created_at: String::new(),
+            updated_at: String::new(),
+            updated_by: String::new(),
+            values,
+            links: BTreeMap::new(),
+            hops: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn dynamic_sku_filter_keeps_only_the_matching_object() {
+        let defs = defs();
+        let type_id = defs.types[0].id.as_uuid();
+        let clauses = parse_filter_clauses("sku:=CH-IN").unwrap();
+        let matched = exported("CH-IN", type_id);
+        let other = exported("CH-OUT", type_id);
+        assert!(object_matches_dynamic(&defs, &matched, &BTreeSet::new(), &clauses, "").unwrap());
+        assert!(!object_matches_dynamic(&defs, &other, &BTreeSet::new(), &clauses, "").unwrap());
+    }
+
+    #[test]
+    fn hop_filter_fails_instead_of_matching_every_object() {
+        let defs = defs();
+        let type_id = defs.types[0].id.as_uuid();
+        let clauses = parse_filter_clauses("item>sku:=CH-IN").unwrap();
+        let object = exported("CH-IN", type_id);
+        let error =
+            object_matches_dynamic(&defs, &object, &BTreeSet::new(), &clauses, "").unwrap_err();
+        assert!(error.to_string().contains("cannot be evaluated"), "{error}");
+    }
+
+    #[test]
+    fn trimmed_payload_drops_removed_fields_and_languages() {
+        let defs = defs();
+        let spec = ChannelSpec {
+            languages: vec!["en-GB".into()],
+            fields: vec!["sku".into()],
+            rules: Vec::new(),
+        };
+        let payload = json!({
+            "id": Uuid::nil(),
+            "key": "CH-1",
+            "type": "item",
+            "values": {
+                "sku": "CH-1",
+                "name": { "sv": "Namn", "en-GB": "Chair" }
+            }
+        });
+        let trimmed = trim_feed_payload(&payload, &defs, &spec);
+        assert_eq!(trimmed["values"]["sku"], "CH-1");
+        assert!(trimmed["values"].get("name").is_none());
+    }
 }
