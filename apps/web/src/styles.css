@@ -1226,6 +1226,36 @@ select.link-type-line { width: 100%; font-weight: 600; }
   color: var(--muted);
   font-size: var(--text-md);
 }
+.activity-view { min-width: 0; }
+.activity-filters { flex-wrap: wrap; overflow: visible; }
+.activity-filters select,
+.activity-date input {
+  font: inherit;
+  height: 30px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  border-radius: var(--r-sm);
+  padding: 0 var(--space-1_5);
+}
+.activity-date { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); }
+.activity-grid-head,
+.activity-grid-row {
+  display: grid;
+  grid-template-columns: 10.5rem 8rem minmax(8rem, 1.4fr) minmax(6rem, 0.8fr) minmax(8rem, 1.6fr) 1.25rem;
+  width: 100%;
+  text-align: left;
+}
+.activity-grid-row { cursor: pointer; background: transparent; border-left: 0; border-right: 0; border-top: 0; color: inherit; font: inherit; }
+.activity-grid-row.on { box-shadow: none; }
+.activity-key { margin-left: var(--space-1_5); font-family: var(--mono, ui-monospace, monospace); color: var(--muted); }
+.activity-flag { margin-left: var(--space-1_5); color: var(--muted); }
+.activity-chevron { color: var(--muted); opacity: 0; justify-self: end; }
+.activity-grid-row:hover .activity-chevron,
+.activity-grid-row:focus-visible .activity-chevron,
+.activity-grid-row.on .activity-chevron { opacity: 1; }
+.activity-skeleton i { display: block; height: 10px; width: 70%; background: var(--surface); border-radius: var(--r-sm); }
+.activity-more { padding: var(--space-1_5) var(--space-2); }
 .table-wrap {
   flex: 1 1 auto;
   min-height: 0;

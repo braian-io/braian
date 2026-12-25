@@ -6,6 +6,7 @@
 //! Definitions can be written one entity at a time or imported as a whole set.
 //! Objects are created, patched, read and deleted with validation always on.
 
+mod activity;
 mod agent_runs;
 mod attribute_catalog;
 mod auth;
@@ -193,6 +194,7 @@ fn build_router(state: AppState) -> axum::Router {
             post(channels::evaluate_channel),
         )
         .route("/v1/channels/{key}/feed", get(channels::channel_feed))
+        .route("/v1/activity", get(activity::list_activity))
         .route("/v1/trash", get(trash::list_trash))
         .route("/v1/trash/{kind}/{id}/undelete", post(trash::undelete))
         .route("/v1/trash/{kind}/{id}/purge", post(trash::purge))
