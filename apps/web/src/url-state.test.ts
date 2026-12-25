@@ -220,6 +220,46 @@ describe('URL sync', () => {
     })
   })
 
+  it('does not rewrite a URL catalog while the catalog switch is still landing', () => {
+    const hook = setup({
+      search: { ws: 'w1', view: 'v1', catalog: 'c1' },
+      state: base,
+    })
+    expect(hook.apply).toHaveBeenCalledWith({ catalogId: 'c1' })
+    hook.navigate.mockClear()
+    hook.apply.mockClear()
+
+    // Catalog persistence is async. A later render with the previous catalog
+    // must keep `catalog=c1` instead of writing the stale workspace value back.
+    hook.rerender({
+      search: { ws: 'w1', view: 'v1', catalog: 'c1' },
+      state: { ...base, objectId: 'o1' },
+      ready: true,
+    })
+    expect(hook.navigate).not.toHaveBeenCalled()
+    expect(hook.apply).not.toHaveBeenCalled()
+
+    hook.rerender({
+      search: { ws: 'w1', view: 'v1', catalog: 'c1' },
+      state: { ...base, catalogId: 'c1', objectId: 'o1' },
+      ready: true,
+    })
+    expect(hook.navigate).not.toHaveBeenCalledWith(expect.objectContaining({
+      search: expect.objectContaining({ catalog: 'master' }),
+    }))
+
+    hook.navigate.mockClear()
+    hook.rerender({
+      search: { ws: 'w1', view: 'v1', catalog: 'c1' },
+      state: { ...base, catalogId: 'c1', objectId: 'o2' },
+      ready: true,
+    })
+    expect(hook.navigate).toHaveBeenCalledWith({
+      search: { ws: 'w1', view: 'v1', catalog: 'c1', object: 'o2' },
+      replace: true,
+    })
+  })
+
   it('applies search params to app state, waiting for a new workspace first', () => {
     const hook = setup({
       search: { ws: 'w2', view: 'v2', catalog: 'c1', object: 'o1' },

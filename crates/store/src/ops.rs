@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::error::Error;
 use crate::ids::{Actor, BatchId, ChangeOp, PrincipalId, PrincipalKind};
-use crate::session::{DbLane, Store};
+use crate::session::{
+    DbLane, LATEST_DEFINITION_REVISION, LATEST_DEFINITION_REVISION_FOR_UPDATE, Store,
+};
 use crate::split::{self, diff_from_patch};
 use crate::types::{
     BulkReport, BulkRowError, CachedDefs, ChangeRow, ObjectAudit, ObjectOp, PrincipalRecord,
@@ -433,10 +435,7 @@ impl Store {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let Some(row) = row else {
             return Ok(false);
@@ -507,10 +506,7 @@ impl Store {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let Some(row) = row else {
             return Ok(false);
@@ -1242,10 +1238,7 @@ impl Store {
     ) -> Result<(WriteReceipt, HashMap<AttributeId, usize>), Error> {
         self.ensure_actor(tx, actor).await?;
         let current = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let current_revision = current
             .as_ref()
@@ -2307,12 +2300,7 @@ impl Store {
     /// A write reloads when another connection has committed a newer revision
     /// than the one this process cached.
     async fn defs_for(&self, tx: &Transaction<'_>) -> Result<Arc<CachedDefs>, Error> {
-        let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1",
-                &[],
-            )
-            .await?;
+        let row = tx.query_opt(LATEST_DEFINITION_REVISION, &[]).await?;
         let Some(row) = row else {
             return Err(Error::NoDefinitions);
         };

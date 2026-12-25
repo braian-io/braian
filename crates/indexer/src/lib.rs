@@ -931,8 +931,6 @@ struct IndexSlice {
 
 struct BuiltBatch {
     claims: Vec<i64>,
-    #[allow(dead_code)]
-    docs: Vec<Value>,
     /// Link ids removed from the index instead of upserted.
     drop_ids: Vec<String>,
     slices: Vec<IndexSlice>,
@@ -1150,16 +1148,14 @@ async fn build_batch(
     let max_seq = pending.values().map(|event| event.seq).max().unwrap_or(0);
     let mut build = Stage::start(pace.kind, "build");
     let slices = shared.slices(&shared.bulk, &pending).await?;
-    let docs: Vec<Value> = slices.iter().flat_map(|slice| slice.docs.clone()).collect();
     let drop_ids: Vec<String> = slices
         .iter()
         .flat_map(|slice| slice.drop_ids.clone())
         .collect();
-    build.arm(docs.len());
+    build.arm(slices.iter().map(|slice| slice.docs.len()).sum());
     drop(build);
     Ok(Some(BuiltBatch {
         claims,
-        docs,
         drop_ids,
         slices,
         max_seq,

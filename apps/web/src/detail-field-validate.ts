@@ -1,4 +1,4 @@
-import type { Json } from './api'
+import { jsonRecord, type Json } from './api'
 import { copy } from './i18n'
 
 type Kind = {
@@ -12,7 +12,7 @@ function sameJson(left: unknown, right: unknown): boolean {
 }
 
 function asRecord(value: unknown): Json {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {}
+  return jsonRecord(value) ?? {}
 }
 
 function emptyScalar(value: unknown): boolean {

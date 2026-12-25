@@ -14,6 +14,9 @@ import { isConnected, type LiveState } from './status-message'
 import { setAgentLiveConnected } from './agent-poll'
 import { TrashTable } from './trash-table'
 import { openTrashTableEvent, requestOpenTrashTable } from './trash-runs'
+import { ChannelsView } from './channels-view'
+import { ChannelsHost } from './channels-host'
+import { openChannelsTableEvent } from './channels-runs'
 import { openImportMappingsEvent } from './import/open-mappings'
 import { DeleteObjectsHost } from './delete-objects-dialog'
 import { requestDeleteObjects } from './delete-objects'
@@ -527,6 +530,7 @@ export function Shell() {
   const openComposeAgentRef = useRef<(pinnedContext?: UiContextSnapshot) => void>(() => {})
   const openAgentsTableRef = useRef<() => void>(() => {})
   const openTrashTableRef = useRef<() => void>(() => {})
+  const openChannelsTableRef = useRef<() => void>(() => {})
   const openImportMappingsRef = useRef<() => void>(() => {})
   const showAgentSessionRef = useRef<(run: AgentRunSummary) => void>(() => {})
   const backToMineRef = useRef<() => void>(() => {})
@@ -1365,6 +1369,7 @@ export function Shell() {
     }
     const onTable = () => openAgentsTableRef.current()
     const onTrash = () => openTrashTableRef.current()
+    const onChannels = () => openChannelsTableRef.current()
     const onImportMappings = () => openImportMappingsRef.current()
     const onShow = (event: Event) => {
       const run = (event as CustomEvent<AgentRunSummary>).detail
@@ -1378,6 +1383,7 @@ export function Shell() {
     window.addEventListener(openAgentEvent, onRun)
     window.addEventListener(openAgentsTableEvent, onTable)
     window.addEventListener(openTrashTableEvent, onTrash)
+    window.addEventListener(openChannelsTableEvent, onChannels)
     window.addEventListener(openImportMappingsEvent, onImportMappings)
     window.addEventListener(showAgentSessionEvent, onShow)
     window.addEventListener(backToMySessionEvent, onBack)
@@ -1386,6 +1392,7 @@ export function Shell() {
       window.removeEventListener(openAgentEvent, onRun)
       window.removeEventListener(openAgentsTableEvent, onTable)
       window.removeEventListener(openTrashTableEvent, onTrash)
+      window.removeEventListener(openChannelsTableEvent, onChannels)
       window.removeEventListener(openImportMappingsEvent, onImportMappings)
       window.removeEventListener(showAgentSessionEvent, onShow)
       window.removeEventListener(backToMySessionEvent, onBack)
@@ -3332,6 +3339,65 @@ export function Shell() {
     })().catch((reason: unknown) => reportWriteError(reason))
   }
 
+  openChannelsTableRef.current = () => {
+    void queryClient.invalidateQueries({ queryKey: ['channels'] })
+    void (async () => {
+      const surfaceNow = workspaceRef.current
+      const docNow = docRef.current
+      if (!surfaceNow || !docNow) return
+      let views: View[] = viewRows(surfaceNow.views)
+      let found = views.find((view) => view.type === 'channels')
+      if (!found) {
+        const id = crypto.randomUUID()
+        found = {
+          id,
+          type: 'channels',
+          title: copy.channels,
+          pane: 'center',
+          position: views.length,
+          state: {},
+        }
+        await api.post('/v1/views', {
+          body: {
+            id,
+            workspace_id: surfaceNow.id,
+            type: found.type,
+            title: found.title,
+            pane: 'center',
+            position: views.length,
+            state: {},
+          },
+        })
+        views = [...views, found]
+        const nextSurface = {
+          ...surfaceNow,
+          views: views.map((view) => ({
+            ...view,
+            pane: view.pane ?? 'center',
+            position: view.position ?? 0,
+            state: freeObject(view.state),
+          })),
+        }
+        workspaceRef.current = nextSurface
+        queryClient.setQueryData(['workspace', surfaceNow.id], nextSurface)
+      }
+      const current = docRef.current
+      if (!current || !found) return
+      const open = layoutViews(current.layout).includes(found.id)
+      const result = applyLayoutCommand(
+        current,
+        'ui.open_view',
+        open ? { id: found.id } : { id: found.id, zone: 'center' },
+        {
+          views: views.map((view) => ({ id: view.id, title: view.title, type: view.type })),
+          canonical: canonicalRef.current,
+          place: placeOverride.current,
+        },
+      )
+      if (result.handled && result.doc !== current) commitDoc(result.doc)
+    })().catch((reason: unknown) => reportWriteError(reason))
+  }
+
   openStructureViewRef.current = (structureKey: string, placement: { zone: 'center' | 'right'; target?: string } = { zone: 'center' }) => {
     const surfaceNow = workspaceRef.current
     const docNow = docRef.current
@@ -3827,6 +3893,7 @@ export function Shell() {
         </Dialog>
       ) : null}
       <DeleteObjectsHost />
+      <ChannelsHost />
       <ImportScreen />
       {help ? <HelpDialog onClose={() => setHelp(false)} placeholder={commandPlaceholder(typeCatalog)} /> : null}
       <Toaster theme={theme} />
@@ -3912,6 +3979,7 @@ function ViewBody({ view, session, workspace, catalogKey }: { view: View; sessio
   }
   if (view.type === 'agents') return <AgentsTable />
   if (view.type === 'trash') return <TrashTable catalogKey={catalogKey} onOpenObject={(id) => session.openTrashObject(id)} />
+  if (view.type === 'channels') return <ChannelsView catalogKey={catalogKey} />
   if (view.type === 'proposal') return <ProposalView session={session} />
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
   if (view.type === 'import_mappings') return <ImportMappingsView view={view} workspace={workspace} />

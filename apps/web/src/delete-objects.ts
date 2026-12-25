@@ -1,5 +1,6 @@
 import type { Json } from './api'
 import { copy } from './i18n'
+import { uniqueNonEmpty, uniqueStrings } from './lib/unique'
 
 export const OPEN_DELETE_OBJECTS = 'braian:open-delete-objects'
 export const OBJECTS_DELETED = 'braian:objects-deleted'
@@ -8,14 +9,14 @@ export type DeleteObjectRequest = { ids: string[] }
 export type ObjectsDeletedDetail = { ids: string[] }
 
 export function notifyObjectsDeleted(ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   if (unique.length === 0 || typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<ObjectsDeletedDetail>(OBJECTS_DELETED, { detail: { ids: unique } }))
 }
 
 /** One confirm dialog and one host, whichever surface asked for the delete. */
 export function requestDeleteObjects(ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   if (unique.length === 0 || typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<DeleteObjectRequest>(OPEN_DELETE_OBJECTS, {
     detail: { ids: unique },
@@ -82,7 +83,7 @@ export function mergeDeleteCounts(
   dryRuns: Map<string, DeleteDryRun>,
   links: Map<string, string[]>,
 ): DeleteCounts {
-  const selected = [...new Set(ids)]
+  const selected = uniqueStrings(ids)
   const chosen = new Set(selected)
   const linkIds = new Set<string>()
   let everyObjectLoaded = true
