@@ -84,6 +84,12 @@ const AGENT_RUN_SELECT: &str = "SELECT agent_runs.id, agent_runs.user_id, agent_
                     ORDER BY m.position ASC LIMIT 1
                  ) first_user ON true";
 
+/// Proposals marked stale by a later object edit, and the agent runs that own them.
+pub struct StaleMark {
+    pub proposal_ids: Vec<Uuid>,
+    pub run_ids: Vec<Uuid>,
+}
+
 /// What a person wrote, so a pending agent proposal can say which field changed.
 pub struct StaleEdit {
     pub who: String,
@@ -477,7 +483,7 @@ impl Store {
         object_id: Uuid,
         except: Option<Uuid>,
         edit: &StaleEdit,
-    ) -> Result<Vec<Uuid>, Error> {
+    ) -> Result<StaleMark, Error> {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let rows = tx
@@ -495,6 +501,7 @@ impl Store {
             )
             .await?;
         let mut proposal_ids = Vec::new();
+        let mut run_ids = Vec::new();
         for row in &rows {
             let proposal_id: Uuid = row.get(0);
             let run_id: Option<Uuid> = row.get(1);
@@ -517,6 +524,9 @@ impl Store {
             )
             .await?;
             if let Some(run_id) = run_id {
+                if !run_ids.contains(&run_id) {
+                    run_ids.push(run_id);
+                }
                 tx.execute(
                     "SELECT id FROM agent_runs WHERE id = $1 FOR UPDATE",
                     &[&run_id],
@@ -551,7 +561,10 @@ impl Store {
             proposal_ids.push(proposal_id);
         }
         tx.commit().await?;
-        Ok(proposal_ids)
+        Ok(StaleMark {
+            proposal_ids,
+            run_ids,
+        })
     }
 }
 

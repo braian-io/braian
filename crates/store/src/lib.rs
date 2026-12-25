@@ -31,7 +31,7 @@ mod workspace_templates;
 
 pub use agent_runs::{
     AGENT_RUN_LIST_LIMIT, AGENT_RUN_LIST_LIMIT_MAX, AgentMessageRow, AgentProposalLink,
-    AgentRunRow, AgentRunUpdate, NewAgentRun, StaleEdit,
+    AgentRunRow, AgentRunUpdate, NewAgentRun, StaleEdit, StaleMark,
 };
 pub use catalog_resolve::{
     CatalogRef, default_catalog_id, effective_catalog_id, view_catalog_override,

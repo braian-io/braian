@@ -2029,12 +2029,17 @@ pub async fn note_object_edited(
         at: Utc::now(),
         fields: stale_fields(values),
     };
-    if let Err(error) = state
+    match state
         .store
         .mark_agent_proposals_stale(object_id.as_uuid(), except, &edit)
         .await
     {
-        tracing::warn!(%error, "could not mark agent proposals stale");
+        Ok(marked) => {
+            for run_id in marked.run_ids {
+                note_agent_run(state, run_id);
+            }
+        }
+        Err(error) => tracing::warn!(%error, "could not mark agent proposals stale"),
     }
 }
 
