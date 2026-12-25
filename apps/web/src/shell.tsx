@@ -2129,6 +2129,9 @@ export function Shell() {
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
     if (migratedRef.current.has(current.id)) {
       if (!needsAgentRestore) return
+      // composeAgentRun emits agent_run. A list refetch must not start a second
+      // heal while the first Agent view create is still in flight.
+      if (healPendingFor.current === current.id) return
       migratedRef.current.delete(current.id)
     }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return
