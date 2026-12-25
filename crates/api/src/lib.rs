@@ -36,6 +36,7 @@ mod review;
 mod state;
 mod structures;
 mod trash;
+mod view_share;
 mod wire;
 mod workspace_templates;
 

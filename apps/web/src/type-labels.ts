@@ -25,6 +25,13 @@ export type SavedView = {
   type: string
   title: string
   state?: Json
+  workspace_id?: string
+  owner_id?: string
+  owner_name?: string
+  visibility?: string
+  shared?: boolean
+  can_edit?: boolean
+  share_token?: string | null
 }
 
 export type WorkspaceMigration = {

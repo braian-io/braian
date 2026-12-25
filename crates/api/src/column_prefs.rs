@@ -21,9 +21,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::auth::{Auth, Identity, Role};
-use crate::platform::{require, require_view_member};
+use crate::platform::require;
 use crate::problem::{Problem, store_status};
 use crate::state::AppState;
+use crate::view_share::{require_view_read, view_forbidden};
 use crate::wire;
 
 const DOCUMENT_LIMIT: usize = 64 * 1024;
@@ -90,10 +91,22 @@ async fn require_view_for_member(
     identity: &Identity,
     view_id: Uuid,
 ) -> Result<(String, Value), Problem> {
-    let owner = prefs_owner(state, identity).await?;
-    // 404 if view missing or caller is not a member of its workspace.
-    require_view_member(state, view_id, owner).await?;
+    let _owner = prefs_owner(state, identity).await?;
+    require_view_read(state, identity, view_id).await?;
     require_view(state, view_id).await
+}
+
+async fn reject_shared_prefs_write(
+    state: &AppState,
+    identity: &Identity,
+    view_id: Uuid,
+) -> Result<(), Problem> {
+    let access = require_view_read(state, identity, view_id).await?;
+    let user_id = identity.user_id.ok_or_else(view_forbidden)?;
+    if access.shared && access.owner_id != user_id && identity.role != Role::Admin {
+        return Err(view_forbidden());
+    }
+    Ok(())
 }
 
 fn bound_type_token(state: &Value) -> Option<&str> {
@@ -358,9 +371,14 @@ pub async fn get_column_prefs(
     let owner = prefs_owner(&state, &identity).await?;
     let env = environment(query.environment.as_deref());
     let (_type_key, view_state) = require_view_for_member(&state, &identity, view_id).await?;
+    let prefs_user = state
+        .store
+        .column_prefs_user_for_view(view_id, owner)
+        .await
+        .map_err(store_status)?;
     let stored = state
         .store
-        .view_column_prefs(owner, &env, view_id)
+        .view_column_prefs(prefs_user, &env, view_id)
         .await
         .map_err(store_status)?;
     let type_id = resolve_type_id(&state, &view_state).await?;
@@ -409,6 +427,7 @@ pub async fn put_column_prefs(
     let owner = prefs_owner(&state, &identity).await?;
     let env = environment(body.environment.as_deref());
     let (_type_key, view_state) = require_view_for_member(&state, &identity, view_id).await?;
+    reject_shared_prefs_write(&state, &identity, view_id).await?;
     let type_id = resolve_type_id(&state, &view_state).await?.ok_or_else(|| {
         Problem::new(
             StatusCode::BAD_REQUEST,
@@ -454,6 +473,7 @@ pub async fn delete_column_prefs(
     let owner = prefs_owner(&state, &identity).await?;
     let env = environment(query.environment.as_deref());
     require_view_for_member(&state, &identity, view_id).await?;
+    reject_shared_prefs_write(&state, &identity, view_id).await?;
     state
         .store
         .delete_view_column_prefs(owner, &env, view_id)

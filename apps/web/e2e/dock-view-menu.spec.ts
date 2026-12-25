@@ -20,7 +20,7 @@ test('dock view menu shows only essential items; split stays in Ctrl+K', async (
   const labels = await menu.getByRole('menuitem').evaluateAll((nodes) =>
     nodes.map((node) => (node.querySelector('.menu-label')?.textContent ?? '').trim()),
   )
-  expect(labels).toEqual(['Add view', 'Select source', 'Maximize', 'Close view'])
+  expect(labels).toEqual(['Add view', 'Select source', 'Maximize', 'Close view', 'Share view'])
 
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
