@@ -1195,6 +1195,9 @@ const text: Record<string, string> = {
   "activityLoadMore": "Ladda fler",
   "activityLoadFailed": "Kunde inte läsa in ändringsloggen.",
   "activityDeltaTo": "till",
+  "activityUpdatedField": "Uppdaterat fält",
+  "activityMultipleFields": "Flera fält",
+  "activityChangeNone": "—",
 }
 
 function localize<T>(value: T, path: string): T {

@@ -9,6 +9,7 @@ use braian_store::testing::TestDb;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 const TOKENS: &str = "ada:human:token-ada;bea:human:token-bea;bot:agent@ada:token-bot";
 const ADA: &str = "token-ada";
@@ -134,6 +135,28 @@ async fn activity_requires_a_token_and_hides_other_people() {
             .iter()
             .any(|row| row["entity"]["id"] == id && row["kind"] == "create"),
         "{mine}"
+    );
+    let created_row = items
+        .iter()
+        .find(|row| row["entity"]["id"] == id && row["kind"] == "create")
+        .unwrap();
+    for line in created_row["delta"].as_array().into_iter().flatten() {
+        let field = line["field"].as_str().unwrap_or("");
+        assert!(
+            Uuid::parse_str(field).is_err(),
+            "activity change field stayed a raw id: {created_row}"
+        );
+        assert!(!field.is_empty(), "{created_row}");
+    }
+    assert!(
+        created_row["delta"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|line| line["field"] == "Name"
+                || line["field"] == "Namn"
+                || line["field"] == "name"),
+        "{created_row}"
     );
 
     let (status, _, theirs) = call(&app, "GET", "/v1/activity", Some(BEA), &[], None).await;
@@ -302,6 +325,47 @@ async fn activity_pages_filters_and_marks_deleted_objects() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_time}");
     assert_eq!(bad_time["code"], "invalid_time");
+}
+
+#[tokio::test]
+async fn activity_change_values_are_human_readable() {
+    let (_db, app) = app().await;
+    let created = create_item(&app, ADA, "SKU-FMT").await;
+    let id = created["id"].as_str().unwrap();
+    let version = created["version"].as_i64().unwrap_or(1);
+
+    let (status, _, patched) = call(
+        &app,
+        "PATCH",
+        &format!("/v1/objects/{id}"),
+        Some(ADA),
+        &[
+            ("content-type", "application/json"),
+            ("if-match", &version.to_string()),
+        ],
+        Some(r#"{"values":{"name":{"sv":"Läsbart"}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+
+    let (status, _, page) = call(&app, "GET", "/v1/activity?kind=edit", Some(ADA), &[], None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let row = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["entity"]["id"] == id)
+        .unwrap_or_else(|| panic!("{page}"));
+    let delta = row["delta"].as_array().expect("delta");
+    assert!(!delta.is_empty(), "{row}");
+    for line in delta {
+        let before = line["before"].as_str().unwrap_or("");
+        let after = line["after"].as_str().unwrap_or("");
+        assert!(
+            !before.contains('{') && !after.contains('{'),
+            "activity change still had raw JSON: {row}"
+        );
+    }
 }
 
 #[tokio::test]

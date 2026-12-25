@@ -124,15 +124,96 @@ export function activityEntityLabel(item: ActivityItem): string {
   return item.entity.name || item.entity.key || item.proposal_title || item.catalog.name
 }
 
-export function activityDeltaText(delta: ActivityDelta[], between = 'to'): string {
-  return delta
+const RAW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const JSON_START = /^[\[{]/
+
+/** Human-readable value for the activity Change column (unwraps localized maps and scalars). */
+export function activityValueText(raw: string, language = 'en'): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (JSON_START.test(trimmed)) {
+    try {
+      return valueFromJson(JSON.parse(trimmed) as unknown, language)
+    } catch {
+      return trimmed
+    }
+  }
+  if (RAW_ID.test(trimmed)) return ''
+  return trimmed
+}
+
+function valueFromJson(value: unknown, language: string): string {
+  if (value == null) return ''
+  if (typeof value === 'string') {
+    return RAW_ID.test(value) ? '' : value
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) {
+    return value.map((item) => valueFromJson(item, language)).filter(Boolean).join(', ')
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    if (language in record && typeof record[language] === 'string') return String(record[language])
+    if ('en' in record && typeof record.en === 'string') return String(record.en)
+    if ('sv' in record && typeof record.sv === 'string') return String(record.sv)
+    if ('de' in record && typeof record.de === 'string') return String(record.de)
+    if ('value' in record) {
+      const core = valueFromJson(record.value, language)
+      const unit = typeof record.unit === 'string' && record.unit ? ` ${record.unit}` : ''
+      return `${core}${unit}`.trim()
+    }
+    if ('min' in record || 'max' in record) {
+      const unit = typeof record.unit === 'string' && record.unit ? ` ${record.unit}` : ''
+      const min = valueFromJson(record.min, language)
+      const max = valueFromJson(record.max, language)
+      return `${min}–${max}${unit}`.trim()
+    }
+    const first = Object.values(record).find((item) => valueFromJson(item, language))
+    return first == null ? '' : valueFromJson(first, language)
+  }
+  return ''
+}
+
+function activityFieldText(field: string, updatedField: string, multipleFields: string, many: boolean): string {
+  if (!RAW_ID.test(field)) return field
+  return many ? multipleFields : updatedField
+}
+
+export function activityDeltaText(
+  delta: ActivityDelta[],
+  between = 'to',
+  updatedField = 'Updated field',
+  multipleFields = 'Multiple fields',
+  language = 'en',
+): string {
+  const many = delta.length > 1
+  const lines = delta
     .slice(0, 3)
     .map((line) => {
-      if (!line.before && line.after) return `${line.field} ${line.after}`
-      if (line.before && !line.after) return `${line.field} ${line.before}`
-      return `${line.field} ${line.before} ${between} ${line.after}`
+      const field = activityFieldText(line.field, updatedField, multipleFields, many)
+      const before = activityValueText(line.before, language)
+      const after = activityValueText(line.after, language)
+      if (!before && after) return `${field} ${after}`
+      if (before && !after) return `${field} ${before}`
+      if (!before && !after) return field
+      return `${field} ${before} ${between} ${after}`
     })
-    .join(', ')
+    .filter(Boolean)
+  return lines.join(', ')
+}
+
+export function activityChangeText(
+  item: ActivityItem,
+  between: string,
+  updatedField: string,
+  multipleFields: string,
+  none: string,
+  language = 'en',
+): string {
+  const delta = activityDeltaText(item.delta, between, updatedField, multipleFields, language)
+  if (delta) return delta
+  if (item.kind === 'edit' || item.kind === 'link') return updatedField
+  return none
 }
 
 export function activityRowOpensObject(item: ActivityItem): boolean {

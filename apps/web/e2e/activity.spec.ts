@@ -59,6 +59,35 @@ test('activity lists a real edit, filters, opens the object, and shows local tim
   const edited = view.getByTestId('activity-row').filter({ hasText: `${name} edited` }).first()
   await expect(edited).toBeVisible()
   await expect(edited.getByTestId('activity-when')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  await expect(edited.getByTestId('activity-change')).not.toContainText('018f0000-')
+  await expect(edited.getByTestId('activity-change')).not.toContainText('{')
+  await expect(edited.getByTestId('activity-change')).toContainText(/Name|Namn|Updated field|Multiple fields/)
+
+  await view.evaluate((element) => {
+    const pane = element.closest('section.pane') as HTMLElement | null
+    if (pane) pane.style.width = '447px'
+    ;(element as HTMLElement).style.width = '447px'
+  })
+  const search = view.getByTestId('activity-search')
+  await expect(search).toHaveAttribute('placeholder', 'Search activity')
+  const searchBox = await search.boundingBox()
+  expect(searchBox?.width ?? 0).toBeGreaterThan(120)
+  const whenBox = await edited.getByTestId('activity-when').evaluate((node) => ({
+    text: node.textContent ?? '',
+    clipped: node.scrollWidth > node.clientWidth + 1,
+  }))
+  expect(whenBox.text).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  expect(whenBox.clipped).toBe(false)
+  const itemBox = await edited.getByTestId('activity-item').evaluate((node) => ({
+    text: node.textContent ?? '',
+    width: node.clientWidth,
+  }))
+  expect(itemBox.text).toContain(key)
+  expect(itemBox.width).toBeGreaterThan(80)
+  await expect(view.getByTestId('activity-kind')).toBeVisible()
+  await expect(view.getByTestId('activity-catalog')).toBeVisible()
+  await expect(view.getByTestId('activity-from')).toBeVisible()
+  await expect(view.getByTestId('activity-to')).toBeVisible()
 
   await view.getByTestId('activity-kind').selectOption('edit')
   await expect(view.getByTestId('activity-row').filter({ hasText: `${name} edited` }).first()).toBeVisible()

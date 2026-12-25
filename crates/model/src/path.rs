@@ -653,7 +653,7 @@ fn translate_sort_clause(clause: &str, defs: &DefinitionSet) -> Result<String, S
     let path = if field.starts_with("a_") {
         let text = stored_field_as_path(field, defs);
         if text == field {
-            return Ok(clause.to_owned());
+            return Err(format!("unknown sort field {field}"));
         }
         parse_path_text(&text, defs, None)?
     } else {
@@ -1179,6 +1179,15 @@ mod tests {
             format!("{base}:asc")
         );
         assert!(translate_filter_expression("product>brand = Meadow", &defs).is_err());
+        let foreign =
+            translate_sort_expression("a_018f0000_0000_7000_8000_000000000109:asc", &defs);
+        assert!(
+            foreign
+                .as_ref()
+                .err()
+                .is_some_and(|message| message.contains("unknown sort field")),
+            "{foreign:?}"
+        );
     }
 
     #[test]

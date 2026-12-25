@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   activityActionLabel,
+  activityChangeText,
   activityDeltaText,
   activityFiltersFromState,
   activityQuery,
   activityRowOpensObject,
+  activityValueText,
   dateBound,
   type ActivityItem,
 } from './activity-model'
@@ -58,6 +60,30 @@ describe('activity rows', () => {
       discarded: 'Discarded',
     })).toBe('Discarded')
     expect(activityDeltaText([{ field: 'name', before: 'Chair', after: 'Table' }])).toBe('name Chair to Table')
+    expect(activityDeltaText([{ field: '018f0000-0000-7000-8000-000000000101', before: 'Chair', after: 'Table' }])).toBe('Updated field Chair to Table')
+    expect(activityDeltaText([
+      { field: '018f0000-0000-7000-8000-000000000101', before: 'Chair', after: 'Table' },
+      { field: '018f0000-0000-7000-8000-000000000103', before: 'draft', after: 'ready' },
+    ])).toBe('Multiple fields Chair to Table, Multiple fields draft to ready')
+  })
+
+  it('unwraps localized JSON and value wrappers for the change column', () => {
+    const jsonName = '{"en":"Mature cheddar (test)"}'
+    const jsonAfter = '{"en":"Mature cheddar"}'
+    expect(activityValueText(jsonName)).toBe('Mature cheddar (test)')
+    expect(activityValueText('{"value":"7"}')).toBe('7')
+    expect(activityDeltaText([{ field: 'Name', before: jsonName, after: jsonAfter }])).toBe(
+      'Name Mature cheddar (test) to Mature cheddar',
+    )
+    expect(activityDeltaText([{ field: 'Sort order', before: '{"value":"7"}', after: '{"value":"0"}' }])).toBe(
+      'Sort order 7 to 0',
+    )
+  })
+
+  it('falls back when an edited row has no delta lines', () => {
+    const empty = item({ delta: [] })
+    expect(activityChangeText(empty, 'to', 'Updated field', 'Multiple fields', '—')).toBe('Updated field')
+    expect(activityChangeText(item({ kind: 'delete', delta: [] }), 'to', 'Updated field', 'Multiple fields', '—')).toBe('—')
   })
 
   it('opens a live object and keeps a gone object closed', () => {
