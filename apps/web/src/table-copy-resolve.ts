@@ -1,5 +1,6 @@
 import { BATCH_GET_LIMIT } from './batch'
 import { copy } from './i18n'
+import { uniqueNonEmpty } from './lib/unique'
 import {
   collectMatchingIds,
   documentFromSearchHit,
@@ -25,7 +26,7 @@ export async function resolveTableCopyRows(input: {
   mapHit: (hit: unknown) => TableCopyRow | null
   shouldAbort?: () => boolean
 }): Promise<TableCopyRow[]> {
-  const chosen = [...new Set(input.chosen.filter(Boolean))]
+  const chosen = uniqueNonEmpty(input.chosen)
   if (chosen.length === 0) return []
   const cap = tableListRowCap(input.perPage)
   if (chosen.length > cap) {

@@ -1,4 +1,5 @@
 import type { Json } from './api'
+import { resolveStorage } from './lib/storage'
 import type { ModelSelection } from './model-view'
 import { ROW_ORDER_KEY } from './standard-editable-table'
 
@@ -115,9 +116,7 @@ export type RestoredModelTableDraft = {
 }
 
 function storageOrNull(storage?: Storage | null): Storage | null {
-  const target = storage === undefined ? (typeof localStorage === 'undefined' ? null : localStorage) : storage
-  if (!target) return null
-  return target
+  return resolveStorage(storage)
 }
 
 export function modelTableDraftStorageKey(

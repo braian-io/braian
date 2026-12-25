@@ -1,5 +1,6 @@
 import { api, type Json } from './api'
 import { copy } from './i18n'
+import { uniqueNonEmpty } from './lib/unique'
 import { pluralOf } from './type-labels'
 import {
   loadSetFieldTargets,
@@ -56,7 +57,7 @@ export function treeDropVerb(mode: TreeDropMode): string {
 
 /** Lowercase plural when every row shares a type, otherwise "objects". */
 export function treeDropNoun(defs: Json | undefined, typeKeys: string[]): string {
-  const unique = [...new Set(typeKeys.filter(Boolean))]
+  const unique = uniqueNonEmpty(typeKeys)
   if (unique.length !== 1) return copy.setFieldObjects
   return setFieldNoun(pluralOf(defs, unique[0] ?? '', 'en'))
 }
@@ -93,7 +94,7 @@ export function typeFitsStructure(defs: Json | undefined, typeKey: string, struc
 }
 
 export function treeDropDeniedMessage(defs: Json | undefined, typeKeys: string[], structureLabel: string): string {
-  const unique = [...new Set(typeKeys.filter(Boolean))]
+  const unique = uniqueNonEmpty(typeKeys)
   const names = unique.map((key) => pluralOf(defs, key, 'en') || key)
   const types = names.length > 0 ? names.join(' and ') : copy.setFieldObjects
   return copy.treeDropDenied.replaceAll('{types}', types).replaceAll('{structure}', structureLabel)

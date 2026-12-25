@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { copy } from './i18n'
 import { typeOfView, type TypeName } from './type-labels'
+import { uniqueStrings } from './lib/unique'
 import type { PaletteItem } from './palette-model'
 import { wouldCreateCycle, type PeerSelection } from './view-source'
 
@@ -74,7 +75,7 @@ function linkTypesFor(option: PeerSourceOption, type: TypeName): string[] {
     .filter((link) => typeIds.has(link.typeId))
     .map((link) => link.linkType)
     .filter(Boolean)
-  return [...new Set(keys)]
+  return uniqueStrings(keys)
 }
 
 function marked(row: PaletteItem, current: boolean): PaletteItem {
