@@ -92,6 +92,7 @@ const specs = [
   'e2e/row283-object-table-arrow-scroll.spec.ts',
   'e2e/agent-chat-pane.spec.ts',
   'e2e/agent-chat-keyboard.spec.ts',
+  'e2e/agent-unslop.spec.ts',
   'e2e/row265-ctrl-j-compose.spec.ts',
   'e2e/row280-agent-focus.spec.ts',
   'e2e/open-type-view-ready.spec.ts',

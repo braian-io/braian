@@ -25,19 +25,17 @@ export function UnmappedDraftLinks({ proposals }: { proposals: UnmappedProposal[
   return (
     <div className="draft-unmapped" data-testid="unmapped-proposals">
       {proposals.map((proposal) => (
-        <span key={proposal.proposalId} className="draft-unmapped-row">
-          <span>{UNMAPPED_LABEL[proposal.reason]}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            data-testid={`review-unmapped-${proposal.proposalId}`}
-            onClick={() => window.dispatchEvent(new CustomEvent('braian-open-proposal', {
-              detail: { proposalId: proposal.proposalId },
-            }))}
-          >
-            {copy.reviewDraft}{proposal.title ? `: ${proposal.title}` : ''}
-          </Button>
-        </span>
+        <button
+          key={proposal.proposalId}
+          type="button"
+          className="draft-unmapped-row"
+          data-testid={`review-unmapped-${proposal.proposalId}`}
+          onClick={() => window.dispatchEvent(new CustomEvent('braian-open-proposal', {
+            detail: { proposalId: proposal.proposalId },
+          }))}
+        >
+          <span>{proposal.title || UNMAPPED_LABEL[proposal.reason]}</span>
+        </button>
       ))}
     </div>
   )

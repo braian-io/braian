@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { useCatalogsQuery } from './catalog-list'
@@ -39,6 +40,7 @@ export function ChannelsView({ catalogKey }: { catalogKey: string }) {
   const [deleteName, setDeleteName] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const deletedIds = useRef(new Set<string>())
 
   const channels = listed.data ?? []
   const active = channels.find((channel) => channel.id === activeId) ?? null
@@ -92,10 +94,25 @@ export function ChannelsView({ catalogKey }: { catalogKey: string }) {
     setDeleteError('')
     try {
       await deleteChannel(catalogKey, id)
-      setDeleteName(null)
-      setDeleteId(null)
-      setActiveId(null)
-      setCreating(false)
+      const rows = queryClient.getQueryData<ChannelRecord[]>(['channels', catalogKey]) ?? listed.data ?? []
+      const removed = rows.find((channel) => channel.id === id)
+      deletedIds.current.add(id)
+      queryClient.setQueryData<ChannelRecord[]>(
+        ['channels', catalogKey],
+        rows.filter((channel) => channel.id !== id),
+      )
+      flushSync(() => {
+        setDeleteName(null)
+        setDeleteId(null)
+        setActiveId(null)
+        setCreating(false)
+      })
+      await queryClient.cancelQueries({ queryKey: ['channel-status', catalogKey, id] })
+      queryClient.removeQueries({ queryKey: ['channel-status', catalogKey, id] })
+      if (removed?.key) {
+        await queryClient.cancelQueries({ queryKey: ['channel-feed', catalogKey, removed.key] })
+        queryClient.removeQueries({ queryKey: ['channel-feed', catalogKey, removed.key] })
+      }
       await queryClient.invalidateQueries({ queryKey: ['channels', catalogKey] })
     } catch (reason: unknown) {
       setDeleteError(writeErrorMessage(reason) || copy.channelDeleteFailed)
@@ -126,6 +143,7 @@ export function ChannelsView({ catalogKey }: { catalogKey: string }) {
             channel={creating ? null : active}
             creating={creating}
             assortments={assortmentRows}
+            deletedIds={deletedIds}
             onSaved={(saved: ChannelRecord) => {
               const keepOpen = creatingRef.current || Boolean(activeIdRef.current)
               setCreating(false)

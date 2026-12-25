@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { agentListPollMs } from './agent-poll'
+import { agentLiveConnected, agentListPollMs, subscribeAgentLiveConnected } from './agent-poll'
 import { agentRunSearchHaystack, agentStatusLabel, agentStatusTone, listAgentRuns, requestOpenAgent, sortAgentRuns, type AgentRunSummary } from './agent-runs'
 import { MetaChip } from './chips'
 import { formatTimestamp } from './format'
@@ -16,16 +16,24 @@ type AgentTableRow = {
   run: AgentRunSummary
 }
 
+function agentTableStatus(status: string, label: string) {
+  if (status === 'waiting' || status === 'failed') {
+    return <MetaChip tone={agentStatusTone(status)}>{label}</MetaChip>
+  }
+  return label
+}
+
 export function AgentsTable() {
   const [filter, setFilter] = useState('')
   const [clock, setClock] = useState(0)
   useEffect(() => {
     setClock(1)
   }, [])
+  const live = useSyncExternalStore(subscribeAgentLiveConnected, agentLiveConnected, () => true)
   const list = useQuery({
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
-    refetchInterval: (query) => agentListPollMs(query.state.data),
+    refetchInterval: (query) => agentListPollMs(query.state.data, undefined, live),
     refetchIntervalInBackground: false,
   })
   const rows: AgentTableRow[] = sortAgentRuns(list.data ?? []).map((run) => ({
@@ -50,7 +58,7 @@ export function AgentsTable() {
       type: 'readonly',
       width: 108,
       read: (row) => row.status,
-      display: (row) => <MetaChip tone={agentStatusTone(row.run.status)}>{row.status}</MetaChip>,
+      display: (row) => agentTableStatus(row.run.status, row.status),
     },
     { id: 'proposals', header: copy.agentColumnProposals, type: 'readonly', width: 88, read: (row) => row.proposals },
     { id: 'updated', header: copy.agentColumnUpdated, type: 'readonly', width: 148, read: (row) => row.updated },

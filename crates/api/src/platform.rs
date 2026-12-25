@@ -2982,7 +2982,7 @@ async fn run_search(
             per_page,
         })
         .await
-        .map_err(|error| Problem::new(StatusCode::BAD_GATEWAY, "search", error.to_string()))?;
+        .map_err(|error| search_problem(error.to_string()))?;
     if let Ok(cached) = state.models.get(&state.store).await {
         page = hide_link_hits(page, &cached.defs);
     }
@@ -3043,6 +3043,17 @@ fn indexed_text(map: &serde_json::Map<String, Value>, field: &str) -> Option<Str
     } else {
         Some(text.to_owned())
     }
+}
+
+fn search_problem(detail: String) -> Problem {
+    if detail.contains("Could not find a field named") {
+        return Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_path",
+            "unknown sort or filter field",
+        );
+    }
+    Problem::new(StatusCode::BAD_GATEWAY, "search", detail)
 }
 
 async fn search_fields(

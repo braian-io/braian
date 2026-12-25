@@ -9,6 +9,7 @@ use braian_store::testing::TestDb;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 const TOKENS: &str = "ada:human:token-ada;bea:human:token-bea;bot:agent@ada:token-bot";
 const ADA: &str = "token-ada";
@@ -134,6 +135,28 @@ async fn activity_requires_a_token_and_hides_other_people() {
             .iter()
             .any(|row| row["entity"]["id"] == id && row["kind"] == "create"),
         "{mine}"
+    );
+    let created_row = items
+        .iter()
+        .find(|row| row["entity"]["id"] == id && row["kind"] == "create")
+        .unwrap();
+    for line in created_row["delta"].as_array().into_iter().flatten() {
+        let field = line["field"].as_str().unwrap_or("");
+        assert!(
+            Uuid::parse_str(field).is_err(),
+            "activity change field stayed a raw id: {created_row}"
+        );
+        assert!(!field.is_empty(), "{created_row}");
+    }
+    assert!(
+        created_row["delta"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|line| line["field"] == "Name"
+                || line["field"] == "Namn"
+                || line["field"] == "name"),
+        "{created_row}"
     );
 
     let (status, _, theirs) = call(&app, "GET", "/v1/activity", Some(BEA), &[], None).await;
