@@ -21,7 +21,7 @@ export function DiscardProposalDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
       <DialogContent className="discard-proposal" data-testid="discard-all-confirm">
         <DialogTitle>{copy.discardProposalTitle}</DialogTitle>
-        <DialogDescription>{copy.discardProposalDescription}</DialogDescription>
+        <DialogDescription className="sr-only">{copy.discardProposalTitle}</DialogDescription>
         <p className="discard-proposal-name" data-testid="discard-all-proposal">{title}</p>
         {lines.length > 0 ? (
           <ul className="proposal-tree" data-testid="discard-all-consequence">

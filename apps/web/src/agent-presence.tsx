@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { agentListPollMs } from './agent-poll'
+import { agentLiveConnected, agentListPollMs, subscribeAgentLiveConnected } from './agent-poll'
 import { toast } from 'sonner'
 import { Button } from './components/ui/button'
 import { copy } from './i18n'
@@ -63,6 +63,7 @@ export function AgentPresence({ enabled, onReview }: AgentPresenceProps) {
   onReviewRef.current = onReview
   const queryClient = useQueryClient()
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
+  const live = useSyncExternalStore(subscribeAgentLiveConnected, agentLiveConnected, () => true)
   useEffect(() => {
     const onVisibility = () => {
       const next = document.hidden
@@ -76,7 +77,7 @@ export function AgentPresence({ enabled, onReview }: AgentPresenceProps) {
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
     enabled,
-    refetchInterval: (query) => (enabled ? agentListPollMs(query.state.data, hidden) : false),
+    refetchInterval: (query) => (enabled ? agentListPollMs(query.state.data, hidden, live) : false),
     refetchIntervalInBackground: false,
   })
   useEffect(() => {

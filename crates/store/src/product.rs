@@ -2016,6 +2016,7 @@ impl Store {
         status: &str,
         claim: Uuid,
         reject_pending: bool,
+        resolved_by: PrincipalId,
     ) -> Result<(), Error> {
         if status != "accepted" && status != "discarded" {
             return Err(Error::ProposalTransition {
@@ -2077,9 +2078,10 @@ impl Store {
         let updated = tx
             .execute(
                 "UPDATE proposals
-                 SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now()
+                 SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now(),
+                     resolved_by = $4
                  WHERE id = $1 AND claimed_by = $3",
-                &[&id, &status, &claim],
+                &[&id, &status, &claim, &resolved_by.as_uuid()],
             )
             .await?;
         if updated != 1 {
@@ -2098,7 +2100,12 @@ impl Store {
     /// Otherwise the result is `accepted` when at least one row was accepted
     /// and `discarded` when every terminal row was rejected. Returns `None`
     /// when the proposal was already closed or still has pending rows.
-    pub async fn finalize_proposal(&self, id: Uuid, claim: Uuid) -> Result<Option<String>, Error> {
+    pub async fn finalize_proposal(
+        &self,
+        id: Uuid,
+        claim: Uuid,
+        resolved_by: PrincipalId,
+    ) -> Result<Option<String>, Error> {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let row = tx
@@ -2142,9 +2149,10 @@ impl Store {
         let updated = tx
             .execute(
                 "UPDATE proposals
-                 SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now()
+                 SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now(),
+                     resolved_by = $4
                  WHERE id = $1 AND claimed_by = $3",
-                &[&id, &status, &claim],
+                &[&id, &status, &claim, &resolved_by.as_uuid()],
             )
             .await?;
         if updated != 1 {
@@ -2224,9 +2232,10 @@ impl Store {
             let updated = tx
                 .execute(
                     "UPDATE proposals
-                     SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now()
+                     SET status = $2, claimed_by = NULL, claimed_until = NULL, resolved_at = now(),
+                         resolved_by = $4
                      WHERE id = $1 AND claimed_by = $3",
-                    &[&id, &next, &claim],
+                    &[&id, &next, &claim, &actor.as_uuid()],
                 )
                 .await?;
             if updated != 1 {

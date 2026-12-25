@@ -164,6 +164,7 @@ import { useObjectDraftSaving } from './use-object-draft-saving'
 import { useOpenObjectProposals } from './use-open-proposals'
 import {
   fetchAllOpenProposalIds,
+  fetchProposalListPage,
   usePendingSuggestionCounts,
   useProposalListInfinite,
 } from './proposals-list'
@@ -173,7 +174,7 @@ import { linkedPeerIds } from './peer-source'
 import { clearExplicitAllSource, clearPeerSource, isExplicitAllSource, isSourceLocked, peerEmptyState, peerIdsFilter, peerRowSelectionCaption, peerSourceOf, sourcePinOf, structurePeerFilter } from './view-source'
 import { discardProposalOnce } from './proposal-discard'
 import { FieldDiff } from './field-diff-view'
-import { proposeInAgentSession } from './agent-runs'
+import { fetchAgentRun, proposeInAgentSession, requestOpenAgent } from './agent-runs'
 import { viewingAgentRunId } from './agent-session'
 import { copy, uiLanguage } from './i18n'
 import { openSharedContextMenu, prefersNativeContextMenu } from './shared-context-menu'
@@ -6223,11 +6224,21 @@ export function JobHistory({ view }: { view: PanesView }) {
   )
 }
 
+function proposalStatusChip(status: string) {
+  const label = wireStatusLabel(status)
+  if (status === 'accepted' || status === 'discarded' || status === 'done') return label
+  return <MetaChip tone={statusTone(status)}>{label}</MetaChip>
+}
+
 export function ProposalView({ session }: { session: PanesSession }) {
   const queryClient = useQueryClient()
   const openIds = useQuery({
     queryKey: ['proposals', 'open-review'],
     queryFn: fetchAllOpenProposalIds,
+  })
+  const proposalHistory = useQuery({
+    queryKey: ['proposals', 'any'],
+    queryFn: () => fetchProposalListPage(0, 1),
   })
   const proposal = useQuery({
     queryKey: ['proposal', session.proposalId],
@@ -6357,9 +6368,16 @@ export function ProposalView({ session }: { session: PanesSession }) {
     },
   })
   if (!session.proposalId) {
+    const loadingEmpty = openIds.isPending || proposalHistory.isPending
+    const historyTotal = Number(proposalHistory.data?.total ?? proposalHistory.data?.proposals?.length ?? 0)
+    const hasHistory = historyTotal > 0 || proposalHistory.isError
     return (
       <div data-testid="proposal">
-        <p className="muted">{openIds.data?.length ? copy.proposalSelect : copy.noProposalsYet}</p>
+        {loadingEmpty ? (
+          <p className="muted" data-testid="proposal-loading">{copy.loadingProposal}</p>
+        ) : (
+          <p className="muted">{openIds.data?.length || hasHistory ? copy.proposalSelect : copy.noProposalsYet}</p>
+        )}
       </div>
     )
   }
@@ -6405,9 +6423,25 @@ export function ProposalView({ session }: { session: PanesSession }) {
     <div data-testid="proposal">
       <div className="toolbar">
         <strong>{proposalDisplayTitle(String(proposal.data?.title ?? ''))}</strong>
-        {proposal.data ? <span className="meta-chip neutral" data-testid="source-badge">{sourceLabel(proposal.data)}</span> : null}
-        {proposal.data?.status ? <MetaChip tone={statusTone(String(proposal.data.status))}>{wireStatusLabel(String(proposal.data.status))}</MetaChip> : null}
+        {proposal.data ? <span className="muted" data-testid="source-badge">{sourceLabel(proposal.data)}</span> : null}
+        {proposal.data?.status ? proposalStatusChip(String(proposal.data.status)) : null}
         {proposalStale ? <span className="meta-chip" data-testid="proposal-stale">{copy.proposalStale}</span> : null}
+        {proposal.data?.agent_run_id ? (
+          <Button
+            type="button"
+            variant="ghost"
+            data-testid="proposal-open-agent"
+            onClick={() => {
+              const runId = String(proposal.data?.agent_run_id ?? '')
+              if (!runId) return
+              void fetchAgentRun(runId).then((run) => requestOpenAgent(run)).catch((reason: unknown) => {
+                setError(reason instanceof Error ? reason.message : copy.validation)
+              })
+            }}
+          >
+            {copy.openAgent}
+          </Button>
+        ) : null}
         {bulkHidden ? null : (
           <ProposalBulkActions
             status={proposal.data?.status}
@@ -6498,7 +6532,7 @@ export function ProposalListView({ session }: { session: PanesSession }) {
       type: 'readonly',
       width: 110,
       read: (row) => row.status,
-      display: (row) => <MetaChip tone={statusTone(row.status)}>{wireStatusLabel(row.status)}</MetaChip>,
+      display: (row) => proposalStatusChip(row.status),
     },
     { id: 'changes', header: copy.columnChanges, type: 'readonly', truncate: true, width: 240, read: (row) => row.changes },
     { id: 'by', header: copy.columnBy, type: 'readonly', truncate: true, width: 160, read: (row) => row.by },
@@ -6516,7 +6550,17 @@ export function ProposalListView({ session }: { session: PanesSession }) {
       filterValue={filter}
       onFilterChange={setFilter}
       activeRowId={session.proposalId}
-      onActivateRow={(row) => session.setProposalId(row.id)}
+      onActivateRow={(row) => {
+        session.setProposalId(row.id)
+        if (row.status === 'open') return
+        void api.get('/v1/proposals/{id}', { params: { path: { id: row.id } } })
+          .then((body) => {
+            const runId = String((body as Json).agent_run_id ?? '')
+            if (!runId) return
+            return fetchAgentRun(runId).then((run) => requestOpenAgent(run))
+          })
+          .catch(() => undefined)
+      }}
       getRowTestId={(row) => `proposal-row-${row.id}`}
       belowBar={
         total > 0 ? (
@@ -6580,10 +6624,11 @@ function SuggestionCard({
   return (
     <article className="suggestion-card" data-testid="suggestion-card">
       <h3>
-        {model ? <MetaChip>{modelOpLabel(String((row.patch as Json | undefined)?.op ?? row.type_key ?? 'model'))}</MetaChip> : String(row.object_key ?? row.object_id)}
+        {model ? <span>{modelOpLabel(String((row.patch as Json | undefined)?.op ?? row.type_key ?? 'model'))}</span> : String(row.object_key ?? row.object_id)}
         {' '}
-        <MetaChip tone={statusTone(String(row.status))}>{wireStatusLabel(String(row.status))}</MetaChip>
-        {row.conflict ? ` · ${copy.conflict}` : ''}
+        {row.status === 'pending' || row.conflict
+          ? <MetaChip tone={statusTone(String(row.conflict ? 'conflict' : row.status))}>{row.conflict ? copy.conflict : wireStatusLabel(String(row.status))}</MetaChip>
+          : <span className="muted">{wireStatusLabel(String(row.status))}</span>}
         {!model && row.object_id ? (
           <Button
             type="button"

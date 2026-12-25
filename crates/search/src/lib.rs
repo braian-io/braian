@@ -331,6 +331,7 @@ impl Typesense {
         };
         let query_by = format!("key,search_{}", field_language(language));
         let q = typesense_query_text(&query.text);
+        let searching = !q.is_empty() && q != "*";
         let mut params = vec![
             ("q", if q.is_empty() { "*".to_owned() } else { q }),
             ("query_by", query_by),
@@ -347,7 +348,14 @@ impl Typesense {
                 },
             ),
         ];
-        if !query.sort_by.is_empty() {
+        if searching {
+            // Keep a typed key/name from dropping tokens until unrelated rows
+            // leak in, and rank exact key hits ahead of the table's column sort.
+            params.push(("query_by_weights", "4,1".to_owned()));
+            params.push(("prioritize_exact_match", "true".to_owned()));
+            params.push(("drop_tokens_threshold", "0".to_owned()));
+            params.push(("sort_by", search_sort_by(&query.sort_by)));
+        } else if !query.sort_by.is_empty() {
             params.push(("sort_by", query.sort_by.clone()));
         }
         if !query.group_by.is_empty() {
@@ -1237,6 +1245,21 @@ fn scalar_number(
     normalized.to_f64()
 }
 
+/// Text search ranks by match quality first, then the table's column sort.
+fn search_sort_by(sort_by: &str) -> String {
+    let trimmed = sort_by.trim();
+    if trimmed.is_empty() {
+        "_text_match:desc".to_owned()
+    } else if trimmed
+        .split(',')
+        .any(|part| part.trim().starts_with("_text_match"))
+    {
+        trimmed.to_owned()
+    } else {
+        format!("_text_match:desc,{trimmed}")
+    }
+}
+
 /// Punctuation-only queries are quoted so Typesense treats them literally.
 fn typesense_query_text(text: &str) -> String {
     let trimmed = text.trim();
@@ -1271,6 +1294,16 @@ mod tests {
         assert_eq!(typesense_query_text("oat"), "oat");
         assert_eq!(typesense_query_text("*"), "*");
         assert_eq!(typesense_query_text("=SKU-1"), "SKU-1");
+    }
+
+    #[test]
+    fn text_search_ranks_exact_matches_ahead_of_column_sort() {
+        assert_eq!(search_sort_by(""), "_text_match:desc");
+        assert_eq!(search_sort_by("key:asc"), "_text_match:desc,key:asc");
+        assert_eq!(
+            search_sort_by("_text_match:desc,key:asc"),
+            "_text_match:desc,key:asc"
+        );
     }
 
     #[test]

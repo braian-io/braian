@@ -33,6 +33,7 @@ Agent, UI, realtid och webhooks kommer sedan som konsumenter av samma lager.
 - Inga hemligheter i repo, loggar eller chatt. Använd en gitignorerad .env.
 - Mät, gissa inte: prestandapåståenden ska ha siffror.
 - UI-texter: engelska är källan (`apps/web/src/messages/en.ts`, `copy` i `i18n.ts`). Svenska finns bara i `apps/web/src/messages/sv.ts`. Fel från API:t, agentens systemprompt och operationsnamn i paletten är engelska, liksom seedade visningsnamn för arbetsytor, vyer och demo-yta. Katalogvärden och attributetiketter per språk (sv/en/de) följer datamodellen och översätts inte med UI-språket.
+- UI-ändringar följer `.cursor/skills/deslop-ui/SKILL.md`. Reglerna i den här filen går före checklistan.
 
 
 ## Repo

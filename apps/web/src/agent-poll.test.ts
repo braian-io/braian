@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   agentListPollMs,
   agentRunPollMs,
   agentRunRetry,
   agentRunRetryDelay,
   isTransientAgentStatus,
+  setAgentLiveConnected,
 } from './agent-poll'
+
+afterEach(() => {
+  setAgentLiveConnected(true)
+})
 
 describe('agent polling pause', () => {
   it('polls the run list only while a run is working and the page is visible', () => {
@@ -13,15 +18,19 @@ describe('agent polling pause', () => {
     expect(agentListPollMs([{ status: 'working' }, { status: 'done' }], false)).toBe(1000)
     expect(agentListPollMs([{ status: 'done' }, { status: 'failed' }], false)).toBe(false)
     expect(agentListPollMs([{ status: 'waiting' }], false)).toBe(false)
+    expect(agentListPollMs([{ status: 'waiting' }], false, false)).toBe(5000)
     expect(agentListPollMs([{ status: 'working' }], true)).toBe(false)
   })
 
   it('stops pane polling when the run is idle, finished, or the page is hidden', () => {
     expect(agentRunPollMs('working', false)).toBe(400)
-    expect(agentRunPollMs('waiting', false)).toBe(1000)
+    expect(agentRunPollMs('waiting', false)).toBe(false)
+    expect(agentRunPollMs('waiting', false, true)).toBe(false)
+    expect(agentRunPollMs('waiting', false, false)).toBe(5000)
     expect(agentRunPollMs('done', false)).toBe(false)
     expect(agentRunPollMs('failed', false)).toBe(false)
     expect(agentRunPollMs('working', true)).toBe(false)
+    expect(agentRunPollMs('waiting', true, false)).toBe(false)
   })
 })
 

@@ -843,11 +843,11 @@ export function CommandPalette({
     {
       const catalogId = parseSwitchCatalogChoice(id)
       if (catalogId) {
-        // A focused view gets an override; without focus the picker sets the
-        // workspace default (the header picker stays workspace-global).
+        // A focused view gets an override. Without focus the picker sets the
+        // session catalog for this workspace, not the stored workspace default.
         window.dispatchEvent(
           new CustomEvent('braian-set-catalog', {
-            detail: { scope: 'workspace', catalogId },
+            detail: switchCatalogEventDetail(catalogId, focusViewId),
           }),
         )
         onClose()

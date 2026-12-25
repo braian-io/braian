@@ -66,15 +66,22 @@ test('rapid catalog switches keep the last workspace catalog after reload', asyn
 
   await expect
     .poll(async () => {
-      const res = await page.evaluate(async (workspaceId) => {
+      const res = await page.evaluate(async ({ workspaceId, viewId }) => {
         const wsRes = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
         if (!wsRes.ok) return null
-        const ws = (await wsRes.json()) as { catalog?: { catalogId?: string } }
-        return ws.catalog?.catalogId ?? null
-      }, PRODUCTS_WORKSPACE_ID)
+        const ws = (await wsRes.json()) as {
+          catalog?: { catalogId?: string }
+          views?: { id?: string; state?: { catalogOverride?: { catalogId?: string } | null } }[]
+        }
+        const view = (ws.views ?? []).find((row) => row.id === viewId)
+        return {
+          workspaceCatalog: ws.catalog?.catalogId ?? null,
+          override: view?.state?.catalogOverride?.catalogId ?? null,
+        }
+      }, { workspaceId: PRODUCTS_WORKSPACE_ID, viewId: PRODUCTS_VIEW_ID })
       return res
     }, { timeout: 30_000 })
-    .toBe(MASTER_CATALOG_ID)
+    .toEqual({ workspaceCatalog: MASTER_CATALOG_ID, override: null })
 
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible()

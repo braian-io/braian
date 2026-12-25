@@ -187,7 +187,7 @@ async fn an_abandoned_claim_can_be_taken_after_the_lease_expires() {
         .unwrap();
     assert!(wrote.is_some(), "the new worker could not finish the row");
     db.store()
-        .set_proposal_status(id, "accepted", again.token(), false)
+        .set_proposal_status(id, "accepted", again.token(), false, who)
         .await
         .unwrap();
     let stored = db.store().proposal(id).await.unwrap().unwrap();
@@ -248,7 +248,7 @@ async fn a_running_claim_rejects_discard_and_a_foreign_status_write() {
     let lock = db.store().claim_proposal(id).await.unwrap();
     let lost = db
         .store()
-        .set_proposal_status(id, "discarded", Uuid::now_v7(), true)
+        .set_proposal_status(id, "discarded", Uuid::now_v7(), true, who)
         .await
         .unwrap_err();
     assert!(matches!(lost, Error::ProposalClaimLost(_)), "{lost}");
@@ -268,7 +268,7 @@ async fn closing_while_a_row_is_pending_and_bad_transitions_are_refused() {
         .unwrap();
     let missing = db
         .store()
-        .set_proposal_status(Uuid::now_v7(), "accepted", Uuid::now_v7(), false)
+        .set_proposal_status(Uuid::now_v7(), "accepted", Uuid::now_v7(), false, who)
         .await
         .unwrap_err();
     assert!(matches!(missing, Error::ProposalNotFound(_)), "{missing}");
@@ -277,13 +277,13 @@ async fn closing_while_a_row_is_pending_and_bad_transitions_are_refused() {
     let lock = db.store().claim_proposal(id).await.unwrap();
     let bogus = db
         .store()
-        .set_proposal_status(id, "running", lock.token(), false)
+        .set_proposal_status(id, "running", lock.token(), false, who)
         .await
         .unwrap_err();
     assert!(matches!(bogus, Error::ProposalTransition { .. }), "{bogus}");
     let pending = db
         .store()
-        .set_proposal_status(id, "accepted", lock.token(), false)
+        .set_proposal_status(id, "accepted", lock.token(), false, who)
         .await
         .unwrap_err();
     assert!(
@@ -296,7 +296,7 @@ async fn closing_while_a_row_is_pending_and_bad_transitions_are_refused() {
 
     // Only a discard may reject what it leaves behind.
     db.store()
-        .set_proposal_status(id, "discarded", lock.token(), true)
+        .set_proposal_status(id, "discarded", lock.token(), true, who)
         .await
         .unwrap();
     let stored = db.store().proposal(id).await.unwrap().unwrap();
@@ -348,7 +348,7 @@ async fn finalize_proposal_waits_for_the_full_membership() {
         .unwrap();
     let open = db
         .store()
-        .finalize_proposal(id, lock.token())
+        .finalize_proposal(id, lock.token(), who)
         .await
         .unwrap();
     assert_eq!(open, None, "an unselected pending row closed the proposal");
@@ -370,7 +370,7 @@ async fn finalize_proposal_waits_for_the_full_membership() {
         .unwrap();
     let closed = db
         .store()
-        .finalize_proposal(id, lock.token())
+        .finalize_proposal(id, lock.token(), who)
         .await
         .unwrap();
     assert_eq!(closed.as_deref(), Some("accepted"));
@@ -392,7 +392,7 @@ async fn finalize_proposal_derives_discarded_and_rejects_a_foreign_claim() {
     let lock = db.store().claim_proposal(id).await.unwrap();
     let foreign = db
         .store()
-        .finalize_proposal(id, Uuid::now_v7())
+        .finalize_proposal(id, Uuid::now_v7(), who)
         .await
         .unwrap_err();
     assert!(matches!(foreign, Error::ProposalClaimLost(_)), "{foreign}");
@@ -409,7 +409,7 @@ async fn finalize_proposal_derives_discarded_and_rejects_a_foreign_claim() {
         .unwrap();
     let closed = db
         .store()
-        .finalize_proposal(id, lock.token())
+        .finalize_proposal(id, lock.token(), who)
         .await
         .unwrap();
     assert_eq!(closed.as_deref(), Some("discarded"));
@@ -430,7 +430,7 @@ async fn a_closed_proposal_cannot_be_reopened_or_reset() {
     let (id, row_id) = open_proposal(db.store(), who).await;
     let lock = db.store().claim_proposal(id).await.unwrap();
     db.store()
-        .set_proposal_status(id, "accepted", lock.token(), true)
+        .set_proposal_status(id, "accepted", lock.token(), true, who)
         .await
         .unwrap();
     lock.release().await.unwrap();
@@ -441,7 +441,7 @@ async fn a_closed_proposal_cannot_be_reopened_or_reset() {
     let lock = db.store().claim_proposal(id).await.unwrap();
     let reopen = db
         .store()
-        .set_proposal_status(id, "discarded", lock.token(), true)
+        .set_proposal_status(id, "discarded", lock.token(), true, who)
         .await
         .unwrap_err();
     assert!(
@@ -450,7 +450,7 @@ async fn a_closed_proposal_cannot_be_reopened_or_reset() {
     );
     let accept_again = db
         .store()
-        .set_proposal_status(id, "accepted", lock.token(), true)
+        .set_proposal_status(id, "accepted", lock.token(), true, who)
         .await
         .unwrap_err();
     assert!(
@@ -459,7 +459,7 @@ async fn a_closed_proposal_cannot_be_reopened_or_reset() {
     );
     let finalized = db
         .store()
-        .finalize_proposal(id, lock.token())
+        .finalize_proposal(id, lock.token(), who)
         .await
         .unwrap();
     assert_eq!(finalized, None, "a closed proposal must stay closed");
