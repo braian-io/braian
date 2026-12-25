@@ -139,7 +139,7 @@ export const en = {
   agentPaused: 'Paused',
   agentReviewResults: 'Review results',
   agentAnswer: 'Answer',
-  agentFinishedNotice: '{title} finished · {proposals}',
+  agentFinishedNotice: '{title} finished. {proposals}',
   agentProposalCountOne: '1 proposal',
   agentProposalCount: '{count} proposals',
   agentsFinished: '{count} agents finished',

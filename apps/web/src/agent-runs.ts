@@ -261,6 +261,20 @@ export function requestOpenAgent(run: AgentRunSummary) {
   window.dispatchEvent(new CustomEvent(openAgentEvent, { detail: run }))
 }
 
+/** `?run=` or `?agent_run=` names one agent run to open. */
+export function parseAgentRunParam(search: unknown): string | undefined {
+  const input = search && typeof search === 'object' && !Array.isArray(search)
+    ? (search as Record<string, unknown>)
+    : {}
+  const value = input.run ?? input.agent_run
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+}
+
+export async function openAgentRunById(id: string): Promise<void> {
+  const detail = await fetchAgentRun(id)
+  requestOpenAgent(detail)
+}
+
 export function requestOpenAgentsTable() {
   window.dispatchEvent(new CustomEvent(openAgentsTableEvent))
 }
@@ -439,7 +453,9 @@ export function agentPaletteRows(runs: AgentRunSummary[]): PaletteItem[] {
       title: run.title,
       subtitle: run.status === 'waiting' && question ? question : '',
       keywords: [agentRunSearchHaystack(run), question, firstMessage, 'agent'],
-      chips: [{ text: agentStatusLabel(run.status), tone: agentStatusTone(run.status) }],
+      chips: run.status === 'waiting' || run.status === 'failed'
+        ? [{ text: agentStatusLabel(run.status), tone: agentStatusTone(run.status) }]
+        : undefined,
     }
   })
 }

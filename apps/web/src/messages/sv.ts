@@ -139,7 +139,7 @@ const text: Record<string, string> = {
   "agentPaused": "Pausad",
   "agentReviewResults": "Granska resultat",
   "agentAnswer": "Svar",
-  "agentFinishedNotice": "{title} klar · {proposals}",
+  "agentFinishedNotice": "{title} klar. {proposals}",
   "agentProposalCountOne": "1 förslag",
   "agentProposalCount": "{count} förslag",
   "agentsFinished": "{count} agenter klara",

@@ -11,6 +11,7 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Plus } from 'lucid
 import { useAppChromeTopRef } from './app-chrome-insets'
 import { StatusBar, useOnline } from './status-bar'
 import { isConnected, type LiveState } from './status-message'
+import { setAgentLiveConnected } from './agent-poll'
 import { TrashTable } from './trash-table'
 import { openTrashTableEvent, requestOpenTrashTable } from './trash-runs'
 import { openImportMappingsEvent } from './import/open-mappings'
@@ -89,7 +90,7 @@ import { AgentPresence } from './agent-presence'
 import { AgentView } from './agent-view'
 import { AgentsTable } from './agents-table'
 import { pickEmptyComposeRun } from './agent-compose'
-import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentsTableEvent, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
+import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentRunById, openAgentsTableEvent, parseAgentRunParam, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
 import { agentSessionLayout, controllingAgentRuns, holdLayoutFlush, layoutFlushHeld, layoutSaveBlocked, agentMarkerViewIds, setViewingAgentRun, subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { CommandPalette } from './palette'
 import { armPaletteQueryBuffer, disarmPaletteQueryBuffer } from './palette-query-buffer'
@@ -442,6 +443,9 @@ export function Shell() {
   liveStateRef.current = liveState
   const [streamEpoch, setStreamEpoch] = useState(0)
   const online = useOnline()
+  useEffect(() => {
+    setAgentLiveConnected(isConnected(online, liveState))
+  }, [online, liveState])
   const [paletteMode, setPaletteMode] = useState<null | 'list' | 'ai' | 'fields'>(null)
   /** Bumped on every Ctrl+K / palette:search so list opens at root even if mode was already list. */
   const [paletteEpoch, setPaletteEpoch] = useState(0)
@@ -1334,6 +1338,25 @@ export function Shell() {
       })
       .catch((reason: unknown) => reportWriteError(reason))
   }, [workspace.data, doc, userId])
+
+  const pendingUrlRun = useRef(
+    parseAgentRunParam(search)
+      ?? (typeof window === 'undefined' ? undefined : parseAgentRunParam(Object.fromEntries(new URLSearchParams(window.location.search)))),
+  )
+  const openedUrlRun = useRef('')
+  useEffect(() => {
+    if (!workspace.data || !doc || !userId) return
+    const runId = pendingUrlRun.current
+    if (!runId || openedUrlRun.current === runId) return
+    openedUrlRun.current = runId
+    void openAgentRunById(runId)
+      .catch((reason: unknown) => reportWriteError(reason))
+      .finally(() => {
+        const next = { ...parseUrlState(search) }
+        delete next.run
+        void navigate({ to: '/', search: next, replace: true })
+      })
+  }, [workspace.data, doc, userId, search, navigate])
 
   useEffect(() => {
     const onRun = (event: Event) => {

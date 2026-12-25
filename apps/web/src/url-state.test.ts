@@ -95,6 +95,8 @@ describe('URL state params', () => {
       object: 'o1',
       extra: 'nope',
     })).toEqual({ ws: 'w1', object: 'o1' })
+    expect(parseUrlState({ run: 'run-1' })).toEqual({ run: 'run-1' })
+    expect(parseUrlState({ agent_run: 'run-2' })).toEqual({ run: 'run-2' })
     expect(parseUrlState(null)).toEqual({})
     expect(parseUrlState(['ws'])).toEqual({})
   })
