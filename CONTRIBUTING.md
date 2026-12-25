@@ -30,6 +30,7 @@ For a change in the web app, also run `pnpm --dir apps/web typecheck` and `pnpm 
 - A performance claim needs a note in [docs/measurements/](docs/measurements/) with the git commit, hardware, data size, the command, and the numbers. Do not invent figures in the README or the product.
 - `crates/model` and `crates/rules` stay free of I/O. `crates/rules` must compile to `wasm32-unknown-unknown`.
 - An agent acts for a person. Writes from the agent are proposals.
+- UI changes follow [`.cursor/skills/deslop-ui/SKILL.md`](.cursor/skills/deslop-ui/SKILL.md). Rules in `AGENTS.md` take precedence over that checklist.
 
 ## License
 
