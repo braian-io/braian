@@ -50,8 +50,8 @@ export function CatalogDetail() {
         </div>
         <div>
           <dt>{copy.catalogObjectCount}</dt>
-          <dd data-testid="catalog-detail-count">
-            {count.isPending ? copy.loading : count.isError ? '—' : formatCount(total)}
+          <dd data-testid="catalog-detail-count" aria-busy={count.isPending || undefined}>
+            {count.isPending ? '\u00a0' : count.isError ? '—' : formatCount(total)}
           </dd>
         </div>
       </dl>

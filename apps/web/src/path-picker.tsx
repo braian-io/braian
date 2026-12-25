@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { copy } from './i18n'
 import { Popover, PopoverContent } from './components/ui/popover'
 
@@ -45,7 +46,7 @@ export function pathRows(paths: ListedPath[]): Row[] {
     const label = items[0]?.label.split('›')[0]?.trim() || via
     rows.push({
       key: `link:${via}`,
-      label: `${label} ›`,
+      label,
       children: items.map(leaf),
     })
   }
@@ -158,6 +159,7 @@ export function PathMenu({
               onClick={() => open(row)}
             >
               {row.label}
+              {row.children ? <ChevronRight size={14} aria-hidden="true" /> : null}
             </button>
           ))}
         </div>
