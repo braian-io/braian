@@ -615,6 +615,7 @@ textarea { min-height: 64px; width: 100%; height: auto; padding: var(--space-1_5
 }
 .pane-tab { display: inline-flex; align-items: center; flex: none; gap: var(--space-1); max-width: min(280px, 42vw); min-width: 7rem; overflow: hidden; }
 .pane-tab:not(.active) { color: var(--muted); }
+.pane-tab-owner { color: var(--muted); font-weight: 400; margin-left: 0.35rem; }
 .pane-tab:not(.active) .pane-tab-open,
 .pane-tab:not(.active) .pane-tab-open > span { color: var(--muted); -webkit-text-fill-color: var(--muted); }
 .pane-tab-open {
@@ -1280,6 +1281,10 @@ select.link-type-line { width: 100%; font-weight: 600; }
   text-align: left;
 }
 .activity-when { white-space: nowrap; }
+.standard-grid.activity-grid .standard-grid-cell.truncate {
+  min-width: 0;
+  max-width: none;
+}
 @container (max-width: 36rem) {
   .activity-filters .search-field {
     flex: 1 1 100%;

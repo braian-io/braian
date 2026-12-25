@@ -16,6 +16,47 @@ describe('dock-view context menu (decision 3c)', () => {
     ])
   })
 
+  it('adds share actions when the dock target carries view share flags', () => {
+    expect(dockMenuIds({
+      viewId: 'v1',
+      viewType: 'object_table',
+      viewCanEdit: true,
+      viewShared: false,
+    })).toEqual([
+      'layout:add-view',
+      'view:select-source',
+      'layout:zoom',
+      'layout:close_view',
+      'view:share',
+    ])
+    expect(dockMenuIds({
+      viewId: 'v1',
+      viewType: 'graph',
+      viewCanEdit: true,
+      viewShared: true,
+      viewShareToken: 'tok',
+    })).toEqual([
+      'layout:add-view',
+      'layout:zoom',
+      'layout:close_view',
+      'view:stop-sharing',
+      'view:copy-link',
+    ])
+    expect(dockMenuIds({
+      viewId: 'v1',
+      viewType: 'graph',
+      viewCanEdit: false,
+      viewShared: true,
+      viewShareToken: 'tok',
+    })).toEqual([
+      'layout:add-view',
+      'layout:zoom',
+      'layout:close_view',
+      'view:copy-link',
+      'view:copy-to-mine',
+    ])
+  })
+
   it('omits select source on non-table panes', () => {
     expect(dockMenuIds({ viewId: 'v1', viewType: 'graph' })).toEqual([
       'layout:add-view',

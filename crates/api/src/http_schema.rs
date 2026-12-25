@@ -352,6 +352,21 @@ pub struct WorkspaceView {
     pub state: FreeObject,
     /// RFC3339 time of the last saved view state.
     pub updated_at: String,
+    pub workspace_id: Uuid,
+    pub owner_id: Uuid,
+    pub owner_name: String,
+    pub visibility: String,
+    pub shared: bool,
+    pub can_edit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub share_token: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CopyViewResponse {
+    pub id: Uuid,
+    pub updated_at: String,
+    pub view: WorkspaceView,
 }
 
 #[derive(Serialize, ToSchema)]

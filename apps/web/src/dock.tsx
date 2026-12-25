@@ -37,6 +37,12 @@ export type DockView = {
   sourceLabel?: string
   sourceLocked?: boolean
   prompt?: string
+  ownerLabel?: string
+  shared?: boolean
+  can_edit?: boolean
+  share_token?: string | null
+  owner_id?: string
+  owner_name?: string
 }
 
 type Hover =
@@ -174,12 +180,22 @@ export function WorkspaceDock({
     onSourceLabelPick,
     onToggleSourceLock,
     onMenu: ({ x, y, view }) => {
-      const viewType = viewList.find((item) => item.id === view)?.type ?? ''
+      const meta = viewList.find((item) => item.id === view)
+      const viewType = meta?.type ?? ''
       openSharedContextMenu({
         context: 'dock-view',
         x,
         y,
-        target: { viewId: view, viewType, paneZoomed: doc.zoom === view },
+        target: {
+          viewId: view,
+          viewType,
+          paneZoomed: doc.zoom === view,
+          viewShared: meta?.shared === true,
+          viewCanEdit: meta?.can_edit !== false,
+          viewShareToken: meta?.share_token ?? '',
+          viewOwnerId: meta?.owner_id ?? '',
+          viewOwnerName: meta?.owner_name ?? '',
+        },
       })
     },
     onDrag: setDrag,
@@ -608,7 +624,9 @@ function Pane({ frame, leaf }: { frame: Frame; leaf: Leaf }) {
         <div className="pane-tab-list" ref={tabList}>
           {leaf.views.map((id) => {
             const title = titleOf(frame.viewList, id)
-            const prompt = frame.viewList.find((view) => view.id === id)?.prompt
+            const meta = frame.viewList.find((view) => view.id === id)
+            const prompt = meta?.prompt
+            const ownerLabel = meta?.ownerLabel ?? ''
             const tabTitle = prompt ? `${title} — ${prompt}` : title
             return (
               <Tooltip key={id}>
@@ -674,6 +692,7 @@ function Pane({ frame, leaf }: { frame: Frame; leaf: Leaf }) {
                       }}
                     >
                       <span>{title}</span>
+                      {ownerLabel ? <span className="pane-tab-owner">{ownerLabel}</span> : null}
                     </button>
                   </TooltipTrigger>
                   <Button

@@ -412,6 +412,16 @@ const text: Record<string, string> = {
   "shareOpening": "Öppnar delad arbetsyta…",
   "shareNotFound": "Delningslänken är ogiltig eller har gått ut.",
   "shareSignInHint": "Logga in för att öppna den delade arbetsytan.",
+  "shareView": "Dela vy",
+  "stopSharing": "Sluta dela",
+  "copyToMyViews": "Kopiera till mina vyer",
+  "copyViewLink": "Kopiera vylänk",
+  "copyViewLinkFailed": "Kunde inte kopiera vylänken",
+  "stopSharingConfirm": "Sluta dela den här vyn? Andra förlorar åtkomsten.",
+  "viewShareOpening": "Öppnar delad vy…",
+  "viewShareNotFound": "Vylänken är ogiltig eller så har delningen upphört.",
+  "viewShareSignInHint": "Logga in för att öppna den delade vyn.",
+  "viewForbidden": "Bara vyns ägare eller en administratör kan ändra den här vyn.",
   "newWorkspace": "Ny från mall",
   "newWorkspaceButton": "Ny arbetsyta",
   "deleteWorkspace": "Ta bort arbetsyta",
@@ -1196,6 +1206,7 @@ const text: Record<string, string> = {
   "activityDeltaTo": "till",
   "activityUpdatedField": "Uppdaterat fält",
   "activityMultipleFields": "Flera fält",
+  "activityChangeNone": "—",
 }
 
 function localize<T>(value: T, path: string): T {

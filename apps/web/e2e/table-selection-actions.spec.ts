@@ -151,6 +151,14 @@ import { mainTable, waitDetailReady } from './ui'
     const body = await response.json() as { values?: { brand?: string } }
     return body.values?.brand ?? ''
   }
+
+  async function openDetailPane(page: Page) {
+    const detailTab = page.locator('.pane-tab[data-view-type="object_detail"]').first()
+    await expect(detailTab).toBeVisible()
+    await detailTab.click()
+    await expect(detailTab).toHaveClass(/\bactive\b/)
+    await waitDetailReady(page)
+  }
   
   test('set a field on the selection, confirm, and undo it from History', async ({ page }) => {
     test.setTimeout(180_000)
@@ -209,8 +217,11 @@ import { mainTable, waitDetailReady } from './ui'
       await expect(page.locator(`#object-row-${id} [data-column="brand"]`)).toHaveText(next, { timeout: 60_000 })
     }
   
-    await page.locator(`#object-row-${created[0]}`).click()
-    await waitDetailReady(page)
+    const detailRow = page.locator(`#object-row-${created[0]}`)
+    await expect(detailRow).toBeVisible()
+    await detailRow.click()
+    await expect(detailRow).toHaveAttribute('aria-selected', 'true')
+    await openDetailPane(page)
     const detailBrand = page.locator('[data-testid=object-detail] .field', { hasText: 'Brand' }).locator('input')
     await expect(detailBrand).toHaveValue(next)
   
@@ -384,10 +395,16 @@ import { mainTable, waitDetailReady } from './ui'
       await expect.poll(async () => objectGroups(page, id)).toEqual({ food: ['bread', 'cheese'] })
     }
   
+    await expect(rows(page)).toHaveCount(2, { timeout: 60_000 })
     const historyRow = page.locator(`#object-row-${created[0]}`)
+    await expect(historyRow).toBeVisible()
     await historyRow.scrollIntoViewIfNeeded()
     await historyRow.click()
-    await page.locator('[data-view-type="object_detail"]').first().click()
+    await expect(historyRow).toHaveAttribute('aria-selected', 'true')
+    const detailTab = page.locator('.pane-tab[data-view-type="object_detail"]').first()
+    await expect(detailTab).toBeVisible()
+    await detailTab.click()
+    await expect(detailTab).toHaveClass(/\bactive\b/)
     await waitDetailReady(page)
     await page.getByRole('button', { name: 'History' }).click()
     const history = page.getByTestId('history')
@@ -695,23 +712,49 @@ import { mainTable, waitDetailReady } from './ui'
     await selectAllMatching(page, table)
     const marker = `copy-marker-${Date.now()}`
     await page.evaluate((text) => navigator.clipboard.writeText(text), marker)
-
+    await page.evaluate(() => {
+      const state = window as Window & { __copyWrites?: string[] }
+      state.__copyWrites = []
+      const original = navigator.clipboard.writeText.bind(navigator.clipboard)
+      navigator.clipboard.writeText = async (value: string) => {
+        state.__copyWrites!.push(value)
+        return original(value)
+      }
+    })
     await table.getByTestId('table-selection-copy').click()
     const confirm = page.getByTestId('bulk-write-confirm')
     await expect(confirm).toBeVisible({ timeout: 30_000 })
     await expect(confirm.getByTestId('bulk-write-impact')).toContainText(`${total}`)
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await expect(confirm).toHaveCount(0)
-    await expect.poll(async () => page.evaluate(() => navigator.clipboard.readText())).toBe(marker)
-
+    await expect(table.getByTestId('table-selection-count')).toHaveText(`${total} selected`)
+    await expect(table.getByTestId('table-selection-copy')).toBeEnabled()
+    // Cancel must not start the all-matching copy walk or replace the marker
+    // with TSV. Re-open the confirm dialog: that round trip is the idle
+    // barrier a poll that only waits for the marker can miss.
     await table.getByTestId('table-selection-copy').click()
     await expect(confirm).toBeVisible({ timeout: 30_000 })
+    await expect.poll(async () => {
+      const text = await page.evaluate(() => navigator.clipboard.readText())
+      const writes = await page.evaluate(() => (window as Window & { __copyWrites?: string[] }).__copyWrites ?? [])
+      const lines = text.trimEnd().split('\n')
+      return {
+        unchanged: text === marker,
+        leakedTableText: text.includes('\t') || lines.length > 1,
+        clipboardWrites: writes.length,
+      }
+    }).toEqual({ unchanged: true, leakedTableText: false, clipboardWrites: 0 })
+
     await confirm.getByTestId('bulk-write-confirm-button').click()
     await expect(confirm).toHaveCount(0, { timeout: 120_000 })
     await expect.poll(async () => {
       const text = await page.evaluate(() => navigator.clipboard.readText())
       return text.trimEnd().split('\n').length
     }, { timeout: 120_000 }).toBe(total + 1)
+    await expect.poll(async () => {
+      const writes = await page.evaluate(() => (window as Window & { __copyWrites?: string[] }).__copyWrites ?? [])
+      return writes.length
+    }).toBe(1)
   })
 
   test('a failed page load shows the localized copy error and copies nothing', async ({ page }) => {
