@@ -6,6 +6,7 @@ import {
   PRODUCTS_WORKSPACE_ID,
   ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
+  waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -55,16 +56,7 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await expect(selector).toContainText(/Product/i)
   await waitForCatalogs(page)
 
-  const workspaceSave = page.waitForResponse(
-    (response) => {
-      if (response.request().method() !== 'POST' || !response.url().includes('/v1/workspaces') || !response.ok()) {
-        return false
-      }
-      const body = response.request().postDataJSON() as { catalog?: { catalogId?: string } } | null
-      return body?.catalog?.catalogId === ITEM_CATALOG_ID
-    },
-    { timeout: 30_000 },
-  )
+  const viewSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(page.getByTestId('palette-input')).toBeVisible()
@@ -73,10 +65,10 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await page.keyboard.press('Enter')
   await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await palette.getByRole('option', { name: /^Item\b/ }).click()
-  await workspaceSave
+  await viewSave
 
-  await expect(label).toHaveText('All Products · Food')
-  await expect(selector).toContainText(/Item/i)
+  await expect(label).toContainText('All Products · Food · Item')
+  await expect(selector).toContainText(/Product/i)
   await page.screenshot({ path: 'test-results/117-switch-catalog-view.png' })
 
   const stored = await page.evaluate(async ({ workspaceId, viewId }) => {
@@ -96,7 +88,69 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
 
   expect(stored).toEqual({
     ok: true,
-    workspaceCatalog: ITEM_CATALOG_ID,
-    override: null,
+    workspaceCatalog: MASTER_CATALOG_ID,
+    override: ITEM_CATALOG_ID,
   })
+})
+
+test('Switch catalog to Item keeps Product tree counts and searches without stale fields', async ({ page }) => {
+  const failures: string[] = []
+  page.on('response', (response) => {
+    const status = response.status()
+    if (status >= 400) failures.push(`${status} ${response.request().method()} ${response.url()}`)
+  })
+
+  await login(page)
+  await setProductsViewCatalogOverride(page, null)
+  await page.reload()
+  await expect(page.getByTestId('workspace')).toBeVisible()
+  await focusProductsTable(page)
+  await waitForCatalogs(page)
+
+  const tree = page.getByTestId('structure-tree')
+  await expect(tree).toBeVisible()
+  const milk = tree.getByRole('treeitem', { name: /Milk/ })
+  await expect(milk).toBeVisible()
+  const milkBefore = (await milk.innerText()).replace(/\s+/g, ' ').trim()
+
+  const brandCol = mainTable(page).locator('.head [data-testid="col-brand"]').first()
+  if ((await brandCol.count()) === 0) {
+    await page.keyboard.press('Control+K')
+    await expect(page.getByTestId('command-palette')).toBeVisible()
+    await page.getByTestId('palette-input').fill('Select fields')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('fields-mode')).toBeVisible()
+    await page.getByTestId('fields-mode-input').fill('Brand')
+    const brandRow = page.getByTestId('fields-row-brand')
+    await expect(brandRow).toBeVisible()
+    const brandCheck = page.getByTestId('fields-check-brand')
+    if ((await brandCheck.getAttribute('aria-checked')) !== 'true') await brandRow.click()
+    await page.keyboard.press('Escape')
+  }
+  await expect(brandCol).toBeVisible()
+  await brandCol.locator('button.column-header-btn').click()
+  await expect(brandCol).toHaveAttribute('aria-sort', 'ascending')
+  await expect(mainTable(page).getByTestId('object-row').first()).toBeVisible()
+
+  const itemSearch = page.waitForResponse((response) =>
+    response.request().method() === 'GET'
+    && response.url().includes('/v1/catalogs/item/search'),
+  )
+  const viewSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
+  await page.keyboard.press('Control+K')
+  const palette = page.getByTestId('command-palette')
+  await expect(page.getByTestId('palette-input')).toBeVisible()
+  await page.getByTestId('palette-input').fill('Switch catalog')
+  await expect(palette.getByRole('option', { name: /^Switch catalog/ })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
+  await palette.getByRole('option', { name: /^Item\b/ }).click()
+  await viewSave
+
+  const search = await itemSearch
+  expect(search.status(), await search.text()).toBe(200)
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
+  await expect(mainTable(page).getByTestId('object-row').first()).toBeVisible()
+  await expect(milk).toHaveText(new RegExp(milkBefore.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  expect(failures.filter((line) => /\/v1\/catalogs\/item\//.test(line)), failures.join('\n')).toEqual([])
 })

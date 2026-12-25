@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AgentRunError, agentDisplayTitleFallback, agentDockTabSessionLabel, agentNoticeText, agentNotices, agentPaletteRows, agentRunPrompt, agentRunSearchHaystack, agentRunsForWorkspace, agentRunsToRestoreInLayout, agentSessionAccessibleDescription, agentSessionHeaderTitle, agentStatusLabel, agentTabTitle, agentViewTabPrompt, agentsPaletteRoot, backgroundNotices, backgroundWorkingCount, cleanAgentError, mergeRunSummary, parseAgentResponse, sortAgentRuns, type AgentRunSummary } from './agent-runs'
+import { AgentRunError, agentDisplayTitleFallback, agentDockTabSessionLabel, agentNoticeText, agentNotices, agentPaletteRows, agentRunPrompt, agentRunSearchHaystack, agentRunsForWorkspace, agentRunsToRestoreInLayout, agentSessionAccessibleDescription, agentSessionHeaderTitle, agentStatusLabel, agentTabTitle, agentViewTabPrompt, agentsPaletteRoot, backgroundNotices, backgroundWorkingCount, cleanAgentError, mergeRunSummary, parseAgentResponse, parseAgentRunParam, sortAgentRuns, type AgentRunSummary } from './agent-runs'
 import { copy } from './i18n'
 
 function run(patch: Partial<AgentRunSummary>): AgentRunSummary {
@@ -73,7 +73,7 @@ describe('agent run presentation', () => {
     expect(backgroundNotices([done], [done])).toEqual([])
     expect(backgroundNotices([], [done]).map((item) => item.id)).toEqual(['a'])
     expect(agentNoticeText(waiting)).toBe('rename the product is waiting for you')
-    expect(agentNoticeText({ ...done, proposal_count: 2 })).toBe('rename the product finished · 2 proposals')
+    expect(agentNoticeText({ ...done, proposal_count: 2 })).toBe('rename the product finished. 2 proposals')
     expect(agentNotices([waiting]).map((notice) => notice.actionLabel)).toEqual(['Answer'])
     expect(agentNotices([done]).map((notice) => notice.actionLabel)).toEqual(['Review results'])
     expect(agentNotices([
@@ -138,6 +138,14 @@ describe('agent run presentation', () => {
     expect(rows[0]?.title).toBe('ask me before you continue')
     expect(rows[0]?.subtitle).toBe('Which value should I use? I will not guess.')
     expect(rows[0]?.chips?.map((chip) => chip.text)).toEqual(['Waiting'])
+    expect(agentPaletteRows([run({ id: 'run-done', status: 'done' })])[0]?.chips).toBeUndefined()
+  })
+
+  it('reads a one-shot agent run id from run or agent_run', () => {
+    expect(parseAgentRunParam({ run: 'run-1' })).toBe('run-1')
+    expect(parseAgentRunParam({ agent_run: 'run-2' })).toBe('run-2')
+    expect(parseAgentRunParam({ run: '  ' })).toBeUndefined()
+    expect(parseAgentRunParam(null)).toBeUndefined()
   })
 
   it('uses the first user message as the full prompt', () => {

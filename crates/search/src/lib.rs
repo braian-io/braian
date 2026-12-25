@@ -331,6 +331,7 @@ impl Typesense {
         };
         let query_by = format!("key,search_{}", field_language(language));
         let q = typesense_query_text(&query.text);
+        let searching = !q.is_empty() && q != "*";
         let mut params = vec![
             ("q", if q.is_empty() { "*".to_owned() } else { q }),
             ("query_by", query_by),
@@ -347,7 +348,17 @@ impl Typesense {
                 },
             ),
         ];
-        if !query.sort_by.is_empty() {
+        if searching {
+            // Keep a typed key/name from dropping tokens until unrelated rows
+            // leak in, and rank exact key hits ahead of the table's column sort.
+            params.push(("query_by_weights", "4,1".to_owned()));
+            params.push(("prioritize_exact_match", "true".to_owned()));
+            params.push(("drop_tokens_threshold", "0".to_owned()));
+            // One typo is enough for a real word. Key-like queries stay exact
+            // after the hit filter below.
+            params.push(("num_typos", "1".to_owned()));
+            params.push(("sort_by", search_sort_by(&query.sort_by)));
+        } else if !query.sort_by.is_empty() {
             params.push(("sort_by", query.sort_by.clone()));
         }
         if !query.group_by.is_empty() {
@@ -381,7 +392,11 @@ impl Typesense {
         if !status.is_success() {
             return Err(Error::Typesense(format!("search {status}: {body}")));
         }
-        Ok(parse_page(&body))
+        let mut page = parse_page(&body);
+        if searching {
+            retain_query_matches(&mut page, &query.text, language);
+        }
+        Ok(page)
     }
 
     async fn send(
@@ -1237,6 +1252,108 @@ fn scalar_number(
     normalized.to_f64()
 }
 
+/// Drop hits that Typesense returned without a real key, prefix, or one-letter word match.
+fn retain_query_matches(page: &mut SearchPage, query: &str, language: &str) {
+    let before = page.hits.len();
+    page.hits
+        .retain(|hit| document_matches_query(&hit.document, query, language));
+    let dropped = before.saturating_sub(page.hits.len()) as u32;
+    page.found = page.found.saturating_sub(dropped);
+    for group in &mut page.groups {
+        let before = group.hits.len();
+        group
+            .hits
+            .retain(|hit| document_matches_query(&hit.document, query, language));
+        let dropped = before.saturating_sub(group.hits.len()) as u32;
+        group.found = group.found.saturating_sub(dropped);
+    }
+}
+
+fn document_matches_query(document: &Value, query: &str, language: &str) -> bool {
+    let needle = query.trim();
+    if needle.is_empty() || needle == "*" {
+        return true;
+    }
+    let mut haystacks = Vec::new();
+    if let Some(key) = document.get("key").and_then(Value::as_str) {
+        haystacks.push(key);
+    }
+    let search_field = format!("search_{}", field_language(language));
+    if let Some(text) = document.get(&search_field).and_then(Value::as_str) {
+        haystacks.push(text);
+    }
+    if search_field != "search_en"
+        && let Some(text) = document.get("search_en").and_then(Value::as_str)
+    {
+        haystacks.push(text);
+    }
+    haystacks
+        .iter()
+        .any(|haystack| text_matches_query(haystack, needle))
+}
+
+fn text_matches_query(haystack: &str, query: &str) -> bool {
+    let hay = haystack.to_lowercase();
+    let needle = query.to_lowercase();
+    if hay.contains(&needle) {
+        return true;
+    }
+    let tokens = query_tokens(&hay);
+    for part in query_tokens(&needle) {
+        let prefix = tokens.iter().any(|token| token.starts_with(&part));
+        let typo = is_word_token(&part)
+            && tokens
+                .iter()
+                .any(|token| is_word_token(token) && levenshtein(token, &part) <= 1);
+        if !prefix && !typo && !hay.contains(&part) {
+            return false;
+        }
+    }
+    !query_tokens(&needle).is_empty()
+}
+
+fn query_tokens(text: &str) -> Vec<String> {
+    text.split(|ch: char| !ch.is_alphanumeric() && ch != '-')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_word_token(token: &str) -> bool {
+    token.chars().count() >= 4 && token.chars().all(|ch| ch.is_alphabetic())
+}
+
+fn levenshtein(left: &str, right: &str) -> usize {
+    let left: Vec<char> = left.chars().collect();
+    let right: Vec<char> = right.chars().collect();
+    let mut prev: Vec<usize> = (0..=right.len()).collect();
+    let mut current = vec![0; right.len() + 1];
+    for (i, left_ch) in left.iter().enumerate() {
+        current[0] = i + 1;
+        for (j, right_ch) in right.iter().enumerate() {
+            let cost = usize::from(left_ch != right_ch);
+            current[j + 1] = (prev[j + 1] + 1).min(current[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut current);
+    }
+    prev[right.len()]
+}
+
+/// Text search ranks by match quality first, then the table's column sort.
+fn search_sort_by(sort_by: &str) -> String {
+    let trimmed = sort_by.trim();
+    if trimmed.is_empty() {
+        "_text_match:desc".to_owned()
+    } else if trimmed
+        .split(',')
+        .any(|part| part.trim().starts_with("_text_match"))
+    {
+        trimmed.to_owned()
+    } else {
+        format!("_text_match:desc,{trimmed}")
+    }
+}
+
 /// Punctuation-only queries are quoted so Typesense treats them literally.
 fn typesense_query_text(text: &str) -> String {
     let trimmed = text.trim();
@@ -1271,6 +1388,31 @@ mod tests {
         assert_eq!(typesense_query_text("oat"), "oat");
         assert_eq!(typesense_query_text("*"), "*");
         assert_eq!(typesense_query_text("=SKU-1"), "SKU-1");
+    }
+
+    #[test]
+    fn query_match_keeps_keys_prefixes_and_one_letter_word_typos() {
+        assert!(text_matches_query("PROD-OAT Organic oat drink", "PROD-OAT"));
+        assert!(text_matches_query("PROD-OAT Organic oat drink", "PROD-OA"));
+        assert!(text_matches_query("PROD-OAT Organic oat drink", "orgonic"));
+        assert!(!text_matches_query(
+            "QA215NPmw9nsAAAA Decoy QA215NPmw9nsAAAA",
+            "PROD-OAT"
+        ));
+        assert!(!text_matches_query(
+            "QA215NPmw9nsBBBB Decoy QA215NPmw9nsBBBB",
+            "PROD-OAT"
+        ));
+    }
+
+    #[test]
+    fn text_search_ranks_exact_matches_ahead_of_column_sort() {
+        assert_eq!(search_sort_by(""), "_text_match:desc");
+        assert_eq!(search_sort_by("key:asc"), "_text_match:desc,key:asc");
+        assert_eq!(
+            search_sort_by("_text_match:desc,key:asc"),
+            "_text_match:desc,key:asc"
+        );
     }
 
     #[test]

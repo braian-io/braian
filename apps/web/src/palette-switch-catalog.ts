@@ -44,7 +44,7 @@ export type SwitchCatalogEventDetail =
   | { scope: 'view'; viewId: string; catalogId: string }
   | { scope: 'workspace'; catalogId: string }
 
-/** A focused view gets an override; otherwise the picker sets the workspace default. */
+/** A focused view gets an override; otherwise the picker sets this tab's session catalog. */
 export function switchCatalogEventDetail(
   catalogId: string,
   focusedViewId?: string | null,

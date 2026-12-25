@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Json } from './api'
-import { BulkWriteConfirm } from './bulk-write'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
@@ -120,11 +119,43 @@ export function SetFieldFlow({
   }
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={(next) => { if (!next && !writingRef.current) onClose() }}>
-        <DialogContent data-testid="set-field-dialog" aria-label={copy.setField}>
-          <DialogTitle>{copy.setField}</DialogTitle>
-          <DialogDescription>{copy.setFieldHint}</DialogDescription>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !writingRef.current) onClose() }}>
+      <DialogContent data-testid="set-field-dialog" aria-label={copy.setField}>
+        <DialogTitle>{copy.setField}</DialogTitle>
+        <DialogDescription className="sr-only">{copy.setField}</DialogDescription>
+        {phase === 'confirm' ? (
+          <div data-testid="bulk-write-confirm">
+            <p data-testid="bulk-write-impact">
+              {setFieldConfirmMessage(pending?.label ?? choice?.label ?? '', count, noun)}
+            </p>
+            {error ? <p className="error" role="alert" data-testid="set-field-error">{error}</p> : null}
+            <div className="dialog-actions">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={writing}
+                onClick={() => {
+                  if (writingRef.current) return
+                  setPhase('edit')
+                }}
+              >
+                {copy.cancel}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                data-testid="bulk-write-confirm-button"
+                disabled={writing}
+                onClick={() => {
+                  if (!pending || writingRef.current) return
+                  void write(pending.values)
+                }}
+              >
+                {copy.setField}
+              </Button>
+            </div>
+          </div>
+        ) : (
           <form
             className="dialog-form"
             onSubmit={(event) => {
@@ -163,24 +194,9 @@ export function SetFieldFlow({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
-      <BulkWriteConfirm
-        open={open && phase === 'confirm'}
-        field={pending?.label ?? choice?.label ?? ''}
-        count={count}
-        title={copy.setField}
-        impact={setFieldConfirmMessage(pending?.label ?? choice?.label ?? '', count, noun)}
-        onCancel={() => {
-          if (writingRef.current) return
-          setPhase('edit')
-        }}
-        onConfirm={() => {
-          if (!pending || writingRef.current) return
-          void write(pending.values)
-        }}
-      />
-    </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -20,7 +20,7 @@ import {
   type AgentRunDetail,
   type AgentRunSummary,
 } from './agent-runs'
-import { agentRunPollMs, agentRunRetry, agentRunRetryDelay } from './agent-poll'
+import { agentLiveConnected, agentRunPollMs, agentRunRetry, agentRunRetryDelay, subscribeAgentLiveConnected } from './agent-poll'
 import { subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { Button } from './components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip'
@@ -88,6 +88,16 @@ function statusLabel(status: string): string {
   if (status === 'accepted') return copy.agentProposalAccepted
   if (status === 'discarded') return copy.agentProposalDiscarded
   return agentStatusLabel(status, 'tab')
+}
+
+/** Waiting and failed stay chips. Done and working are ordinary states. */
+function AgentStatus({ status }: { status: string }) {
+  const label = statusLabel(status)
+  const exception = status === 'waiting' || status === 'failed'
+  if (exception) {
+    return <span className="meta-chip" data-testid="agent-status" data-status={status}>{label}</span>
+  }
+  return <span className="agent-status-text" data-testid="agent-status" data-status={status}>{label}</span>
 }
 
 function proposalLinkLabel(proposal: AgentProposal | undefined): string {
@@ -213,6 +223,7 @@ function chatLines(data: AgentRunDetail): Array<{ key: string; kind: string; nod
 export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
   const queryClient = useQueryClient()
   const viewingId = useSyncExternalStore(subscribeViewingAgent, viewingAgentRunId, viewingAgentRunId)
+  const live = useSyncExternalStore(subscribeAgentLiveConnected, agentLiveConnected, () => true)
   const rootRef = useRef<HTMLDivElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const followRef = useRef<HTMLTextAreaElement>(null)
@@ -234,7 +245,7 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
     gcTime: 0,
     retry: agentRunRetry,
     retryDelay: agentRunRetryDelay,
-    refetchInterval: (query) => agentRunPollMs(query.state.data?.status),
+    refetchInterval: (query) => agentRunPollMs(query.state.data?.status, undefined, live),
     refetchIntervalInBackground: false,
   })
   const refresh = () => {
@@ -400,7 +411,7 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="agent-message-live">{messageAnnouncement}</p>
       <header className="agent-view-head">
         {sessionTitle}
-        <span className="meta-chip" data-testid="agent-status" data-status={data.status}>{statusLabel(data.status)}</span>
+        <AgentStatus status={data.status} />
         <div className="agent-head-actions">
           {data.mode === 'foreground' ? (
             <AgentIconButton

@@ -493,10 +493,90 @@ impl Store {
             .get("kind")
             .and_then(Value::as_str)
             .unwrap_or("manual");
-        if kind != "dynamic" {
-            return self.assortment_member_ids(channel.assortment_id).await;
+        if kind == "dynamic" {
+            return self.dynamic_assortment_member_ids(&assortment).await;
         }
-        self.dynamic_assortment_member_ids(&assortment).await
+        let query = assortment.get("query").cloned().unwrap_or(Value::Null);
+        if manual_query_is_live(&query) {
+            return self.manual_query_member_ids(&assortment, &query).await;
+        }
+        self.assortment_member_ids(channel.assortment_id).await
+    }
+
+    /// Live objects in a manual group or label selection.
+    ///
+    /// Seeded selections such as Cheese store `{ "group": ... }` and have no
+    /// `assortment_members` rows. Publication matches the same group and label
+    /// tokens the object table uses, reading Postgres so a missing index cannot
+    /// widen the assortment.
+    async fn manual_query_member_ids(
+        &self,
+        assortment: &Value,
+        query: &Value,
+    ) -> Result<Vec<Uuid>, Error> {
+        let type_id = assortment
+            .get("type_id")
+            .and_then(Value::as_str)
+            .and_then(|value| Uuid::parse_str(value).ok());
+        let defs = self.defs().await?.set.clone();
+        let wanted_group = query
+            .get("group")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .and_then(|token| group_token_key(token, &defs));
+        let wanted_labels = query_label_codes(query);
+        if query
+            .get("group")
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty())
+            && wanted_group.is_none()
+        {
+            return Ok(Vec::new());
+        }
+        if !wanted_labels.is_empty()
+            && !defs
+                .attributes
+                .iter()
+                .any(|attribute| attribute.key == "labels")
+        {
+            return Ok(Vec::new());
+        }
+        let scan = ExportScan {
+            type_id,
+            order: ExportOrder::KeyAsc,
+            ..ExportScan::default()
+        };
+        let mut candidates = Vec::new();
+        self.for_each_export_chunk(&scan, |chunk| {
+            candidates.extend(chunk);
+            async { Ok(()) }
+        })
+        .await?;
+        let ids: Vec<Uuid> = candidates.iter().map(|object| object.id).collect();
+        let groups = self.group_tokens_for(&ids, &defs).await?;
+        let labels_id = defs
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key == "labels")
+            .map(|attribute| attribute.id);
+        let mut members = Vec::new();
+        for object in candidates {
+            if let Some(wanted) = wanted_group.as_deref() {
+                let tokens = groups.get(&object.id).cloned().unwrap_or_default();
+                if !tokens.contains(wanted) {
+                    continue;
+                }
+            }
+            if !wanted_labels.is_empty() {
+                let raw = labels_id.and_then(|id| object.values.get(&id));
+                if !wanted_labels.iter().all(|code| value_equals(raw, code)) {
+                    continue;
+                }
+            }
+            members.push(object.id);
+        }
+        Ok(members)
     }
 
     /// Live objects that match a dynamic selection's stored filter and `q`.
@@ -975,6 +1055,54 @@ fn clause_matches(
         &clause.operator,
         &clause.value,
     ))
+}
+
+fn manual_query_is_live(query: &Value) -> bool {
+    let group = query
+        .get("group")
+        .and_then(Value::as_str)
+        .is_some_and(|value| !value.trim().is_empty());
+    group || !query_label_codes(query).is_empty()
+}
+
+fn query_label_codes(query: &Value) -> Vec<String> {
+    match query.get("labels") {
+        Some(Value::String(code)) if !code.is_empty() => vec![code.clone()],
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|code| !code.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Map a stored group token (key, id, or `structure:group`) to `structure:key`.
+fn group_token_key(token: &str, defs: &DefinitionSet) -> Option<String> {
+    if let Some((structure_token, group_token)) = token.split_once(':') {
+        if group_token == "unplaced" {
+            return Some(token.to_owned());
+        }
+        let structure = defs.structures.iter().find(|item| {
+            item.id.as_uuid().to_string() == structure_token || item.key == structure_token
+        })?;
+        let group = structure
+            .groups
+            .iter()
+            .find(|item| item.id.as_uuid().to_string() == group_token || item.key == group_token)?;
+        return Some(format!("{}:{}", structure.key, group.key));
+    }
+    for structure in &defs.structures {
+        if let Some(group) = structure
+            .groups
+            .iter()
+            .find(|item| item.id.as_uuid().to_string() == token || item.key == token)
+        {
+            return Some(format!("{}:{}", structure.key, group.key));
+        }
+    }
+    None
 }
 
 fn compare_groups(groups: &BTreeSet<String>, operator: &str, expected: &str) -> bool {

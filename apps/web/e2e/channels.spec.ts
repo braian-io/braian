@@ -53,6 +53,36 @@ async function maximizeChannelsPane(page: Page) {
   if ((await maximize.getAttribute('aria-label')) === 'Maximize') await maximize.click()
 }
 
+async function sizeChannelsPane(page: Page, width: number) {
+  const pane = page.locator('section.pane').filter({ has: page.getByTestId('channels-view') })
+  await expect(pane).toBeVisible()
+  const paneBox = await pane.boundingBox()
+  expect(paneBox, 'expected channels pane box').toBeTruthy()
+  const dividers = page.getByTestId('split-divider')
+  const count = await dividers.count()
+  let handle = dividers.first()
+  let best = Number.POSITIVE_INFINITY
+  for (let index = 0; index < count; index += 1) {
+    const divider = dividers.nth(index)
+    const box = await divider.boundingBox()
+    if (!box) continue
+    const gap = Math.abs(box.x - (paneBox!.x + paneBox!.width))
+    if (gap < best) {
+      best = gap
+      handle = divider
+    }
+  }
+  const handleBox = await handle.boundingBox()
+  expect(handleBox, 'expected channels pane divider').toBeTruthy()
+  const delta = width - paneBox!.width
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2 + delta, handleBox!.y + handleBox!.height / 2)
+  await page.mouse.up()
+  await expect.poll(async () => (await pane.boundingBox())?.width ?? 0).toBeGreaterThan(width - 24)
+  await expect.poll(async () => (await pane.boundingBox())?.width ?? 0).toBeLessThan(width + 24)
+}
+
 async function openChannelNamed(page: Page, name: string) {
   await showChannelsTable(page)
   const row = page.getByTestId('channel-row').filter({ hasText: name })
@@ -429,5 +459,214 @@ test('channels smoke: full-width table, no draft 404s, empty status, laptop layo
     page.off('response', onResponse)
     page.off('console', onConsole)
     await page.request.delete(`/v1/assortments/${assortmentId}`)
+  }
+})
+
+async function expectNoFailedTraffic(page: Page, run: () => Promise<void>) {
+  const failed: string[] = []
+  const consoleErrors: string[] = []
+  const onResponse = (response: { url: () => string; status: () => number }) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`)
+  }
+  const onConsole = (message: { type: () => string; text: () => string }) => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  }
+  page.on('response', onResponse)
+  page.on('console', onConsole)
+  try {
+    await run()
+  } finally {
+    page.off('response', onResponse)
+    page.off('console', onConsole)
+  }
+  expect(failed, failed.join('\n')).toEqual([])
+  expect(consoleErrors, consoleErrors.join('\n')).toEqual([])
+}
+
+test('deleting a channel does not fetch status for the removed id', async ({ page }) => {
+  test.setTimeout(120_000)
+  const stamp = Date.now().toString(36)
+  const assortmentName = `E2E delete assortment ${stamp}`
+  const channelName = `E2E delete channel ${stamp}`
+
+  await login(page)
+  await restoreChannelsPane(page)
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(mainTable(page)).toBeVisible()
+
+  const assortmentRes = await page.request.post('/v1/assortments', {
+    data: { name: assortmentName, type: 'product', kind: 'manual', query: {} },
+  })
+  expect(assortmentRes.ok(), await assortmentRes.text()).toBeTruthy()
+  const assortmentId = ((await assortmentRes.json()) as { id: string }).id
+
+  try {
+    await openChannels(page)
+    await maximizeChannelsPane(page)
+    await command(page, 'Create channel')
+    const editor = page.getByTestId('channel-editor')
+    await expect(editor).toBeVisible()
+    await editor.getByTestId('channel-name').fill(channelName)
+    await editor.getByTestId('channel-assortment').click()
+    await page.getByRole('option', { name: assortmentName }).click()
+    await expect(page.getByTestId('evaluate-channel')).toBeVisible()
+    await expect(page.getByTestId('channel-status')).toBeVisible()
+
+    await expectNoFailedTraffic(page, async () => {
+      await command(page, 'Delete channel')
+      await expect(page.getByTestId('channel-delete-dialog')).toBeVisible()
+      const deleted = page.waitForResponse((response) =>
+        response.request().method() === 'DELETE' && response.url().includes('/channels/') && response.status() === 204)
+      const listed = page.waitForResponse((response) =>
+        response.request().method() === 'GET' && /\/channels(?:\?|$)/.test(new URL(response.url()).pathname) && response.ok())
+      await page.getByTestId('confirm-delete-channel').click()
+      await deleted
+      await listed
+      await expect(page.getByTestId('channels-table')).toBeVisible()
+      await expect(page.getByTestId('channel-row').filter({ hasText: channelName })).toHaveCount(0)
+    })
+  } finally {
+    await page.request.delete(`/v1/assortments/${assortmentId}`)
+    await restoreChannelsPane(page)
+  }
+})
+
+test('evaluating a group assortment with no fields publishes its objects', async ({ page }) => {
+  test.setTimeout(120_000)
+  const stamp = Date.now().toString(36)
+  const channelName = `E2E cheese channel ${stamp}`
+
+  await login(page)
+  await restoreChannelsPane(page)
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(mainTable(page)).toBeVisible()
+
+  const assortmentsRes = await page.request.get('/v1/assortments?type=product')
+  expect(assortmentsRes.ok(), await assortmentsRes.text()).toBeTruthy()
+  const assortments = (await assortmentsRes.json()) as { assortments?: Array<{ id?: string; name?: string }> }
+  const cheese = (assortments.assortments ?? []).find((row) => row.name === 'Cheese')
+  expect(cheese?.id, 'seeded Cheese assortment').toBeTruthy()
+
+  await openChannels(page)
+  await maximizeChannelsPane(page)
+  await command(page, 'Create channel')
+  const editor = page.getByTestId('channel-editor')
+  await expect(editor).toBeVisible()
+  await editor.getByTestId('channel-name').fill(channelName)
+  await editor.getByTestId('channel-assortment').click()
+  await page.getByRole('option', { name: 'Cheese', exact: true }).click()
+  await expect(page.getByTestId('evaluate-channel')).toBeVisible()
+
+  const evaluated = page.waitForResponse((response) =>
+    response.url().includes('/evaluate') && response.request().method() === 'POST' && response.ok())
+  await editor.getByTestId('evaluate-channel').click()
+  const evaluateResponse = await evaluated
+  const evaluateBody = await evaluateResponse.json() as { published?: number; objects?: unknown[] }
+  expect(evaluateBody.published ?? 0).toBeGreaterThan(0)
+  expect((evaluateBody.objects ?? []).length).toBeGreaterThan(0)
+
+  await expect(page.getByTestId('channel-status-empty')).toHaveCount(0)
+  await expect(page.getByTestId('channel-status-row').first()).toBeVisible()
+  await expect(page.getByTestId('channel-feed-item').first()).toBeVisible()
+
+  await showChannelsTable(page)
+  const row = page.getByTestId('channel-row').filter({ hasText: channelName })
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('gridcell').nth(3)).not.toHaveText('0')
+  await row.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete channel' }).click()
+  await page.getByTestId('confirm-delete-channel').click()
+  await expect(page.getByTestId('channel-row').filter({ hasText: channelName })).toHaveCount(0)
+  await restoreChannelsPane(page)
+})
+
+async function cellBoxes(row: ReturnType<Page['getByTestId']>) {
+  const cells = row.locator('[role="columnheader"], [role="gridcell"]')
+  await expect(cells).toHaveCount(6)
+  const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
+  for (let index = 0; index < 6; index += 1) {
+    const box = await cells.nth(index).boundingBox()
+    expect(box, `expected cell ${index} box`).toBeTruthy()
+    boxes.push(box!)
+  }
+  return boxes
+}
+
+function expectWrappedPairs(boxes: Array<{ x: number; y: number; width: number; height: number }>, label: string) {
+  expect(boxes[0]!.y, `${label} Name/Assortment share a row`).toBeCloseTo(boxes[1]!.y, 0)
+  expect(boxes[2]!.y, `${label} Mode/Published share a row`).toBeCloseTo(boxes[3]!.y, 0)
+  expect(boxes[4]!.y, `${label} Incomplete/Removed share a row`).toBeCloseTo(boxes[5]!.y, 0)
+  expect(boxes[2]!.y, `${label} second pair sits below the first`).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 1)
+  expect(boxes[4]!.y, `${label} third pair sits below the second`).toBeGreaterThan(boxes[2]!.y + boxes[2]!.height - 1)
+  expect(boxes[0]!.x, `${label} left column aligns`).toBeCloseTo(boxes[2]!.x, 0)
+  expect(boxes[2]!.x, `${label} left column aligns`).toBeCloseTo(boxes[4]!.x, 0)
+  expect(boxes[1]!.x, `${label} right column aligns`).toBeCloseTo(boxes[3]!.x, 0)
+  expect(boxes[3]!.x, `${label} right column aligns`).toBeCloseTo(boxes[5]!.x, 0)
+}
+
+test('narrow channels table keeps saved rows aligned with wrapped headers', async ({ page }) => {
+  test.setTimeout(120_000)
+  const stamp = Date.now().toString(36)
+  const assortmentName = `E2E narrow assortment ${stamp}`
+  const channelName = `E2E narrow channel ${stamp}`
+
+  await login(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await restoreChannelsPane(page)
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(mainTable(page)).toBeVisible()
+
+  const assortmentRes = await page.request.post('/v1/assortments', {
+    data: { name: assortmentName, type: 'product', kind: 'manual', query: {} },
+  })
+  expect(assortmentRes.ok(), await assortmentRes.text()).toBeTruthy()
+  const assortmentId = ((await assortmentRes.json()) as { id: string }).id
+
+  try {
+    await openChannels(page)
+    await restoreChannelsPane(page)
+    await sizeChannelsPane(page, 447)
+    await command(page, 'Create channel')
+    const editor = page.getByTestId('channel-editor')
+    await expect(editor).toBeVisible()
+    await editor.getByTestId('channel-name').fill(channelName)
+    await editor.getByTestId('channel-assortment').click()
+    await page.getByRole('option', { name: assortmentName }).click()
+    await expect(page.getByTestId('evaluate-channel')).toBeVisible()
+    await showChannelsTable(page)
+
+    const view = page.getByTestId('channels-view')
+    await expect(view).toBeVisible()
+    const viewBox = await view.boundingBox()
+    expect(viewBox, 'expected channels view box').toBeTruthy()
+    expect(viewBox!.width, `narrow pane width ${viewBox!.width}`).toBeLessThanOrEqual(640)
+    expect(viewBox!.width, `narrow pane width ${viewBox!.width}`).toBeGreaterThan(400)
+
+    const table = page.getByTestId('channels-table')
+    const header = table.locator('.standard-grid-head')
+    const row = page.getByTestId('channel-row').filter({ hasText: channelName })
+    await expect(row).toBeVisible()
+    await expectHeadersReadable(page, table)
+
+    const headerBoxes = await cellBoxes(header)
+    const rowBoxes = await cellBoxes(row)
+    expectWrappedPairs(headerBoxes, 'header')
+    expectWrappedPairs(rowBoxes, 'row')
+    for (let index = 0; index < 6; index += 1) {
+      expect(rowBoxes[index]!.x, `column ${index} header/body x`).toBeCloseTo(headerBoxes[index]!.x, 0)
+      expect(rowBoxes[index]!.width, `column ${index} header/body width`).toBeCloseTo(headerBoxes[index]!.width, 0)
+      await expectUnclipped(page, row.locator('[role="gridcell"]').nth(index), 'channels-view')
+    }
+    for (let i = 0; i < rowBoxes.length; i += 1) {
+      for (let j = i + 1; j < rowBoxes.length; j += 1) {
+        const a = rowBoxes[i]!
+        const b = rowBoxes[j]!
+        const overlap = a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1
+        expect(overlap, `row cells ${i} and ${j} overlap`).toBeFalsy()
+      }
+    }
+  } finally {
+    await page.request.delete(`/v1/assortments/${assortmentId}`)
+    await restoreChannelsPane(page)
   }
 })
