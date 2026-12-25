@@ -71,6 +71,13 @@ test('trash table restore and purge', async ({ page }) => {
     await expect(rowAgain).toHaveCount(0)
     const gone = await page.request.get(`/v1/objects/${id}`)
     expect(gone.status()).toBe(404)
+    await page.locator('.pane-tab[data-view-type="object_detail"]').first().click()
+    const purgedDetail = page.getByTestId('object-detail')
+    await expect(page.getByTestId('detail-purged')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('trash-detail-restore')).toHaveCount(0)
+    if (await purgedDetail.count()) {
+      await expect(purgedDetail).not.toContainText(number)
+    }
 
     const palette = page.getByTestId('palette-input')
     const numberPalette = `${number}-K-RESTORE`

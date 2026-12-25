@@ -4827,6 +4827,9 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
   if (!allowDeleted && (objectGone(object.error) || objectGoneState)) {
     return <StateNote tone="empty" title={copy.objectDeleted} detail={copy.objectDeletedHint} testId="detail-deleted" />
   }
+  if (allowDeleted && (objectMissing(object.error) || objectGone(object.error))) {
+    return <StateNote tone="empty" title={copy.objectPurged} detail={copy.objectPurgedHint} testId="detail-purged" />
+  }
   const refetchDetail = () => {
     void queryClient.invalidateQueries({ queryKey: objectQueryKey })
     void queryClient.invalidateQueries({ queryKey: ['proposals', 'detail', session.objectId] })

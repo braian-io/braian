@@ -4,7 +4,7 @@ import { api } from './api'
 import { inCatalog } from './catalog-scope'
 import { formatTimestamp } from './format'
 import { copy } from './i18n'
-import { clearObjectGone } from './object-gone'
+import { clearObjectGone, markObjectPurged } from './object-gone'
 import { registerCommandRunner } from './command-registry'
 import { publishTrashActive } from './ui-context'
 import { StandardEditableTable, type StandardColumn } from './standard-editable-table'
@@ -92,7 +92,7 @@ export function TrashTable({ onOpenObject, catalogKey }: TrashTableProps) {
       params: { path: { kind: row.kind, id: row.id } },
     }),
     onSuccess: (_data, row) => {
-      if (row.kind === 'object') clearObjectGone(queryClient, row.id)
+      if (row.kind === 'object') markObjectPurged(queryClient, row.id)
       flash(copy.trashPurged)
       setPurgeTarget(null)
       setActiveRowId((current) => (current === row.id ? null : current))

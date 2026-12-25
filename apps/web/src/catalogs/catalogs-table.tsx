@@ -4,9 +4,10 @@ import { useCatalogsQuery, type CatalogListRow } from '../catalog-list'
 import { ApiError } from '../api'
 import { errorCodeFromBody } from '../write-error'
 import { selectedCatalogRow, setCatalogSelection } from '../catalog-selection'
+import { Button } from '../components/ui/button'
 import { copy } from '../i18n'
 import { registerCommandRunner } from '../command-registry'
-import { onDraftChange, requestReview, stageModelSteps } from '../model-stage'
+import { onDraftChange, requestDiscardDraft, requestReview, stageModelSteps } from '../model-stage'
 import { commitModelSteps } from '../model-commit'
 import { publishProposal } from '../proposal-bus'
 import { reportWriteError } from '../write-error'
@@ -76,6 +77,7 @@ export function CatalogsTable() {
   const [activeRowId, setActiveRowId] = useState<string | null>(null)
   const [editRequest, setEditRequest] = useState<EditRequest | null>(null)
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'empty' } | null>(null)
+  const [draftConflict, setDraftConflict] = useState(false)
   const [nextNew, setNextNew] = useState(0)
   const rowsRef = useRef<CatalogTableRow[]>([])
   const activeIdRef = useRef<string | null>(null)
@@ -138,11 +140,17 @@ export function CatalogsTable() {
     if (action === 'delete') {
       if (!row.key) return
       setMessage(null)
+      setDraftConflict(false)
       try {
         const staged = await stageModelSteps([{ op: 'delete_catalog', key: row.key }])
         void staged
         requestReview({ fastConfirm: true })
       } catch (reason: unknown) {
+        if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
+          setDraftConflict(true)
+          setMessage({ text: copy.draftConflict, tone: 'error' })
+          return
+        }
         reportWriteError(reason)
       }
       return
@@ -257,6 +265,20 @@ export function CatalogsTable() {
   return (
     <div data-testid="catalogs-table">
       {message ? <StateNote tone={message.tone} title={message.text} testId="catalog-inline-message" /> : null}
+      {draftConflict ? (
+        <Button
+          type="button"
+          variant="default"
+          data-testid="catalog-discard-draft"
+          onClick={() => {
+            requestDiscardDraft()
+            setDraftConflict(false)
+            setMessage(null)
+          }}
+        >
+          {copy.discardDraft}
+        </Button>
+      ) : null}
       <StandardEditableTable
         testId="catalogs-table-chrome"
         columns={columns}

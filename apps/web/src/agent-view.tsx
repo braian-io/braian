@@ -23,7 +23,7 @@ import {
 import { subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { Button } from './components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip'
-import { formatTimestamp } from './format'
+import { LocalTimestamp } from './local-timestamp'
 import { copy } from './i18n'
 import { reviewOperation } from './review-cells'
 import { captureAgentOpener, markAgentFocusRelease } from './agent-focus'
@@ -422,7 +422,7 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
             </AgentIconButton>
           ) : null}
         </div>
-        <time dateTime={data.created_at}>{formatTimestamp(data.created_at)}</time>
+        <LocalTimestamp value={data.created_at} testId="agent-created-at" />
       </header>
       {data.proposals.some((proposal) => proposal.stale) ? (
         <p data-testid="agent-stale-reason">

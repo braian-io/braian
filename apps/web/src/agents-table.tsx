@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { agentRunSearchHaystack, agentStatusLabel, agentStatusTone, listAgentRuns, requestOpenAgent, sortAgentRuns, type AgentRunSummary } from './agent-runs'
 import { MetaChip } from './chips'
@@ -17,6 +17,10 @@ type AgentTableRow = {
 
 export function AgentsTable() {
   const [filter, setFilter] = useState('')
+  const [clock, setClock] = useState(0)
+  useEffect(() => {
+    setClock(1)
+  }, [])
   const list = useQuery({
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
@@ -27,7 +31,7 @@ export function AgentsTable() {
     name: run.title,
     status: agentStatusLabel(run.status),
     proposals: String(run.proposal_count ?? 0),
-    updated: formatTimestamp(run.updated_at),
+    updated: clock ? formatTimestamp(run.updated_at) : '',
     run,
   }))
   const columns: Array<StandardColumn<AgentTableRow>> = [

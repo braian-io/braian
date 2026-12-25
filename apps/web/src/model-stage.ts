@@ -266,19 +266,32 @@ export async function stageModel(name: string, args: Json = {}) {
     return result
   }
   if (name === 'model.set_structures') return stageStructures(name, args)
-  const draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+  await rebaseDraftIfConflict()
+  let draft: unknown
+  try {
+    draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+  } catch (reason: unknown) {
+    if (reason instanceof ApiError && errorCodeFromBody(reason.body) === 'draft_conflict') {
+      await api.post('/v1/model/draft/rebase')
+      draft = await api.post('/v1/model/draft/steps', { body: { operation: name, args } })
+    } else {
+      throw reason
+    }
+  }
   emitDraft()
   return draft
 }
 
 async function rebaseDraftIfConflict(): Promise<void> {
+  let current: Json
   try {
-    const current = await api.get('/v1/model/draft') as Json
-    if (current.conflict !== true) return
-    await api.post('/v1/model/draft/rebase')
+    current = await api.get('/v1/model/draft') as Json
   } catch {
-    // No draft yet, or rebase is not needed.
+    // No draft yet.
+    return
   }
+  if (current.conflict !== true) return
+  await api.post('/v1/model/draft/rebase')
 }
 
 /** Raw steps collected in the draft. Deletes use this because the operation cannot. */
