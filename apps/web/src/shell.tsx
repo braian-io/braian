@@ -108,6 +108,15 @@ import { requestNewSelection } from './assortment-filter'
 import { dispatchColumnMove } from './column-move'
 import { dispatchUi } from './ui-bus'
 import { registerCommandRunner, runCommand } from './command-registry'
+import { writeClipboardText } from './lib/clipboard'
+import {
+  nativeWorkspaceViews,
+  sharedViewOwnerLabel,
+  takeOpenSharedView,
+  viewCanEdit,
+  viewShareUrl,
+  viewsForLayout,
+} from './view-share'
 import { useShortcutBindings } from './shortcut-bindings'
 import { setAiMode } from './ai-mode'
 import { LinkDropHost } from './link-drop'
@@ -217,7 +226,22 @@ import {
   ProposalListView,
 } from './panes'
 
-type View = { id: string; type: string; title: string; pane?: string; position?: number; state: Json; updated_at?: string | null }
+type View = {
+  id: string
+  type: string
+  title: string
+  pane?: string
+  position?: number
+  state: Json
+  updated_at?: string | null
+  workspace_id?: string
+  owner_id?: string
+  owner_name?: string
+  visibility?: string
+  shared?: boolean
+  can_edit?: boolean
+  share_token?: string | null
+}
 
 /** StructureTree saves the chosen group without taking the view saver as a prop. */
 let persistTreeSelection: (view: View, structureKey: string, groupKey: string) => void = () => {}
@@ -500,6 +524,7 @@ export function Shell() {
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null)
   const tabMenuTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null)
+  const [stopShareConfirm, setStopShareConfirm] = useState<{ id: string; title: string } | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [doc, setDoc] = useState<LayoutDoc | null>(null)
@@ -526,6 +551,9 @@ export function Shell() {
   const placeOverride = useRef<Place | undefined>(undefined)
   const loadedFor = useRef('')
   const applyRef = useRef<(name: string, args: Record<string, unknown>) => void>(() => {})
+  const shareViewRef = useRef<(viewId: string, shared: boolean) => Promise<void>>(async () => {})
+  const copyViewLinkRef = useRef<(viewId: string | undefined) => Promise<void>>(async () => {})
+  const copyViewToMineRef = useRef<(viewId: string) => Promise<void>>(async () => {})
   const commitDocRef = useRef<(next: LayoutDoc) => void>(() => {})
   const openTypeViewRef = useRef<(typeId: string) => void>(() => {})
   const openStructureViewRef = useRef<(structureKey: string, placement?: { zone: 'center' | 'right'; target?: string }) => void>(() => {})
@@ -776,6 +804,30 @@ export function Shell() {
     if (!workspace.data) return
     syncViewClocksFromViews(viewRows(workspace.data.views))
   }, [workspace.data])
+  useEffect(() => {
+    if (!workspace.data || !doc) return
+    const pending = (() => {
+      try {
+        return sessionStorage.getItem('braian.openSharedView') ?? ''
+      } catch {
+        return ''
+      }
+    })()
+    if (!pending) return
+    if (!viewRows(workspace.data.views).some((view) => view.id === pending)) return
+    takeOpenSharedView()
+    applyRef.current('ui.open_view', { id: pending })
+  }, [workspace.data, doc])
+  useEffect(() => {
+    if (!doc || !workspace.data) return
+    const open = new Set(layoutViews(doc.layout))
+    const live = viewRows(workspace.data.views).some((view) => open.has(view.id) && view.shared && view.can_edit === false)
+    if (!live) return
+    const timer = window.setInterval(() => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace', workspace.data?.id] })
+    }, 4000)
+    return () => window.clearInterval(timer)
+  }, [doc, workspace.data, queryClient])
   const importFocus = viewRows(workspace.data?.views).find((view) => view.id === doc?.focus)
   setImportCatalog(catalogKeyOf(importFocus?.state ?? null, workspaceCatalogRef(catalogSource), catalogIdToKey))
   useEffect(() => {
@@ -1043,6 +1095,23 @@ export function Shell() {
         const viewId = typeof target.viewId === 'string' ? target.viewId : undefined
         void toggleViewSourceLockRef.current(viewId)
       }),
+      registerCommandRunner('view:share', (target) => {
+        const viewId = typeof target.viewId === 'string' ? target.viewId : docRef.current?.focus
+        if (viewId) void shareViewRef.current(viewId, true)
+      }),
+      registerCommandRunner('view:stop-sharing', (target) => {
+        const viewId = typeof target.viewId === 'string' ? target.viewId : docRef.current?.focus
+        const view = viewRows(workspaceRef.current?.views).find((item) => item.id === viewId)
+        if (view) setStopShareConfirm({ id: view.id, title: view.title })
+      }),
+      registerCommandRunner('view:copy-link', (target) => {
+        const viewId = typeof target.viewId === 'string' ? target.viewId : docRef.current?.focus
+        void copyViewLinkRef.current(viewId)
+      }),
+      registerCommandRunner('view:copy-to-mine', (target) => {
+        const viewId = typeof target.viewId === 'string' ? target.viewId : docRef.current?.focus
+        if (viewId) void copyViewToMineRef.current(viewId)
+      }),
       registerCommandRunner('view:select-source', (target) => {
         const typeId = typeof target.typeId === 'string' ? target.typeId : typeof target.typeKey === 'string' ? target.typeKey : ''
         const targetViewId = typeof target.viewId === 'string' ? target.viewId : undefined
@@ -1204,6 +1273,53 @@ export function Shell() {
   })
   const workspaceRef = useRef(workspace.data)
   workspaceRef.current = workspace.data
+  shareViewRef.current = async (viewId, shared) => {
+    try {
+      await api.post('/v1/views/{view_id}/share', {
+        params: { path: { view_id: viewId } },
+        body: { shared },
+      })
+      await queryClient.invalidateQueries({ queryKey: ['workspace', workspaceRef.current?.id] })
+    } catch (reason) {
+      reportWriteError(reason)
+    }
+  }
+  copyViewLinkRef.current = async (viewId) => {
+    const surface = workspaceRef.current
+    const view = viewRows(surface?.views).find((item) => item.id === viewId)
+    let token = view?.share_token ?? ''
+    if (!token && viewId) {
+      try {
+        const loaded = await api.get('/v1/views/{view_id}', { params: { path: { view_id: viewId } } })
+        token = String((loaded as { share_token?: string | null }).share_token ?? '')
+      } catch (reason) {
+        reportWriteError(reason)
+        return
+      }
+    }
+    if (!token) {
+      reportWriteError(new Error(copy.viewShareNotFound))
+      return
+    }
+    await writeClipboardText(viewShareUrl(token))
+  }
+  copyViewToMineRef.current = async (viewId) => {
+    const surface = workspaceRef.current
+    if (!surface) return
+    try {
+      const copied = await api.post('/v1/views/{view_id}/copy', {
+        params: { path: { view_id: viewId } },
+        body: { workspace_id: surface.id },
+      })
+      const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: surface.id } } })
+      queryClient.setQueryData(['workspace', surface.id], fresh)
+      workspaceRef.current = fresh as Workspace
+      const id = String(copied.id ?? '')
+      if (id) applyRef.current('ui.open_view', { id })
+    } catch (reason) {
+      reportWriteError(reason)
+    }
+  }
   const refetchView = async (workspaceId: string, viewId: string) => {
     const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspaceId } } })
     syncViewClocksFromViews(viewRows(fresh.views))
@@ -1212,6 +1328,7 @@ export function Shell() {
   }
   const mergeViewRef = useRef<(view: View, workspaceId: string, next: Json, previous?: View) => Promise<void>>(async () => {})
   mergeViewRef.current = async (view, workspaceId, next, previous) => {
+    if (!viewCanEdit(view) || !viewCanEdit(previous)) return
     const surfaceBefore = workspaceRef.current
     const live = surfaceBefore?.id === workspaceId
       ? viewRows(surfaceBefore.views).find((item) => item.id === view.id)
@@ -1320,7 +1437,7 @@ export function Shell() {
   }
   persistTreeSelection = (view, structureKey, groupKey) => {
     const surfaceNow = workspaceRef.current
-    if (!surfaceNow || surfaceNow.locked || !viewKeySaver.current) return
+    if (!surfaceNow || surfaceNow.locked || !viewKeySaver.current || !viewCanEdit(view)) return
     const token = `${structureKey}:${groupKey}`
     const views = viewRows(surfaceNow.views).map((item) => (
       item.id === view.id ? { ...item, state: { ...item.state, selected_group: token } } : item
@@ -1705,7 +1822,7 @@ export function Shell() {
     layoutVersioned.current = false
     layoutBaseReady.current = false
     const local = readLayoutStore(key)
-    const listed = viewRows(current.views)
+    const listed = viewsForLayout(viewRows(current.views), current.id, layoutViews((local ? migrateDoc(local.document) : canonicalDoc(current)).layout))
     // Paint local or the shared layout first. A dangling or incomplete model
     // layout stays behind the heal gate until the personal-state GET decides,
     // so ghost panes never flash as Unavailable.
@@ -1742,7 +1859,7 @@ export function Shell() {
         let next = reconcileLayout(fresh, server, canonical)
         const inlineHeal = healLayoutDocument(
           current,
-          listed,
+          viewsForLayout(listed, current.id, layoutViews(next.layout)),
           { layout: next.layout, focus: next.focus },
           { allowOrphanAgentDock: false },
         )
@@ -2215,6 +2332,10 @@ export function Shell() {
         }
       }
       if (event.name === 'ui.open_workspace' && typeof event.args.id === 'string') requestWorkspaceChange(event.args.id)
+      if (event.name === 'ui.copy_view_link') {
+        const viewId = typeof event.args.id === 'string' ? event.args.id : typeof event.args.view_id === 'string' ? event.args.view_id : docRef.current?.focus
+        void copyViewLinkRef.current(viewId)
+      }
       if (event.name === 'ui.open_changes') applyRef.current('ui.open_view', { title: 'Changes', zone: 'center' })
       if (event.name === 'ui.open_template' && typeof event.args.id === 'string') {
         void openWorkspaceAfterRefetch(
@@ -2232,7 +2353,7 @@ export function Shell() {
     if (!current || !defs.data) return
     // Orphan agent dock heal uses tab_open; wait so seed/login never re-layouts mid-test.
     if (!agentRunList.isSuccess) return
-    const listedEarly = viewRows(current.views)
+    const listedEarly = nativeWorkspaceViews(viewRows(current.views), current.id)
     const typedEarly = dropUnknownViewTypes(listedEarly)
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
     if (migratedRef.current.has(current.id)) {
@@ -2248,14 +2369,18 @@ export function Shell() {
     const types = typeNames(defs.data)
     const objectPatch =
       types.length > 0
-        ? migrateSavedWorkspace(current, viewRows(current.views), types)
+        ? migrateSavedWorkspace(current, nativeWorkspaceViews(viewRows(current.views), current.id), types)
         : { changed: false as const, name: undefined, views: [] as Array<{ id: string; title: string; state: Json; type?: string }> }
-    const listed = viewRows(current.views)
-    const typedViews = dropUnknownViewTypes(listed)
     const key = layoutStorageKey(userId, current.id)
     const local = readLayoutStore(key)
     // Personal layout is the server document when this device has no local copy.
     let paintedDoc = local ? migrateDoc(local.document) : serverDoc
+    const listed = viewsForLayout(
+      viewRows(current.views),
+      current.id,
+      layoutViews((paintedDoc ?? { layout: migrateLayout(current.layout) }).layout),
+    )
+    const typedViews = dropUnknownViewTypes(listed)
     const paintedFocus = paintedDoc?.focus
     const plannedAgent = planTypeWorkspaceAgentView(current, typedViews.views)
     const forceDockAgentViewIds = plannedAgent.create.length > 0
@@ -2388,7 +2513,8 @@ export function Shell() {
         const migrationPatch = { ...patch, create }
         await persistWorkspaceMigration(current, migrationPatch, {
           postView: async (body) => {
-            const existing = viewRows(workspaceRef.current?.views).find((view) => view.id === body.id)
+            const cached = queryClient.getQueryData<Workspace>(['workspace', current.id]) ?? current
+            const existing = viewRows(cached.views).find((view) => view.id === body.id)
             if (!existing) return api.post('/v1/views', { body })
             await mergeViewRef.current(
               { ...existing, type: body.type, title: body.title, pane: body.pane, position: body.position },
@@ -2770,14 +2896,16 @@ export function Shell() {
   applyRef.current = (name, args) => {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
-    if (!current || !workspace.data) return
+    const ref = workspaceRef.current
+    const live = ref?.id === current?.id ? ref : workspace.data?.id === current?.id ? workspace.data : null
+    if (!current || !live) return
     if (name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
       requestDetailFieldFlush()
     }
     let nextArgs = args
     if ((name === 'open_view' || name === 'ui.open_view') && typeof args.entity === 'string') {
       const entity = args.entity
-      const known = viewRows(workspace.data.views).some((view) => view.id === entity || view.title === entity || view.type === entity)
+      const known = viewRows(live.views).some((view) => view.id === entity || view.title === entity || view.type === entity)
       if (!known) {
         setObjectId(entity)
         nextArgs = { ...args, title: 'Detail' }
@@ -2786,7 +2914,7 @@ export function Shell() {
         delete nextArgs.id
       }
     }
-    const dockViews = viewRows(workspace.data.views).map((view) => ({
+    const dockViews = viewRows(live.views).map((view) => ({
       id: view.id,
       type: view.type,
       title: view.title,
@@ -2797,13 +2925,13 @@ export function Shell() {
       const closing = name === 'close_view'
         ? (typeof args.view === 'string' ? args.view : typeof args.id === 'string' ? args.id : current.focus)
         : null
-      const closingView = closing ? viewRows(workspace.data?.views).find((view) => view.id === closing) : undefined
+      const closingView = closing ? viewRows(live.views).find((view) => view.id === closing) : undefined
       if (closingView?.type === 'agent') {
         const runId = String(closingView.state.run_id ?? '')
         if (runId) void patchAgentRun(runId, { tab_open: false }).catch((reason: unknown) => reportWriteError(reason))
       }
       const result = applyLayoutCommand(current, name, nextArgs, {
-        views: viewRows(workspace.data.views).map((view) => ({ id: view.id, title: view.title, type: view.type })),
+        views: viewRows(live.views).map((view) => ({ id: view.id, title: view.title, type: view.type })),
         canonical: canonicalRef.current,
         place,
       })
@@ -3877,6 +4005,7 @@ export function Shell() {
                 ...view,
                 title: view.type === 'agent' ? copy.agent : displayViewTitle(view, typeCatalog, openTypeKey),
                 prompt,
+                ownerLabel: sharedViewOwnerLabel(view, me.data?.user_id ?? undefined),
                 sourceLabel: viewSourceLabel(view, typeCatalog, workspaceCatalogRef(surface), catalogNamesById, peerLabelFor(view)),
                 sourceLocked: view.type === 'object_table' && isSourceLocked(view.state),
               }
@@ -3915,8 +4044,8 @@ export function Shell() {
         enabled={Boolean(
           workspace.data
           && (
-            isDataModelWorkspace(workspace.data, viewRows(workspace.data.views))
-            || viewRows(workspace.data.views).some((view) => view.type === 'class_attributes')
+            isDataModelWorkspace(workspace.data, nativeWorkspaceViews(viewRows(workspace.data.views), workspace.data.id))
+            || nativeWorkspaceViews(viewRows(workspace.data.views), workspace.data.id).some((view) => view.type === 'class_attributes')
           ),
         )}
         loadedRevision={modelRevisionFromDefinitions(defs.data as Json | undefined)}
@@ -3962,6 +4091,7 @@ export function Shell() {
           onAgentRun={(run) => openAgentRunRef.current(run)}
           workspaces={orderedWorkspaces}
           views={workspace.data?.views ?? []}
+          viewerId={me.data?.user_id ?? undefined}
           workspaceReady={Boolean(workspace.data && doc)}
           catalogKey={shellCatalogKey}
           feedbackEnabled={feedbackEnabled}
@@ -4045,6 +4175,31 @@ export function Shell() {
           }}
         />
       )) : null}
+      {stopShareConfirm ? (
+        <Dialog open onOpenChange={(open) => { if (!open) setStopShareConfirm(null) }}>
+          <DialogContent data-testid="view-stop-share-dialog">
+            <DialogTitle>{copy.stopSharing}</DialogTitle>
+            <DialogDescription>{copy.stopSharingConfirm}</DialogDescription>
+            <p>{stopShareConfirm.title}</p>
+            <div className="dialog-actions">
+              <Button type="button" variant="default" onClick={() => setStopShareConfirm(null)}>{copy.cancel}</Button>
+              <Button
+                type="button"
+                variant="danger"
+                data-testid="view-stop-share-confirm"
+                autoFocus
+                onClick={() => {
+                  const id = stopShareConfirm.id
+                  setStopShareConfirm(null)
+                  void shareViewRef.current(id, false)
+                }}
+              >
+                {copy.stopSharing}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {deleteConfirm ? (
         <Dialog open onOpenChange={(open) => { if (!open && !deleteBusy) setDeleteConfirm(null) }}>
           <DialogContent data-testid="workspace-delete-dialog">

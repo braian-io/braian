@@ -30,6 +30,7 @@ pub mod testing;
 mod trash;
 mod types;
 mod view_repair;
+mod view_share;
 mod workspace_templates;
 
 pub use activity::{
@@ -66,6 +67,7 @@ pub use retention::{PurgeCounts, RETENTION_DAYS};
 pub use scan::{EXPORT_CHUNK, ExportObject, ExportOrder, ExportScan};
 pub use session::{DbLane, HeldConnection, PoolConfig, Store, scope_origin};
 pub use split::StorageForm;
+pub use view_share::ViewAccess;
 pub use workspace_templates::WorkspaceTemplateRecord;
 
 /// Connections used to create the databases the spike and the tests measure.

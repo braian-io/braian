@@ -210,6 +210,7 @@ fn template_name() -> String {
         include_str!("../migrations/V57__channels.sql"),
         include_str!("../migrations/V58__channels_view.sql"),
         include_str!("../migrations/V59__activity_view.sql"),
+        include_str!("../migrations/V60__shared_views.sql"),
     ];
     for sql in sqls {
         for byte in sql.as_bytes() {

@@ -112,6 +112,10 @@ export function messageFromErrorBody(body: unknown): string {
   const firstCode = firstError && typeof firstError === 'object' ? textOf((firstError as Record<string, unknown>).code) : ''
   // A field code is more specific than a generic invalid_object problem.
   if (firstCode && translateServerError(firstCode) && firstLine) return firstLine
+  if (code === 'view_forbidden') return copy.viewForbidden
+  if (code === 'type_required') return copy.catalogTypeRequired
+  if (code === 'bad_key') return copy.catalogKeyInvalid
+  if (code === 'link_cardinality') return copy.linkCardinalityFailed
   if (code === 'link_rejected' && /allows one link|only one link/i.test(detail)) {
     return copy.linkCardinalityFailed
   }
