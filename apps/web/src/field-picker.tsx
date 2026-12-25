@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Check } from 'lucide-react'
 import { copy } from './i18n'
 import type { ListedPath } from './path-picker'
 import { Popover, PopoverContent } from './components/ui/popover'
@@ -108,7 +109,7 @@ export function FieldPicker({ paths, order, hidden, onToggle, onMove, onClose }:
                 onMouseEnter={() => setActive(index)}
                 onClick={() => onToggle(id)}
               >
-                <span aria-hidden="true">{checked ? '✓' : ' '}</span> {labels.get(id) ?? id}
+                <span aria-hidden="true" style={{ display: 'inline-flex', width: 14, height: 14 }}>{checked ? <Check size={14} /> : null}</span> {labels.get(id) ?? id}
               </button>
             )
           })}

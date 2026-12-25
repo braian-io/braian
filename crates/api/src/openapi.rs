@@ -13,7 +13,8 @@ use utoipa::OpenApi;
         (name = "definitions", description = "Versioned model. One request is one revision."),
         (name = "config", description = "The model as config-as-code documents with stable keys."),
         (name = "objects", description = "Object values. Addresses accept a key or an id; responses use keys."),
-        (name = "platform", description = "Auth, search, workspaces, proposals, jobs and the live stream")
+        (name = "platform", description = "Auth, search, workspaces, proposals, jobs and the live stream"),
+        (name = "channels", description = "Publication channels, readiness and the outbound feed")
     ),
     paths(
         crate::health,
@@ -73,6 +74,15 @@ use utoipa::OpenApi;
         crate::objects::patch_object,
         crate::objects::delete_object,
         crate::objects::object_changes,
+        crate::channels::list_channels,
+        crate::channels::post_channel,
+        crate::channels::get_channel,
+        crate::channels::put_channel,
+        crate::channels::delete_channel,
+        crate::channels::channel_status,
+        crate::channels::object_channels,
+        crate::channels::channel_feed,
+        crate::channels::evaluate_channel,
         crate::trash::list_trash,
         crate::trash::undelete,
         crate::trash::purge,
@@ -102,6 +112,7 @@ use utoipa::OpenApi;
         crate::trash::TrashList,
         crate::objects::Suggestion,
         crate::objects::ChangeResponse,
+        crate::channels::ChannelBody,
         crate::definitions::DefinitionWrite,
         crate::config::ExportQuery,
         crate::structures::StructureCreate,

@@ -1,4 +1,5 @@
 import { registerCommandRunner, type CommandTarget } from './command-registry'
+import { uniqueNonEmpty } from './lib/unique'
 import { focusedTableViewId } from './set-field'
 
 export const REQUEST_ADD_TO_GROUP = 'braian:request-add-to-group'
@@ -19,7 +20,7 @@ function idsFromCommandTarget(target: CommandTarget): string[] {
 
 /** The table that owns `viewId` opens the group picker. Several object tables share one command. */
 export function requestAddToGroup(viewId: string, ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   const target = globalThis.window
   if (!viewId || unique.length === 0 || !target) return
   target.dispatchEvent(new CustomEvent<AddToGroupRequest>(REQUEST_ADD_TO_GROUP, {

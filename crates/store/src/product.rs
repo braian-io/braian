@@ -1433,6 +1433,8 @@ impl Store {
                 &[&id],
             )
             .await?;
+        drop(client);
+        self.retire_assortment_channels(id).await?;
         Ok(usage)
     }
 

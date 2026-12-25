@@ -27,8 +27,8 @@ export function TargetPicker({
     { id: 'unmapped', title: copy.importDontImport, checked: !current || current === 'unmapped', run: () => onPick('unmapped') },
     ...filtered.map((target) => ({
       id: target.id,
-      title: `${target.key ? '🔑 ' : ''}${target.label}`,
-      subtitle: target.source ?? undefined,
+      title: target.label,
+      subtitle: target.key ? [copy.key, target.source].filter(Boolean).join(' ') : (target.source ?? undefined),
       checked: target.id === current,
       run: () => onPick(target.id),
     })),

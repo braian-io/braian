@@ -1426,6 +1426,22 @@ async fn add_note_type(db: &TestDb) {
     db.store().put_definitions(&actor, &defs).await.unwrap();
 }
 
+#[tokio::test]
+async fn list_agent_runs_defaults_to_a_bounded_newest_page() {
+    let (_db, app) = app().await;
+    for index in 0..3 {
+        let body = format!(r#"{{"messages":[{{"role":"user","content":"run {index}"}}]}}"#);
+        let (status, created) = call(&app, "POST", "/v1/agent/runs", Some(&body), &[]).await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+    }
+    let (status, listed) = call(&app, "GET", "/v1/agent/runs?limit=1", None, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["runs"].as_array().unwrap().len(), 1, "{listed}");
+    let (status, all) = call(&app, "GET", "/v1/agent/runs", None, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["runs"].as_array().unwrap().len(), 3, "{all}");
+}
+
 async fn until_done_as(app: &axum::Router, id: &str, cookie: &str) -> Value {
     for _ in 0..200 {
         let (status, body) =

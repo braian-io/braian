@@ -20,6 +20,7 @@ import {
   type AgentRunDetail,
   type AgentRunSummary,
 } from './agent-runs'
+import { agentRunPollMs, agentRunRetry, agentRunRetryDelay } from './agent-poll'
 import { subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { Button } from './components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip'
@@ -231,11 +232,10 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
     refetchOnMount: 'always',
     staleTime: 0,
     gcTime: 0,
-    retry: false,
-    refetchInterval: (query) => {
-      if (query.state.status === 'error') return false
-      return query.state.data?.status === 'working' ? 400 : 1000
-    },
+    retry: agentRunRetry,
+    retryDelay: agentRunRetryDelay,
+    refetchInterval: (query) => agentRunPollMs(query.state.data?.status),
+    refetchIntervalInBackground: false,
   })
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['agent-run', runId] })
@@ -281,6 +281,13 @@ export function AgentView({ runId, title: viewTitle }: AgentViewProps) {
       setError(reason instanceof Error ? reason.message : copy.validation)
     },
   })
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) void queryClient.invalidateQueries({ queryKey: ['agent-run', runId, 'pane'] })
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [queryClient, runId])
   useEffect(() => {
     const status = run.data?.status ?? ''
     if (!status) return

@@ -237,7 +237,7 @@ function activeChoiceSubtitle(
     return rest || quals
   })
   const unique = [...new Set(parts.filter(Boolean))]
-  return unique.length > 0 ? `${field.name} — ${unique.join('; ')}` : ''
+  return unique.length > 0 ? `${field.name} ${unique.join(', ')}` : ''
 }
 
 /**

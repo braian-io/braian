@@ -55,6 +55,41 @@ pub struct AgentProposalLink {
     pub reverted_at: Option<DateTime<Utc>>,
 }
 
+/// Default page size for [`Store::list_agent_runs`].
+pub const AGENT_RUN_LIST_LIMIT: i64 = 50;
+/// Hard cap so a caller cannot ask for an unbounded list.
+pub const AGENT_RUN_LIST_LIMIT_MAX: i64 = 200;
+
+const AGENT_RUN_SELECT: &str = "SELECT agent_runs.id, agent_runs.user_id, agent_runs.principal_id,
+                        agent_runs.workspace_id, agent_runs.view_id, agent_runs.title, agent_runs.status,
+                        agent_runs.mode, agent_runs.session_kind, agent_runs.hidden, agent_runs.tab_open,
+                        agent_runs.context, agent_runs.error, agent_runs.created_at, agent_runs.updated_at,
+                        agent_runs.finished_at,
+                        COALESCE(proposal_count.n, 0),
+                        latest_question.text,
+                        first_user.text,
+                        agent_runs.session
+                 FROM agent_runs
+                 LEFT JOIN LATERAL (
+                    SELECT COUNT(*)::int AS n FROM proposals p WHERE p.agent_run_id = agent_runs.id
+                 ) proposal_count ON true
+                 LEFT JOIN LATERAL (
+                    SELECT m.body->>'text' AS text FROM agent_messages m
+                    WHERE m.run_id = agent_runs.id AND m.kind = 'question'
+                    ORDER BY m.created_at DESC LIMIT 1
+                 ) latest_question ON true
+                 LEFT JOIN LATERAL (
+                    SELECT m.body->>'text' AS text FROM agent_messages m
+                    WHERE m.run_id = agent_runs.id AND m.kind = 'user'
+                    ORDER BY m.position ASC LIMIT 1
+                 ) first_user ON true";
+
+/// Proposals marked stale by a later object edit, and the agent runs that own them.
+pub struct StaleMark {
+    pub proposal_ids: Vec<Uuid>,
+    pub run_ids: Vec<Uuid>,
+}
+
 /// What a person wrote, so a pending agent proposal can say which field changed.
 pub struct StaleEdit {
     pub who: String,
@@ -144,23 +179,13 @@ impl Store {
         user_id: Option<Uuid>,
     ) -> Result<Option<AgentRunRow>, Error> {
         let client = self.checkout().await?;
+        let sql = format!(
+            "{AGENT_RUN_SELECT}
+                 WHERE agent_runs.id = $1
+                   AND (agent_runs.principal_id = $2 OR ($3::uuid IS NOT NULL AND agent_runs.user_id = $3))"
+        );
         let row = client
-            .query_opt(
-                "SELECT id, user_id, principal_id, workspace_id, view_id, title, status, mode,
-                        session_kind, hidden, tab_open, context, error, created_at, updated_at, finished_at,
-                        (SELECT COUNT(*)::int FROM proposals p WHERE p.agent_run_id = agent_runs.id),
-                        (SELECT m.body->>'text' FROM agent_messages m
-                          WHERE m.run_id = agent_runs.id AND m.kind = 'question'
-                          ORDER BY m.created_at DESC LIMIT 1),
-                        (SELECT m.body->>'text' FROM agent_messages m
-                          WHERE m.run_id = agent_runs.id AND m.kind = 'user'
-                          ORDER BY m.position ASC LIMIT 1),
-                        session
-                 FROM agent_runs
-                 WHERE id = $1
-                   AND (principal_id = $2 OR ($3::uuid IS NOT NULL AND user_id = $3))",
-                &[&id, &principal_id, &user_id],
-            )
+            .query_opt(&sql, &[&id, &principal_id, &user_id])
             .await?;
         Ok(row.as_ref().map(read_run))
     }
@@ -169,25 +194,20 @@ impl Store {
         &self,
         principal_id: Uuid,
         user_id: Option<Uuid>,
+        limit: i64,
+        before: Option<DateTime<Utc>>,
     ) -> Result<Vec<AgentRunRow>, Error> {
         let client = self.checkout().await?;
+        let limit = limit.clamp(1, AGENT_RUN_LIST_LIMIT_MAX);
+        let sql = format!(
+            "{AGENT_RUN_SELECT}
+                 WHERE (agent_runs.principal_id = $1 OR ($2::uuid IS NOT NULL AND agent_runs.user_id = $2))
+                   AND ($3::timestamptz IS NULL OR agent_runs.created_at < $3)
+                 ORDER BY agent_runs.created_at DESC
+                 LIMIT $4"
+        );
         let rows = client
-            .query(
-                "SELECT id, user_id, principal_id, workspace_id, view_id, title, status, mode,
-                        session_kind, hidden, tab_open, context, error, created_at, updated_at, finished_at,
-                        (SELECT COUNT(*)::int FROM proposals p WHERE p.agent_run_id = agent_runs.id),
-                        (SELECT m.body->>'text' FROM agent_messages m
-                          WHERE m.run_id = agent_runs.id AND m.kind = 'question'
-                          ORDER BY m.created_at DESC LIMIT 1),
-                        (SELECT m.body->>'text' FROM agent_messages m
-                          WHERE m.run_id = agent_runs.id AND m.kind = 'user'
-                          ORDER BY m.position ASC LIMIT 1),
-                        session
-                 FROM agent_runs
-                 WHERE principal_id = $1 OR ($2::uuid IS NOT NULL AND user_id = $2)
-                 ORDER BY created_at DESC",
-                &[&principal_id, &user_id],
-            )
+            .query(&sql, &[&principal_id, &user_id, &before, &limit])
             .await?;
         Ok(rows.iter().map(read_run).collect())
     }
@@ -217,15 +237,18 @@ impl Store {
         let rows = client
             .query(
                 "SELECT p.id, p.title, p.status, p.stale, p.stale_reason, p.resolved_at, p.reverted_at,
-                        (SELECT r.object_id FROM proposal_rows r
-                          WHERE r.proposal_id = p.id ORDER BY r.position LIMIT 1),
-                        (SELECT COALESCE(r.object_key, o.key)
-                           FROM proposal_rows r
-                           LEFT JOIN objects o ON o.id = r.object_id
-                          WHERE r.proposal_id = p.id ORDER BY r.position LIMIT 1),
-                        (SELECT r.patch FROM proposal_rows r
-                          WHERE r.proposal_id = p.id ORDER BY r.position LIMIT 1)
+                        first_row.object_id,
+                        COALESCE(first_row.object_key, o.key),
+                        first_row.patch
                  FROM proposals p
+                 LEFT JOIN LATERAL (
+                    SELECT r.object_id, r.object_key, r.patch
+                    FROM proposal_rows r
+                    WHERE r.proposal_id = p.id
+                    ORDER BY r.position
+                    LIMIT 1
+                 ) first_row ON true
+                 LEFT JOIN objects o ON o.id = first_row.object_id
                  WHERE p.agent_run_id = $1
                  ORDER BY p.created_at",
                 &[&run_id],
@@ -460,7 +483,7 @@ impl Store {
         object_id: Uuid,
         except: Option<Uuid>,
         edit: &StaleEdit,
-    ) -> Result<Vec<Uuid>, Error> {
+    ) -> Result<StaleMark, Error> {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let rows = tx
@@ -478,6 +501,7 @@ impl Store {
             )
             .await?;
         let mut proposal_ids = Vec::new();
+        let mut run_ids = Vec::new();
         for row in &rows {
             let proposal_id: Uuid = row.get(0);
             let run_id: Option<Uuid> = row.get(1);
@@ -500,6 +524,9 @@ impl Store {
             )
             .await?;
             if let Some(run_id) = run_id {
+                if !run_ids.contains(&run_id) {
+                    run_ids.push(run_id);
+                }
                 tx.execute(
                     "SELECT id FROM agent_runs WHERE id = $1 FOR UPDATE",
                     &[&run_id],
@@ -534,7 +561,10 @@ impl Store {
             proposal_ids.push(proposal_id);
         }
         tx.commit().await?;
-        Ok(proposal_ids)
+        Ok(StaleMark {
+            proposal_ids,
+            run_ids,
+        })
     }
 }
 

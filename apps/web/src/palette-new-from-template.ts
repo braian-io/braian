@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Json } from './api'
+import { fetchJson } from './api/fetch-json'
 import { copy } from './i18n'
 import {
   migrateLayout,
@@ -41,11 +42,7 @@ export class SavedTemplateError extends Error {
 }
 
 async function fetchSavedWorkspaceTemplates(): Promise<SavedWorkspaceTemplate[]> {
-  const response = await fetch('/v1/workspace-templates', { credentials: 'include' })
-  if (!response.ok) {
-    throw new Error((await response.text()) || `workspace templates ${response.status}`)
-  }
-  const body = await response.json()
+  const body = await fetchJson('/v1/workspace-templates')
   if (!Array.isArray(body)) {
     throw new Error('workspace templates response was not an array')
   }

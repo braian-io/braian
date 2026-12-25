@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { CircleAlert, Pencil, Plus } from 'lucide-react'
 import { api, jsonRecord } from '../api'
 import { inCatalog, scopePath } from '../catalog-scope'
 import { CreateDialog, requireText } from '../create-dialog'
@@ -524,7 +525,7 @@ function Mapping() {
         <CreateDialog
           open={saveOpen}
           title={copy.importSaveMapping}
-          description={copy.importSaveMappingHint}
+          description=""
           fields={[{ id: 'name', label: copy.name, value: saveName, testId: 'import-save-mapping-name', autoFocus: true }]}
           dialogTestId="import-save-mapping-dialog"
           submitTestId="import-save-mapping-submit"
@@ -649,7 +650,9 @@ function Preview() {
                 style={{ position: 'absolute', top: 0, transform: `translateY(${item.start}px)`, height: 28 }}
               >
                 <span>{row.row_no}</span>
-                <span>{row.status === 'failed' ? '⛔' : row.status === 'new' ? '＋' : '•'}</span>
+                <span>
+                  {row.status === 'failed' ? <CircleAlert size={14} aria-hidden="true" /> : row.status === 'new' ? <Plus size={14} aria-hidden="true" /> : row.status === 'changed' ? <Pencil size={14} aria-hidden="true" /> : null}
+                </span>
                 {headers.map((header) => {
                   const cell = row.cells[String(header.index)]
                   return <DiffGridCell key={header.index} cell={cell} />
@@ -719,6 +722,6 @@ function sampleOf(session: ImportSession, index: number) {
     .map((row) => row[index])
     .filter(Boolean)
     .slice(0, 3)
-    .join(' · ')
+    .join(', ')
 }
 

@@ -27,12 +27,6 @@ export function placeNodes<T extends RankedNode>(nodes: T[]): Array<PlacedNode<T
   return placed
 }
 
-export function graphSize(nodes: Array<{ x: number; y: number }>) {
-  const width = Math.max(640, ...nodes.map((node) => node.x + 140))
-  const height = Math.max(360, ...nodes.map((node) => node.y + 48))
-  return { width, height }
-}
-
 /** Keyboard move. Left/up go to the previous node, right/down to the next, in rank order. */
 export function neighbor(order: string[], current: string, direction: 'up' | 'down' | 'left' | 'right') {
   if (order.length === 0) return current

@@ -1,4 +1,6 @@
 import type { Json } from './api'
+import { localStorageOrNull } from './lib/storage'
+import { uniqueStrings } from './lib/unique'
 import { setModelFocus } from './model-stage'
 import type { ModelSelection } from './model-view'
 
@@ -11,8 +13,7 @@ let previewType = ''
 const listeners = new Set<() => void>()
 
 function storageOrNull(): Storage | null {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
+  return localStorageOrNull()
 }
 
 function isSelection(value: unknown): value is ModelSelection {
@@ -126,7 +127,7 @@ export function registerModelDefinitions(defs: Json | undefined) {
       if (groupKey) groups.push(`${structureKey}/${groupKey}`)
     }
   }
-  known = { types: [...new Set(types)], groups: [...new Set(groups)] }
+  known = { types: uniqueStrings(types), groups: uniqueStrings(groups) }
   writeKnown(known)
   if (selection && !selectionExists(selection, known)) {
     selection = null

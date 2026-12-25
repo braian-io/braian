@@ -201,6 +201,7 @@ const DATA_PREFIXES = [
   '/v1/bulk',
   '/v1/model',
   '/v1/trash',
+  '/v1/channels',
 ]
 
 function needsCatalog(pathname: string): boolean {

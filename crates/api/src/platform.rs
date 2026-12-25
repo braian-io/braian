@@ -860,6 +860,34 @@ fn registry() -> &'static [Operation] {
             params: &[],
         },
         Operation {
+            name: "list_channels",
+            title: "List channels",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "channel.readiness",
+            title: "Channel readiness",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "channel.save",
+            title: "Save channel",
+            permission: Role::Editor,
+            needs_approval: true,
+            params: &[],
+        },
+        Operation {
+            name: "channel.delete",
+            title: "Delete channel",
+            permission: Role::Editor,
+            needs_approval: true,
+            params: &[],
+        },
+        Operation {
             name: "model.set_parent",
             title: "Set group parent",
             permission: Role::Editor,
@@ -1140,6 +1168,7 @@ const AGENT_COMMIT_EXCLUDED: &[&str] = &[
     "accept_proposal",
     "discard_proposal",
     "assortment.delete",
+    "channel.delete",
     "delete_object",
     "import.discard",
     "import.mappings.delete",
@@ -1281,17 +1310,8 @@ fn operation_params_json(op: &Operation) -> Vec<Value> {
         .collect()
 }
 
-pub(crate) fn require(identity: &Identity, role: Role) -> Result<(), Problem> {
-    if identity.role.allows(role) {
-        Ok(())
-    } else {
-        Err(Problem::new(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "the role does not allow this",
-        ))
-    }
-}
+pub(crate) use crate::auth::require;
+use crate::problem::clamp_limit;
 
 fn agent_must_propose(identity: &Identity, op: &Operation) -> bool {
     !identity.may_commit()
@@ -3050,7 +3070,7 @@ async fn list_objects(
 ) -> Result<Json<Value>, Problem> {
     require(&identity, Role::Viewer)?;
     let store = state.store.on_interactive();
-    let limit = query.limit.unwrap_or(200).clamp(1, 2000);
+    let limit = clamp_limit(query.limit, 200, 2000);
     let after_id = match query.cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
         Some(cursor) => Some(decode_cursor(cursor).ok_or_else(|| {
             Problem::new(
@@ -4342,6 +4362,7 @@ async fn delete_assortment(
         .delete_assortment(id)
         .await
         .map_err(store_status)?;
+    state.invalidate_webhooks().await;
     Ok(Json(assortment_usage_json(usage)))
 }
 
@@ -4719,6 +4740,7 @@ async fn change_assortment_members(
             .await
             .map_err(store_status)?;
     }
+    crate::channels::reevaluate_assortment(state, id, &chosen.ids).await;
     Ok(member_ids_json(state, id).await?.into_response())
 }
 
@@ -5224,6 +5246,9 @@ async fn apply_assortment_row(
             claim,
         )
         .await?;
+        if receipt.is_some() {
+            state.invalidate_webhooks().await;
+        }
         return Ok(receipt.map(|receipt| receipt.last_seq));
     }
     let name = patch
@@ -5661,7 +5686,7 @@ async fn list_proposals(
             status,
             source,
             query.offset.unwrap_or(0).max(0),
-            query.limit.unwrap_or(50).clamp(1, 200),
+            clamp_limit(query.limit, 50, 200),
         )
         .await
         .map_err(store_status)?;
@@ -5692,7 +5717,7 @@ async fn proposal_rows_page(
 ) -> Result<Json<Value>, Problem> {
     require(&identity, Role::Viewer)?;
     let offset = query.offset.unwrap_or(0).max(0);
-    let limit = query.limit.unwrap_or(100).clamp(1, 500);
+    let limit = clamp_limit(query.limit, 100, 500);
     let status = query.status.as_deref().filter(|item| *item != "all");
     if let Some(session_id) = state
         .store
@@ -5799,7 +5824,10 @@ fn updates_existing_object(row: &ProposalRowBody) -> bool {
     if row.object_id.is_none() {
         return false;
     }
-    if matches!(row.type_key.as_deref(), Some("model" | "assortment")) {
+    if matches!(
+        row.type_key.as_deref(),
+        Some("model" | "assortment" | "channel")
+    ) {
         return false;
     }
     !is_relation_patch(&row.patch)
@@ -5844,9 +5872,7 @@ async fn attach_base_values(state: &AppState, body: &mut Value) -> Result<(), Pr
         else {
             continue;
         };
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let values = state
             .store
             .values_at_version(id, base as u64)
@@ -6410,10 +6436,7 @@ async fn current_wire_values(
     let Some(text) = row.get("object_id").and_then(Value::as_str) else {
         return Ok(None);
     };
-    let id =
-        ObjectId::from_uuid(Uuid::parse_str(text).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+    let id = wire::parse_object_id(text)?;
     let Some(stored) = state.store.get_object(id).await.map_err(store_status)? else {
         return Ok(None);
     };
@@ -6623,10 +6646,7 @@ async fn apply_object_delete(
                 "name the object to delete",
             )
         })?;
-    let id =
-        ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+    let id = wire::parse_object_id(object_id)?;
     let base = row
         .get("base_version")
         .and_then(Value::as_i64)
@@ -6683,6 +6703,18 @@ async fn apply_row(
             .await
             .map(|seq| seq.map(|seq| AppliedRow { seq, version: None }));
     }
+    if row.get("type_key").and_then(Value::as_str) == Some("channel") {
+        return crate::channels::apply_channel_row(
+            state,
+            identity,
+            proposal_id,
+            row_id,
+            row,
+            claim,
+        )
+        .await
+        .map(|seq| seq.map(|seq| AppliedRow { seq, version: None }));
+    }
     if let Some((to, kind)) = relation_proposal(row) {
         return accept_legacy_relation(state, identity, proposal_id, row_id, row, to, &kind, claim)
             .await
@@ -6702,9 +6734,7 @@ async fn apply_row(
     let groups = group_patch_map(patch_body.get("groups"))?;
     let type_key = row.get("type_key").and_then(Value::as_str).unwrap_or("");
     if let Some(object_id) = row.get("object_id").and_then(Value::as_str) {
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let stored = state
             .store
             .get_object(id)
@@ -6824,6 +6854,27 @@ async fn finish_row(
         .map_err(proposal_write_error)
 }
 
+/// Marks a channel proposal row accepted after the channel write has landed.
+pub(crate) async fn finish_channel_row(
+    state: &AppState,
+    identity: &Identity,
+    proposal_id: Uuid,
+    row_id: Uuid,
+    claim: Uuid,
+) -> Result<Option<i64>, Problem> {
+    let receipt = finish_row(
+        state,
+        identity,
+        proposal_id,
+        row_id,
+        "accepted",
+        ProposalWrite::None,
+        claim,
+    )
+    .await?;
+    Ok(receipt.map(|receipt| receipt.last_seq))
+}
+
 async fn apply_link_row(
     state: &AppState,
     identity: &Identity,
@@ -6839,9 +6890,7 @@ async fn apply_link_row(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if let Some(object_id) = row.get("object_id").and_then(Value::as_str) {
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let stored = state
             .store
             .get_object(id)
@@ -7334,11 +7383,9 @@ async fn object_names(
     let mut ids = Vec::with_capacity(body.ids.len());
     let mut seen = BTreeSet::new();
     for raw in &body.ids {
-        let uuid = Uuid::parse_str(raw).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?;
-        if seen.insert(uuid) {
-            ids.push(ObjectId::from_uuid(uuid));
+        let id = wire::parse_object_id(raw)?;
+        if seen.insert(id.as_uuid()) {
+            ids.push(id);
         }
     }
     let cached = state.models.get(&state.store).await?;
@@ -7917,30 +7964,57 @@ async fn create_webhook(
         .create_webhook(id, &body.url, &secret, body.assortment_id)
         .await
         .map_err(store_status)?;
+    state.invalidate_webhooks().await;
     Ok(Json(json!({ "id": id, "secret": secret })))
 }
 
-pub async fn deliver_webhooks(store: &Store, client: &reqwest::Client, body: &Value) {
-    let Ok(hooks) = store.enabled_webhooks().await else {
-        return;
-    };
-    let payload = body.to_string();
-    for (_id, url, secret, assortment) in hooks {
-        if !assortment_allows(store, assortment, body).await {
-            continue;
+pub async fn deliver_webhooks(
+    store: &Store,
+    models: &crate::state::ModelCache,
+    cache: &crate::state::WebhookCache,
+    client: &reqwest::Client,
+    limit: &tokio::sync::Semaphore,
+    body: &Value,
+) {
+    let hooks = match cache.get_or_load(store).await {
+        Ok(hooks) => hooks,
+        Err(error) => {
+            tracing::warn!(%error, "could not load webhooks");
+            return;
         }
-        let signature = sign_webhook(&secret, &payload);
-        let _ = client
-            .post(url)
-            .header("content-type", "application/json")
-            .header("x-braian-signature", signature)
-            .body(payload.clone())
-            .send()
-            .await;
+    };
+    if hooks.is_empty() {
+        return;
     }
+    let payload = body.to_string();
+    let deliveries = hooks.into_iter().map(|(_id, url, secret, assortment)| {
+        let payload = payload.clone();
+        async move {
+            if !assortment_allows(store, models, assortment, body).await {
+                return;
+            }
+            let Ok(_permit) = limit.acquire().await else {
+                return;
+            };
+            let signature = sign_webhook(&secret, &payload);
+            let _ = client
+                .post(url)
+                .header("content-type", "application/json")
+                .header("x-braian-signature", signature)
+                .body(payload)
+                .send()
+                .await;
+        }
+    });
+    futures::future::join_all(deliveries).await;
 }
 
-async fn assortment_allows(store: &Store, assortment: Option<Uuid>, body: &Value) -> bool {
+async fn assortment_allows(
+    store: &Store,
+    models: &crate::state::ModelCache,
+    assortment: Option<Uuid>,
+    body: &Value,
+) -> bool {
     let Some(assortment) = assortment else {
         return true;
     };
@@ -7962,10 +8036,10 @@ async fn assortment_allows(store: &Store, assortment: Option<Uuid>, body: &Value
     let Ok(parsed) = Uuid::parse_str(type_id) else {
         return false;
     };
-    let Ok(defs) = store.definition_set().await else {
+    let Ok(cached) = models.get(store).await else {
         return false;
     };
-    wire::type_key(&defs, TypeId::from_uuid(parsed)) == event_type
+    wire::type_key(&cached.defs, TypeId::from_uuid(parsed)) == event_type
 }
 
 fn sign_webhook(secret: &str, payload: &str) -> String {
@@ -8169,6 +8243,8 @@ pub(crate) async fn run_operation(
                     .0,
             )
         }
+        "list_channels" => crate::channels::list_channels_op(state, identity).await,
+        "channel.readiness" => crate::channels::channel_readiness_op(state, identity, args).await,
         "list_assortments" => {
             let workspace = args
                 .get("workspace_type")
@@ -8223,9 +8299,7 @@ pub(crate) async fn run_operation(
         .0),
         "get_object" => {
             let id = args.get("id").and_then(Value::as_str).unwrap_or("");
-            let id = ObjectId::from_uuid(Uuid::parse_str(id).map_err(|error| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-            })?);
+            let id = wire::parse_object_id(id)?;
             let cached = state.models.get(&state.store).await?;
             let stored = state
                 .store
@@ -8276,9 +8350,7 @@ pub(crate) async fn run_operation(
         }
         "patch_object" => {
             let id = args.get("id").and_then(Value::as_str).unwrap_or("");
-            let id = ObjectId::from_uuid(Uuid::parse_str(id).map_err(|error| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-            })?);
+            let id = wire::parse_object_id(id)?;
             let cached = state.models.get(&state.store).await?;
             let stored = state
                 .store
@@ -8659,6 +8731,8 @@ async fn propose_operation(
         name if name.starts_with("model.") => {
             crate::model_proposal::propose(state, identity, name, args).await
         }
+        "channel.save" => crate::channels::propose_channel_save(state, identity, args).await,
+        "channel.delete" => crate::channels::propose_channel_delete(state, identity, args).await,
         "assortment.save" => propose_assortment(state, identity, args).await,
         "assortment.update" => propose_assortment_update(state, identity, args).await,
         "assortment.delete" => propose_assortment_delete(state, identity, args).await,

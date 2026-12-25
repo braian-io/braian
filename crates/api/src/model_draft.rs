@@ -608,6 +608,9 @@ pub(crate) async fn commit_steps(
                     }
                 }
                 state.models.invalidate().await;
+                if !purge.delete_types.is_empty() {
+                    state.invalidate_webhooks().await;
+                }
                 if draft_needs_reindex(&defs, changes) {
                     state.store.request_reindex().await.map_err(store_status)?;
                 }
@@ -916,23 +919,6 @@ pub(crate) async fn delete_value_list(
         ModelChange::DeleteValueList { key: id },
     )
     .await
-}
-
-/// Direct model steps for REST callers. `dry_run` reports the consequence.
-#[allow(dead_code)]
-pub async fn apply_direct(
-    state: &AppState,
-    identity: &Identity,
-    changes: Vec<ModelChange>,
-    dry_run: bool,
-) -> Result<Value, Problem> {
-    if !identity.may_commit() {
-        if changes.iter().any(braian_model::deletes_data) {
-            return Err(crate::auth::delete_forbidden());
-        }
-        return Err(crate::auth::commit_forbidden());
-    }
-    commit_steps(state, &identity.actor, &changes, dry_run, None).await
 }
 
 /// A link type this save added or edited is copied into each catalog bound to
