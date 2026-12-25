@@ -1312,7 +1312,7 @@ export function CommandPalette({
       onClose()
       return
     }
-    if (id.startsWith('view:')) {
+    if (id.startsWith('view:') && !registryPaletteCommandIds.has(id)) {
       if (blockUntilWorkspace(id)) return
       // Open view focuses an open view in place; only Add view moves one into
       // the focused pane.
@@ -1419,7 +1419,7 @@ export function CommandPalette({
         { id: `copy:${objectId}`, sourceId: objectId, group: 'object', title: copy.copyId, subtitle: objectId },
       ]
     }
-    if (id.startsWith('view:') || id.startsWith('workspace:')) {
+    if ((id.startsWith('view:') && !registryPaletteCommandIds.has(id)) || id.startsWith('workspace:')) {
       return [
         ...(['left', 'right', 'top', 'bottom'] as const).map((zone) => ({
           id: `place:${id}:${zone}`,

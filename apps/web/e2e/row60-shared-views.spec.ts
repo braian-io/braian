@@ -48,6 +48,19 @@ async function openOther(context: BrowserContext) {
     data: { email: OTHER.email, password: OTHER.password },
   })
   expect(loginResponse.ok(), await loginResponse.text()).toBeTruthy()
+  const listed = await context.request.get('/v1/workspaces')
+  expect(listed.ok(), await listed.text()).toBeTruthy()
+  const body = (await listed.json()) as { workspaces?: Array<{ id: string }> }
+  if (!(body.workspaces ?? []).length) {
+    const created = await context.request.post('/v1/workspaces', {
+      data: {
+        name: 'E2E Share Views',
+        locked: false,
+        layout: { type: 'tabs', views: [], active: 0 },
+      },
+    })
+    expect(created.ok(), await created.text()).toBeTruthy()
+  }
   const page = await context.newPage()
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
@@ -71,6 +84,7 @@ test('share a view, open it as another user, copy it, and stop sharing', async (
   await expect(page.getByTestId('context-menu').getByRole('menuitem', { name: 'Copy view link' })).toBeVisible()
   await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Copy view link' }).click()
 
+  await productsTab.click()
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(palette).toBeVisible()
@@ -109,6 +123,7 @@ test('share a view, open it as another user, copy it, and stop sharing', async (
   await expect(otherMenu.getByRole('menuitem', { name: 'Copy to my views' })).toBeVisible()
   await expect(otherMenu.getByRole('menuitem', { name: 'Share view' })).toHaveCount(0)
   await other.keyboard.press('Escape')
+  await sharedTab.click()
   await other.keyboard.press('Control+K')
   await expect(other.getByTestId('command-palette')).toBeVisible()
   await other.getByTestId('palette-input').fill('Copy to my views')

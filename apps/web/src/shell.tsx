@@ -1290,7 +1290,9 @@ export function Shell() {
         params: { path: { view_id: viewId } },
         body: { workspace_id: surface.id },
       })
-      await queryClient.invalidateQueries({ queryKey: ['workspace', surface.id] })
+      const fresh = await api.get('/v1/workspaces/{id}', { params: { path: { id: surface.id } } })
+      queryClient.setQueryData(['workspace', surface.id], fresh)
+      workspaceRef.current = fresh as Workspace
       const id = String(copied.id ?? '')
       if (id) applyRef.current('ui.open_view', { id })
     } catch (reason) {
@@ -2755,14 +2757,15 @@ export function Shell() {
   applyRef.current = (name, args) => {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
-    if (!current || !workspace.data) return
+    const live = workspaceRef.current ?? workspace.data
+    if (!current || !live) return
     if (name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
       requestDetailFieldFlush()
     }
     let nextArgs = args
     if ((name === 'open_view' || name === 'ui.open_view') && typeof args.entity === 'string') {
       const entity = args.entity
-      const known = viewRows(workspace.data.views).some((view) => view.id === entity || view.title === entity || view.type === entity)
+      const known = viewRows(live.views).some((view) => view.id === entity || view.title === entity || view.type === entity)
       if (!known) {
         setObjectId(entity)
         nextArgs = { ...args, title: 'Detail' }
@@ -2771,7 +2774,7 @@ export function Shell() {
         delete nextArgs.id
       }
     }
-    const dockViews = viewRows(workspace.data.views).map((view) => ({
+    const dockViews = viewRows(live.views).map((view) => ({
       id: view.id,
       type: view.type,
       title: view.title,
@@ -2782,13 +2785,13 @@ export function Shell() {
       const closing = name === 'close_view'
         ? (typeof args.view === 'string' ? args.view : typeof args.id === 'string' ? args.id : current.focus)
         : null
-      const closingView = closing ? viewRows(workspace.data?.views).find((view) => view.id === closing) : undefined
+      const closingView = closing ? viewRows(live.views).find((view) => view.id === closing) : undefined
       if (closingView?.type === 'agent') {
         const runId = String(closingView.state.run_id ?? '')
         if (runId) void patchAgentRun(runId, { tab_open: false }).catch((reason: unknown) => reportWriteError(reason))
       }
       const result = applyLayoutCommand(current, name, nextArgs, {
-        views: viewRows(workspace.data.views).map((view) => ({ id: view.id, title: view.title, type: view.type })),
+        views: viewRows(live.views).map((view) => ({ id: view.id, title: view.title, type: view.type })),
         canonical: canonicalRef.current,
         place,
       })
