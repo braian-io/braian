@@ -74,6 +74,70 @@ export function workspaceCatalogRef(workspace: unknown): CatalogRef | null {
   return catalogRefOf((workspace as { catalog?: unknown }).catalog)
 }
 
+const SESSION_CATALOG_PREFIX = 'braian.session.catalog.'
+
+function sessionCatalogKey(workspaceId: string): string {
+  return `${SESSION_CATALOG_PREFIX}${workspaceId}`
+}
+
+/** Session catalog for this workspace. Ordinary header switches write here, not `workspaces.catalog_id`. */
+export function sessionCatalogId(workspaceId: string | null | undefined): string {
+  if (!workspaceId || typeof sessionStorage === 'undefined') return ''
+  try {
+    return sessionStorage.getItem(sessionCatalogKey(workspaceId)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setSessionCatalogId(workspaceId: string, catalogId: string) {
+  if (!workspaceId || typeof sessionStorage === 'undefined') return
+  try {
+    if (catalogId) sessionStorage.setItem(sessionCatalogKey(workspaceId), catalogId)
+    else sessionStorage.removeItem(sessionCatalogKey(workspaceId))
+  } catch {
+    // Private mode can refuse sessionStorage; the in-memory workspace overlay still applies.
+  }
+}
+
+/** Session catalog wins over the stored workspace default for this browser tab. */
+export function overlaySessionCatalog<T extends { id?: string; catalog?: unknown; storedCatalog?: unknown }>(
+  workspace: T,
+): T & { storedCatalog?: unknown } {
+  const id = typeof workspace.id === 'string' ? workspace.id : ''
+  const catalogId = sessionCatalogId(id)
+  if (!catalogId) return workspace
+  const storedCatalog = workspace.storedCatalog !== undefined ? workspace.storedCatalog : workspace.catalog
+  return { ...workspace, catalog: { catalogId }, storedCatalog }
+}
+
+/**
+ * A type workspace stores one object type. A catalog bound to another type
+ * must not be written onto that workspace (header, URL, or peer-object sync).
+ * Workspaces without a type token still accept any live catalog.
+ */
+export function catalogFitsWorkspaceType(
+  catalogTypeKey: string | null | undefined,
+  workspaceTypeKey: string,
+): boolean {
+  if (!workspaceTypeKey) return true
+  if (!catalogTypeKey) return true
+  return catalogTypeKey === workspaceTypeKey
+}
+
+/** Live catalog to bind when the stored workspace catalog is missing or deleted. */
+export function fallbackCatalogIdForWorkspace(
+  rows: readonly { id?: string; type_key?: string | null }[] | undefined,
+  workspaceTypeKey: string,
+): string {
+  const list = rows ?? []
+  if (workspaceTypeKey) {
+    const match = list.find((row) => row.id && row.type_key === workspaceTypeKey)
+    if (match?.id) return match.id
+  }
+  return list.find((row) => row.id)?.id ?? ''
+}
+
 /**
  * Catalogs for requests started inside `inCatalog`.
  * The OpenAPI client awaits its middleware before calling fetch, so a module

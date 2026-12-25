@@ -6,6 +6,7 @@ import {
   PRODUCTS_WORKSPACE_ID,
   ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
+  waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -55,16 +56,7 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await expect(selector).toContainText(/Product/i)
   await waitForCatalogs(page)
 
-  const workspaceSave = page.waitForResponse(
-    (response) => {
-      if (response.request().method() !== 'POST' || !response.url().includes('/v1/workspaces') || !response.ok()) {
-        return false
-      }
-      const body = response.request().postDataJSON() as { catalog?: { catalogId?: string } } | null
-      return body?.catalog?.catalogId === ITEM_CATALOG_ID
-    },
-    { timeout: 30_000 },
-  )
+  const viewSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(page.getByTestId('palette-input')).toBeVisible()
@@ -73,10 +65,10 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
   await page.keyboard.press('Enter')
   await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await palette.getByRole('option', { name: /^Item\b/ }).click()
-  await workspaceSave
+  await viewSave
 
-  await expect(label).toHaveText('All Products · Food')
-  await expect(selector).toContainText(/Item/i)
+  await expect(label).toContainText('All Products · Food · Item')
+  await expect(selector).toContainText(/Product/i)
   await page.screenshot({ path: 'test-results/117-switch-catalog-view.png' })
 
   const stored = await page.evaluate(async ({ workspaceId, viewId }) => {
@@ -96,7 +88,7 @@ test('Ctrl+K Switch catalog sets the focused view catalog', async ({ page }) => 
 
   expect(stored).toEqual({
     ok: true,
-    workspaceCatalog: ITEM_CATALOG_ID,
-    override: null,
+    workspaceCatalog: MASTER_CATALOG_ID,
+    override: ITEM_CATALOG_ID,
   })
 })

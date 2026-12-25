@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { MASTER_CATALOG_ID, SAP_CATALOG_ID } from './catalog-ref'
-import { bindCatalog, catalogKeyOf, inCatalog, linkSearchCatalogs, peerLinkCatalog, scopePath, tableCatalogKey, takeRequestCatalog, workspaceCatalogRef } from './catalog-scope'
+import { bindCatalog, catalogFitsWorkspaceType, catalogKeyOf, fallbackCatalogIdForWorkspace, inCatalog, linkSearchCatalogs, overlaySessionCatalog, peerLinkCatalog, scopePath, sessionCatalogId, setSessionCatalogId, tableCatalogKey, takeRequestCatalog, workspaceCatalogRef } from './catalog-scope'
 
 const keys = {
   [MASTER_CATALOG_ID]: 'product',
@@ -82,6 +83,41 @@ describe('tableCatalogKey', () => {
       one,
       'article',
     )).toBe('item')
+  })
+})
+
+describe('session catalog overlay', () => {
+  it('lets a tab switch catalogs without rewriting the stored workspace default', () => {
+    const workspaceId = '018f2000-0000-7000-8000-000000000003'
+    setSessionCatalogId(workspaceId, SAP_CATALOG_ID)
+    expect(sessionCatalogId(workspaceId)).toBe(SAP_CATALOG_ID)
+    const overlaid = overlaySessionCatalog({
+      id: workspaceId,
+      catalog: { catalogId: MASTER_CATALOG_ID },
+    })
+    expect(overlaid.catalog).toEqual({ catalogId: SAP_CATALOG_ID })
+    expect(overlaid.storedCatalog).toEqual({ catalogId: MASTER_CATALOG_ID })
+    expect(overlaySessionCatalog(overlaid).storedCatalog).toEqual({ catalogId: MASTER_CATALOG_ID })
+    setSessionCatalogId(workspaceId, '')
+    expect(sessionCatalogId(workspaceId)).toBe('')
+  })
+})
+
+describe('catalogFitsWorkspaceType', () => {
+  it('keeps a type workspace on catalogs of that type', () => {
+    expect(catalogFitsWorkspaceType('article', 'article')).toBe(true)
+    expect(catalogFitsWorkspaceType('product', 'article')).toBe(false)
+    expect(catalogFitsWorkspaceType('product', '')).toBe(true)
+    expect(catalogFitsWorkspaceType(null, 'article')).toBe(true)
+  })
+
+  it('picks a live catalog of the workspace type when the stored id is gone', () => {
+    const rows = [
+      { id: MASTER_CATALOG_ID, type_key: 'product' },
+      { id: '018f1000-0000-7000-8000-00000000c011', type_key: 'article' },
+    ]
+    expect(fallbackCatalogIdForWorkspace(rows, 'article')).toBe('018f1000-0000-7000-8000-00000000c011')
+    expect(fallbackCatalogIdForWorkspace(rows, '')).toBe(MASTER_CATALOG_ID)
   })
 })
 
