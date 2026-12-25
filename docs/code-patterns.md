@@ -81,3 +81,5 @@ those PRs.
 | `apps/web/src/link-drop.tsx` | Unique table object ids |
 | `apps/web/src/consequence.tsx` | Unique names |
 | `apps/web/src/delete-objects-dialog.tsx` | Unique detail lines |
+| `apps/web/src/channels-model.ts` | Local `asRecord` instead of `jsonRecord` |
+| `apps/web/src/channels-api.ts` | Raw `fetch`, local `readJson`, and `problemDetail` |
