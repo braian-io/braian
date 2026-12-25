@@ -343,7 +343,7 @@ async fn activity_change_values_are_human_readable() {
             ("content-type", "application/json"),
             ("if-match", &version.to_string()),
         ],
-        Some(r#"{"values":{"name":{"en":"Readable name","sv":"Läsbart namn"}}}"#),
+        Some(r#"{"values":{"name":{"en":"Readable name","sv":"Läsbart"}}}"#),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
