@@ -90,6 +90,12 @@ test.describe('peer-linked label selections (Notion row 272)', () => {
       const peerClear = articles.getByTestId('view-source-label')
       await expect(peerClear).toHaveAttribute('aria-label', 'Change source')
 
+      // peer-linked-to paints as soon as the source is set. Until the peer-link
+      // query resolves, the table filter is id:=__no_peer__ and the row count is 0.
+      await expect(articles.getByTestId('object-row').first()).toBeVisible({ timeout: 30_000 })
+      await expect
+        .poll(async () => articles.getByTestId('object-row').count(), { timeout: 30_000 })
+        .toBeGreaterThan(0)
       const linkedBefore = await articles.getByTestId('object-row').count()
       expect(linkedBefore).toBeGreaterThan(0)
 

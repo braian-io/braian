@@ -55,6 +55,7 @@ test('activity lists a real edit, filters, opens the object, and shows local tim
   await expect(edited).toBeVisible()
   await expect(edited.getByTestId('activity-when')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   await expect(edited.getByTestId('activity-change')).not.toContainText('018f0000-')
+  await expect(edited.getByTestId('activity-change')).not.toContainText('{')
   await expect(edited.getByTestId('activity-change')).toContainText(/Name|Namn|Updated field|Multiple fields/)
 
   await view.evaluate((element) => {

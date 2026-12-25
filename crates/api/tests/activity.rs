@@ -243,6 +243,47 @@ async fn activity_pages_filters_and_marks_deleted_objects() {
 }
 
 #[tokio::test]
+async fn activity_change_values_are_human_readable() {
+    let (_db, app) = app().await;
+    let created = create_item(&app, ADA, "SKU-FMT").await;
+    let id = created["id"].as_str().unwrap();
+    let version = created["version"].as_i64().unwrap_or(1);
+
+    let (status, _, patched) = call(
+        &app,
+        "PATCH",
+        &format!("/v1/objects/{id}"),
+        Some(ADA),
+        &[
+            ("content-type", "application/json"),
+            ("if-match", &version.to_string()),
+        ],
+        Some(r#"{"values":{"name":{"sv":"Läsbart"}}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{patched}");
+
+    let (status, _, page) = call(&app, "GET", "/v1/activity?kind=edit", Some(ADA), &[], None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let row = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["entity"]["id"] == id)
+        .unwrap_or_else(|| panic!("{page}"));
+    let delta = row["delta"].as_array().expect("delta");
+    assert!(!delta.is_empty(), "{row}");
+    for line in delta {
+        let before = line["before"].as_str().unwrap_or("");
+        let after = line["after"].as_str().unwrap_or("");
+        assert!(
+            !before.contains('{') && !after.contains('{'),
+            "activity change still had raw JSON: {row}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn activity_operation_reads_the_same_page() {
     let (_db, app) = app().await;
     create_item(&app, ADA, "SKU-ACT-OP").await;

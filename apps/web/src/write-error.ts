@@ -71,6 +71,7 @@ export function messageFromErrorBody(body: unknown): string {
   const record = body as Record<string, unknown>
   const code = textOf(record.code)
   const detail = textOf(record.detail)
+  if (code === 'view_forbidden') return copy.viewForbidden
   if (code === 'type_required') return copy.catalogTypeRequired
   if (code === 'bad_key') return copy.catalogKeyInvalid
   if (code === 'link_cardinality') return copy.linkCardinalityFailed

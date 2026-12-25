@@ -8,6 +8,16 @@ async function openDataModel(page: Page) {
   await expect(page.locator('.pane-tab').filter({ hasText: 'Structures' }).first()).toBeVisible({ timeout: 30_000 })
 }
 
+const TYPE_TITLE: Record<string, string> = {
+  product: 'Product',
+  article: 'Article',
+}
+
+const TYPE_READY_ROW: Record<string, string> = {
+  product: 'description',
+  article: 'net_weight',
+}
+
 /** Type attributes for a seeded object type. Row id is the type key. */
 async function openTypeAttributes(page: Page, typeKey: string) {
   await openDataModel(page)
@@ -20,7 +30,27 @@ async function openTypeAttributes(page: Page, typeKey: string) {
   await page.locator('.pane-tab', { hasText: 'Type attributes' }).first().click()
   const table = page.getByTestId('attribute-table')
   await expect(table).toBeVisible()
+  const title = TYPE_TITLE[typeKey]
+  const readyKey = TYPE_READY_ROW[typeKey]
+  if (title) {
+    await expect(page.locator('.model-attributes .attr-title')).toHaveText(title)
+  }
+  if (readyKey) {
+    await expect(table.locator(`[data-key="${readyKey}"]`)).toBeAttached()
+  }
+  // selectionKey changes clear the quick filter in an effect. Filling before
+  // that effect runs leaves the typed needle wiped and the target row hidden.
+  await expect(table.getByTestId('quick-filter')).toHaveValue('')
   return table
+}
+
+async function filterAttributeTable(table: Locator, needle: string, rowKey: string) {
+  const filter = table.getByTestId('quick-filter')
+  await filter.fill(needle)
+  await expect(filter).toHaveValue(needle)
+  const row = table.locator(`[data-key="${rowKey}"]`)
+  await expect(row).toBeVisible()
+  return row
 }
 
 /**
@@ -63,9 +93,7 @@ test('attribute table bool columns use Braian checkboxes with pointer on enabled
   test.setTimeout(120_000)
   await login(page)
   const table = await openTypeAttributes(page, 'product')
-  await table.getByTestId('quick-filter').fill('description')
-  const row = table.locator('[data-key="description"]')
-  await expect(row).toBeVisible()
+  const row = await filterAttributeTable(table, 'description', 'description')
 
   for (const label of BOOL_COLUMNS) {
     const cell = row.locator(`.standard-grid-cell-bool[data-column="${boolColumnId(label)}"]`)
@@ -90,9 +118,7 @@ test('attribute table bool columns use Braian checkboxes with pointer on enabled
   }
 
   const articleTable = await openTypeAttributes(page, 'article')
-  await articleTable.getByTestId('quick-filter').fill('net weight')
-  const numberRow = articleTable.locator('[data-key="net_weight"]')
-  await expect(numberRow).toBeVisible()
+  const numberRow = await filterAttributeTable(articleTable, 'net weight', 'net_weight')
   const languagesCell = numberRow.locator('.standard-grid-cell-bool[data-column="languages"]')
   await expect(languagesCell).toHaveAttribute('data-disabled', 'true')
   await expect(cellCursor(languagesCell)).resolves.toBe('default')
@@ -139,8 +165,7 @@ test('Tab from unit family on a number attribute focuses Required and skips disa
   test.setTimeout(120_000)
   await login(page)
   const table = await openTypeAttributes(page, 'article')
-  await table.getByTestId('quick-filter').fill('net weight')
-  const row = table.locator('[data-key="net_weight"]')
+  const row = await filterAttributeTable(table, 'net weight', 'net_weight')
   await row.locator('[data-column="unit"]').dblclick()
   await expect(row.getByTestId('standard-cell-editor')).toBeFocused()
   await page.keyboard.press('Tab')

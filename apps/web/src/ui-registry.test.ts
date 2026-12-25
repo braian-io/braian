@@ -41,6 +41,7 @@ const registeredUiOperations = [
   'close_view',
   'get_layout',
   'reset_layout',
+  'ui.copy_view_link',
 ] as const
 
 const agentExcluded = new Set<string>([])
