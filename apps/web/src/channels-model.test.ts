@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  channelIsPersisted,
   channelKeyFromName,
+  channelStatusIsEmpty,
   draftFromChannel,
   emptyDraft,
   exceptionStatus,
@@ -20,6 +22,29 @@ import {
 describe('channelKeyFromName', () => {
   it('turns a channel name into a machine key', () => {
     expect(channelKeyFromName('Webshop feed')).toBe('webshop_feed')
+  })
+})
+
+describe('channelIsPersisted', () => {
+  it('treats a draft key as unpublished until the server assigns an id', () => {
+    expect(channelIsPersisted('')).toBe(false)
+    expect(channelIsPersisted('   ')).toBe(false)
+    expect(channelIsPersisted(emptyDraft().id)).toBe(false)
+    expect(channelIsPersisted('c1')).toBe(true)
+  })
+})
+
+describe('channelStatusIsEmpty', () => {
+  it('is true only after a loaded status page with no objects', () => {
+    expect(channelStatusIsEmpty(undefined)).toBe(false)
+    expect(channelStatusIsEmpty(parseStatusPage({ published: 0, incomplete: 0, removed: 0, total: 0, objects: [] }))).toBe(true)
+    expect(channelStatusIsEmpty(parseStatusPage({
+      published: 1,
+      incomplete: 0,
+      removed: 0,
+      total: 1,
+      objects: [{ object_id: 'o1', key: 'SKU-1', status: 'published', stale: false, missing: [], published_seq: 1 }],
+    }))).toBe(false)
   })
 })
 

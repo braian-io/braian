@@ -70,10 +70,10 @@ export function ChannelsTable({
   const columns: Array<StandardColumn<ChannelTableRow>> = [
     { id: 'name', header: copy.channelName, type: 'readonly', truncate: true, read: (row) => row.name },
     { id: 'assortment', header: copy.channelAssortment, type: 'readonly', truncate: true, read: (row) => row.assortment },
-    { id: 'mode', header: copy.channelMode, type: 'readonly', width: 88, read: (row) => row.mode },
-    { id: 'published', header: copy.channelPublished, type: 'readonly', width: 96, read: (row) => row.published },
-    { id: 'incomplete', header: copy.channelIncomplete, type: 'readonly', width: 104, read: (row) => row.incomplete },
-    { id: 'removed', header: copy.channelRemoved, type: 'readonly', width: 96, read: (row) => row.removed },
+    { id: 'mode', header: copy.channelMode, type: 'readonly', truncate: true, read: (row) => row.mode },
+    { id: 'published', header: copy.channelPublished, type: 'readonly', truncate: true, read: (row) => row.published },
+    { id: 'incomplete', header: copy.channelIncomplete, type: 'readonly', truncate: true, read: (row) => row.incomplete },
+    { id: 'removed', header: copy.channelRemoved, type: 'readonly', truncate: true, read: (row) => row.removed },
   ]
 
   if (listed.isError) {

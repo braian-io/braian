@@ -33,7 +33,7 @@ export function groupPickerChoices(defs: Json | undefined) {
         groupLabel,
         structureLabel,
         value: `${structureKey}:${groupKey}`,
-        label: `${structureLabel} / ${groupLabel}`,
+        label: `${structureLabel}: ${groupLabel}`,
       }
     })
   })
@@ -144,9 +144,7 @@ export function AddToGroupFlow({
     <Dialog open={open} onOpenChange={(next) => { if (!next && !writingRef.current) onClose() }}>
       <DialogContent data-testid="add-to-group-dialog" aria-label={copy.addToGroup}>
         <DialogTitle>{confirmText ?? copy.addToGroup}</DialogTitle>
-        <DialogDescription>
-          {confirmText ?? copy.pickClass}
-        </DialogDescription>
+        <DialogDescription>{copy.pickClass}</DialogDescription>
         <form
           className="dialog-form"
           onSubmit={(event) => {

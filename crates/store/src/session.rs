@@ -34,6 +34,11 @@ where
     REQUEST_CATALOG.scope(catalog, future).await
 }
 
+/// Latest definition revision for the catalog bound to this connection.
+pub(crate) const LATEST_DEFINITION_REVISION: &str = "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1";
+/// Same as [`LATEST_DEFINITION_REVISION`], locked for a definition write.
+pub(crate) const LATEST_DEFINITION_REVISION_FOR_UPDATE: &str = "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE";
+
 /// Provenance for writes on this task. The change-log trigger copies it.
 pub async fn scope_origin<F>(origin: String, future: F) -> F::Output
 where
@@ -423,12 +428,7 @@ impl Store {
 
     pub(crate) async fn refresh_defs(&self) -> Result<Arc<CachedDefs>, Error> {
         let client = self.checkout().await?;
-        let row = client
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1",
-                &[],
-            )
-            .await?;
+        let row = client.query_opt(LATEST_DEFINITION_REVISION, &[]).await?;
         let Some(row) = row else {
             return Err(Error::NoDefinitions);
         };
