@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { ApiError, api, jsonRecord } from './api'
-import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
@@ -168,9 +167,7 @@ export function ConfigApplyDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent data-testid="config-apply-dialog">
         <DialogTitle>{copy.applyConfiguration}</DialogTitle>
-        <DialogDescription>
-          {copy.applyConfigurationHint}
-        </DialogDescription>
+        <DialogDescription className="sr-only">{copy.applyConfiguration}</DialogDescription>
         <div>
           <span className="muted">{copy.files}</span>
           <ul className="proposal-tree" data-testid="config-apply-files">
@@ -200,10 +197,10 @@ export function ConfigApplyDialog({
                           data-action={step.action}
                           data-kind={step.kind}
                         >
-                          <Badge>{actionLabel(step.action)}</Badge>
+                          <span>{actionLabel(step.action)}</span>
                           <span>
                             {step.action === 'rename' && step.renamedFrom
-                              ? `${step.renamedFrom} -> ${step.key}`
+                              ? `${step.renamedFrom} to ${step.key}`
                               : step.key}
                           </span>
                           {step.fields && step.fields.length > 0 ? (
@@ -211,7 +208,7 @@ export function ConfigApplyDialog({
                           ) : null}
                           {step.blocked ? (
                             <>
-                              <Badge data-testid="config-step-blocked">{copy.blocked}</Badge>
+                              <span data-testid="config-step-blocked">{copy.blocked}</span>
                               <span className="muted">{counts ? copy.deletesCounts.replace('{counts}', counts) : copy.deletesData}</span>
                             </>
                           ) : null}

@@ -4368,7 +4368,7 @@ export function StructureTree({ session, view }: { session: Session; view: View 
           groups: decision.groups,
           impact,
           title: plainBulk ? copy.bulkWrite : treeDropVerb(decision.mode),
-          confirmLabel: plainBulk ? copy.confirm : undefined,
+          confirmLabel: plainBulk ? copy.bulkWrite : treeDropVerb(decision.mode),
         })
         return
       }

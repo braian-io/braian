@@ -99,7 +99,7 @@ describe('consequence dialog', () => {
     const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')
 
     expect(title?.textContent).toBe('Delete type')
-    expect(description?.textContent).toBe(copy.reviewChange)
+    expect(description?.textContent).toBe(copy.reviewChangeTitle)
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
   })
 

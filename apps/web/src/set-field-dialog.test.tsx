@@ -40,6 +40,7 @@ describe('set field dialog', () => {
     fireEvent.change(screen.getByTestId('set-field-value'), { target: { value: 'Harbor' } })
     fireEvent.click(screen.getByTestId('set-field-apply'))
     expect(onWrite).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(screen.getByTestId('bulk-write-impact').textContent).toBe('Set Brand on 2 products?')
 
     fireEvent.click(within(screen.getByTestId('bulk-write-confirm')).getByRole('button', { name: 'Cancel' }))
