@@ -523,6 +523,7 @@ impl Store {
             .trim()
             .to_owned();
         if filter.is_empty() && text.is_empty() {
+            // Same as GET /assortments/{id}/members: an empty dynamic query matches nothing.
             return Ok(Vec::new());
         }
         let defs = self.defs().await?.set.clone();
@@ -600,7 +601,8 @@ impl Store {
         let client = self.checkout().await?;
         let rows = client
             .query(
-                "SELECT id FROM channels WHERE assortment_id = $1",
+                "SELECT id FROM channels
+                 WHERE assortment_id = $1 AND catalog_id = braian_catalog()",
                 &[&assortment_id],
             )
             .await?;
@@ -1245,11 +1247,33 @@ mod tests {
             "type": "item",
             "values": {
                 "sku": "CH-1",
-                "name": { "sv": "Namn", "en-GB": "Chair" }
+                "name": { "sv": "Name", "en-GB": "Chair" }
             }
         });
         let trimmed = trim_feed_payload(&payload, &defs, &spec);
         assert_eq!(trimmed["values"]["sku"], "CH-1");
         assert!(trimmed["values"].get("name").is_none());
+    }
+
+    #[test]
+    fn trimmed_payload_strips_languages_from_a_kept_field() {
+        let defs = defs();
+        let spec = ChannelSpec {
+            languages: vec!["en-GB".into()],
+            fields: vec!["sku".into(), "name".into()],
+            rules: Vec::new(),
+        };
+        let payload = json!({
+            "id": Uuid::nil(),
+            "key": "CH-1",
+            "type": "item",
+            "values": {
+                "sku": "CH-1",
+                "name": { "sv": "Name", "en-GB": "Chair" }
+            }
+        });
+        let trimmed = trim_feed_payload(&payload, &defs, &spec);
+        assert_eq!(trimmed["values"]["name"]["en-GB"], "Chair");
+        assert!(trimmed["values"]["name"].get("sv").is_none());
     }
 }
