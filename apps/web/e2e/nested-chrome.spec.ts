@@ -72,13 +72,11 @@ test.describe('nested chrome', () => {
 
       const selectedPaint = await paint(selected)
       const otherPaint = await paint(other)
-      // Accent policy: selection is the dim fill plus exactly one 3px accent left edge.
+      // Selection is the dim fill, with no colored left-edge marker.
       expect(selectedPaint.outlineStyle).toBe('none')
       expect(selectedPaint.visibleBorder).toBe(false)
       expect(selectedPaint.afterBoxShadow).toBe('none')
-      expect(shadows(selectedPaint.boxShadow)).toEqual([
-        `${selectedPaint.accent} 3px 0px 0px 0px inset`,
-      ])
+      expect(selectedPaint.boxShadow).toBe('none')
       expect(selectedPaint.backgroundColor).not.toBe(otherPaint.backgroundColor)
 
       const cell = selected.locator('.cell.active-cell')

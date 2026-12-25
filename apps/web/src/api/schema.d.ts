@@ -37,6 +37,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent": {
         parameters: {
             query?: never;
@@ -1878,6 +1894,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set the stored workspace catalog default */
+        patch: operations["patch_workspace_catalog"];
+        trace?: never;
+    };
     "/v1/workspaces/{id}/state": {
         parameters: {
             query?: never;
@@ -1918,6 +1951,45 @@ export interface components {
         AcceptResult: {
             accepted: components["schemas"]["JsonValue"][];
             failed: components["schemas"]["JsonValue"][];
+        };
+        ActivityCatalog: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+        };
+        ActivityDelta: {
+            after: string;
+            before: string;
+            field: string;
+        };
+        ActivityEntity: {
+            deleted: boolean;
+            gone: boolean;
+            /** Format: uuid */
+            id?: string | null;
+            key?: string | null;
+            kind: string;
+            name?: string | null;
+        };
+        ActivityItem: {
+            actor: string;
+            at: string;
+            catalog: components["schemas"]["ActivityCatalog"];
+            delta: components["schemas"]["ActivityDelta"][];
+            entity: components["schemas"]["ActivityEntity"];
+            id: string;
+            kind: string;
+            on_behalf_of?: string | null;
+            op: string;
+            /** Format: uuid */
+            proposal_id?: string | null;
+            proposal_status?: string | null;
+            proposal_title?: string | null;
+        };
+        ActivityList: {
+            items: components["schemas"]["ActivityItem"][];
+            next?: string | null;
         };
         AgentBody: {
             /**
@@ -3562,6 +3634,13 @@ export interface components {
             name: string;
             share_token?: string | null;
         };
+        WorkspaceCatalogBody: {
+            /**
+             * Format: uuid
+             * @description Catalog this workspace uses as its stored default.
+             */
+            catalogId: string;
+        };
         WorkspaceList: {
             workspaces: components["schemas"]["WorkspaceRow"][];
         };
@@ -3655,6 +3734,45 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_activity: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the previous page's `next`. */
+                before?: string;
+                limit?: number;
+                /** @description Comma-separated kinds: edit, link, proposal, create, delete, restore, model. */
+                kind?: string;
+                catalog?: string;
+                q?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's activity */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityList"];
+                };
+            };
+            /** @description Invalid cursor, kind, or time */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -8896,6 +9014,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Missing or unknown token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_workspace_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCatalogBody"];
+            };
+        };
+        responses: {
+            /** @description Workspace catalog default saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdBody"];
+                };
             };
             /** @description Missing or unknown token */
             401: {

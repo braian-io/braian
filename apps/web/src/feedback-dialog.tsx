@@ -90,7 +90,7 @@ export function FeedbackDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent data-testid="feedback-dialog" data-feedback-exclude>
         <DialogTitle>{copy.sendFeedback}</DialogTitle>
-        <DialogDescription>{copy.feedbackIntro}</DialogDescription>
+        <DialogDescription className="sr-only">{copy.sendFeedback}</DialogDescription>
         <label className="field">
           <span>{copy.feedbackMessage}</span>
           <textarea

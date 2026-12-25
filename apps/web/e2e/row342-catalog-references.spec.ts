@@ -272,14 +272,12 @@ test('deleting the referenced article cascades the link and trash restore brings
       id?: string
       key?: string
     }>
-    const itemCatalogId = catalogs.find((row) => row.key === 'item')?.id
-    expect(itemCatalogId).toBeTruthy()
-    await expect.poll(async () => {
-      const ws = await page.request.get(`/v1/workspaces/${ctx.workspaceId}`)
-      if (!ws.ok()) return ''
-      const catalogId = ((await ws.json()) as { catalog?: { catalogId?: string } }).catalog?.catalogId
-      return catalogId === itemCatalogId ? 'ok' : catalogId ?? ''
-    }).toBe('ok')
+    const productCatalogId = catalogs.find((row) => row.key === 'product')?.id
+    expect(productCatalogId).toBeTruthy()
+    await expect(page.getByTestId('catalog-selector')).toContainText(/^Item$/)
+    const stored = await page.request.get(`/v1/workspaces/${ctx.workspaceId}`)
+    expect(stored.ok(), await stored.text()).toBeTruthy()
+    expect(((await stored.json()) as { catalog?: { catalogId?: string } }).catalog?.catalogId).toBe(productCatalogId)
     await expect.poll(async () => {
       const res = await page.request.get('/v1/catalogs/item/trash')
       if (!res.ok()) return 0

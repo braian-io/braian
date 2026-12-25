@@ -104,13 +104,15 @@ also restores its frozen peer selection from view state.
 A catalog is one object type, with its own keys and search index. The demo has
 Product, Item and Supplier. There is no default catalog.
 
-The catalog selector in the top bar shows the current workspace catalog. Its
-accessible name is `Switch catalog`, and the menu lists the available catalogs with a
+The catalog selector in the top bar shows the catalog this browser tab is using.
+Its accessible name is `Switch catalog`, and the menu lists the available catalogs with a
 checkmark on the active one. It is disabled when the workspace is locked.
 
 You can also press `Ctrl+K` and choose `Switch catalog`. That command sets the catalog
-for the focused view only; the top-bar selector sets it for the whole workspace. A
-view uses its own override when it has one, otherwise the workspace catalog.
+for the focused view only. The top-bar selector sets the catalog for this tab. Neither
+switch rewrites the stored workspace default, so a catalog is not held open by a
+workspace that only looked at it. A view uses its own override when it has one,
+otherwise the tab catalog, otherwise the stored workspace catalog.
 
 The `Catalogs` workspace is a table with columns `Name`, `Key`, `Type`, and
 `Editable`. Use **+** to add a catalog row, edit cells inline, then **Save**
