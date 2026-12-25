@@ -154,7 +154,7 @@ test.describe('palette drill-in, recent order, and global commands', () => {
     await expect(palette.locator('.palette-heading', { hasText: /^On this/ })).toHaveCount(0)
     await expect(palette.locator('.palette-heading', { hasText: 'On selected object' })).toHaveCount(0)
     await expect(palette.getByRole('option', { name: 'Open to the right' })).toHaveCount(0)
-    await expect(palette.getByRole('option', { name: /Move to group/ })).toHaveCount(0)
+    await expect(palette.getByRole('option', { name: /Move to a different group/ })).toHaveCount(0)
     await expect(palette.getByRole('option', { name: 'Copy id' })).toHaveCount(0)
     await expect(palette.getByText('As it was, and restore')).toHaveCount(0)
     await expect(palette.getByText('Links and where values come from')).toHaveCount(0)

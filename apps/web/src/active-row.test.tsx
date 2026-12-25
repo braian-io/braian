@@ -450,7 +450,7 @@ describe('active row', () => {
     expect(highlighted()).toMatch(/Move left/)
     expect(document.querySelectorAll('.hit.on')).toHaveLength(1)
     expect(screen.queryByRole('option', { name: 'Open to the right' })).toBeNull()
-    expect(screen.queryByRole('option', { name: /Move to group/ })).toBeNull()
+    expect(screen.queryByRole('option', { name: /Move to a different group/ })).toBeNull()
   })
 })
 
