@@ -1,7 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
 import { login } from './session'
+import { setProductsViewCatalogOverride } from './catalog-products-fixture'
 import { mainTable } from './ui'
+
+test.afterEach(async ({ page }) => {
+  try {
+    await setProductsViewCatalogOverride(page, null)
+  } catch {
+    // Login may have failed; nothing to restore.
+  }
+})
 
 test('link conflict note has no raw server suffix and the dialog closes', async ({ page }) => {
   test.setTimeout(180_000)
@@ -73,7 +82,7 @@ test('link conflict note has no raw server suffix and the dialog closes', async 
   }
 })
 
-test('Ctrl+K switch catalog updates the header catalog selector', async ({ page }) => {
+test('Ctrl+K switch catalog updates the focused view without changing the header', async ({ page }) => {
   test.setTimeout(120_000)
   await login(page)
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
@@ -83,7 +92,8 @@ test('Ctrl+K switch catalog updates the header catalog selector', async ({ page 
   await page.keyboard.press('Enter')
   const palette = page.getByTestId('command-palette')
   await palette.getByRole('option', { name: /^Item\b/ }).click()
-  await expect(page.getByTestId('catalog-selector')).toContainText(/Item/i, { timeout: 30_000 })
+  await expect(page.locator('.pane.focused').getByTestId('view-source-label')).toContainText('Item', { timeout: 30_000 })
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
 })
 
 test('clearing link sort_order persists after reload', async ({ page }) => {

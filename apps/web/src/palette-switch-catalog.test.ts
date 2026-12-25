@@ -31,7 +31,7 @@ describe('palette switch catalog', () => {
       viewId: 'view-1',
       catalogId: SAP_CATALOG_ID,
     })
-    // Ctrl+K uses workspace scope so the header and URL stay in sync.
+    // Without a focused view the picker sets this tab's session catalog.
     expect(switchCatalogEventDetail(SAP_CATALOG_ID, null)).toEqual({
       scope: 'workspace',
       catalogId: SAP_CATALOG_ID,

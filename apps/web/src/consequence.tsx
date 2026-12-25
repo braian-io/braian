@@ -264,7 +264,7 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
             <span className="chip" data-testid="proposal-source">{String(body?.source)}</span>
           </p>
         ) : null}
-        <DialogDescription asChild><p className="hint">{copy.reviewChange}</p></DialogDescription>
+        <DialogDescription className="sr-only">{copy.reviewChangeTitle}</DialogDescription>
         {proposal.isPending ? <StateNote tone="loading" title={copy.loadingModel} /> : null}
         {proposal.isError ? <StateNote tone="error" title={copy.errorModel} /> : null}
         {isRollback && !proposal.isPending && restoreDiff.length > 0 ? (
@@ -275,7 +275,6 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
         ) : null}
         {!isRollback && !proposal.isPending && showDiff ? (
           <>
-            <p className="hint">{copy.modelDiff}</p>
             <ul className="proposal-tree" data-testid="model-diff">
               {lines.map((line) => (
                 <li key={line}>{line}</li>
@@ -310,11 +309,15 @@ export function ConsequenceHost({ session }: { session: HostSession }) {
                 {copy.samples}: {sampleNames.join(', ')}
               </p>
             ) : null}
-            {jobs.map((job) => (
-              <p key={String(job.key)}>
-                {String(job.title)} · {((job.reads_fields as string[]) ?? []).join(', ')}
-              </p>
-            ))}
+            {jobs.map((job) => {
+              const fields = ((job.reads_fields as string[]) ?? []).filter(Boolean)
+              return (
+                <p key={String(job.key)}>
+                  {String(job.title)}
+                  {fields.length > 0 ? ` ${fields.join(', ')}` : ''}
+                </p>
+              )
+            })}
           </div>
         ) : null}
         {!proposal.isPending ? errors.map((item) => (

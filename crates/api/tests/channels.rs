@@ -128,6 +128,15 @@ async fn selection_cookie(db: &TestDb, app: &axum::Router, email: &str) -> Strin
 }
 
 async fn create_item(app: &axum::Router, sku: &str, name_en: Option<&str>) -> String {
+    create_item_in_group(app, sku, name_en, "root").await
+}
+
+async fn create_item_in_group(
+    app: &axum::Router,
+    sku: &str,
+    name_en: Option<&str>,
+    group: &str,
+) -> String {
     let name = match name_en {
         Some(en) => format!(r#"{{"sv":"Namn","en-GB":"{en}"}}"#),
         None => r#"{"sv":"Namn"}"#.to_owned(),
@@ -139,7 +148,7 @@ async fn create_item(app: &axum::Router, sku: &str, name_en: Option<&str>) -> St
         Some(HUMAN),
         &[("content-type", "application/json")],
         Some(&format!(
-            r#"{{"type":"item","groups":{{"assortment":"root"}},"values":{{"sku":"{sku}","name":{name}}}}}"#
+            r#"{{"type":"item","groups":{{"assortment":"{group}"}},"values":{{"sku":"{sku}","name":{name}}}}}"#
         )),
     )
     .await;
@@ -534,6 +543,89 @@ async fn missing_assortment_is_a_clean_error() {
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["code"], "assortment_not_found", "{body}");
+}
+
+#[tokio::test]
+async fn manual_group_assortment_evaluates_matching_objects_without_fields() {
+    let (db, app) = app().await;
+    let cookie = selection_cookie(&db, &app, "channel-group@braian.local").await;
+    let matched = create_item_in_group(&app, "CH-GRP", Some("Chair"), "root").await;
+    let other = create_item_in_group(&app, "CH-OUTG", Some("Desk"), "child").await;
+    let (status, _, saved) = call(
+        &app,
+        "POST",
+        "/v1/assortments",
+        None,
+        &[("cookie", &cookie), ("content-type", "application/json")],
+        Some(r#"{"name":"Root group","type":"item","kind":"manual","query":{"group":"assortment:root"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let assortment = saved["id"].as_str().unwrap();
+    let (status, _, channel) = call(
+        &app,
+        "POST",
+        "/v1/channels",
+        Some(HUMAN),
+        &[("content-type", "application/json")],
+        Some(&format!(
+            r#"{{
+                "key":"groupfeed",
+                "name":"Group feed",
+                "assortment_id":"{assortment}",
+                "languages":["en-GB"],
+                "fields":[],
+                "rules":[]
+            }}"#
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{channel}");
+    let channel_id = channel["id"].as_str().unwrap();
+
+    let (status, _, summary) = call(
+        &app,
+        "GET",
+        &format!("/v1/channels/{channel_id}/status"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["published"], 1, "{summary}");
+    assert_eq!(summary["incomplete"], 0, "{summary}");
+    let ids: Vec<&str> = summary["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["object_id"].as_str())
+        .collect();
+    assert!(ids.contains(&matched.as_str()), "{summary}");
+    assert!(
+        !ids.contains(&other.as_str()),
+        "group channel published an object outside the assortment: {summary}"
+    );
+
+    let (status, _, evaluated) = call(
+        &app,
+        "POST",
+        &format!("/v1/channels/{channel_id}/evaluate"),
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{evaluated}");
+    assert_eq!(evaluated["published"], 1, "{evaluated}");
+    assert!(
+        evaluated["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["object_id"] == matched),
+        "{evaluated}"
+    );
 }
 
 #[tokio::test]

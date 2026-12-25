@@ -179,6 +179,18 @@ fn operations() -> Vec<(HttpMethod, &'static str, Operation)> {
             true,
         ),
         call(
+            HttpMethod::Patch,
+            "/v1/workspaces/{id}/catalog",
+            "patch_workspace_catalog",
+            "Set the stored workspace catalog default",
+            vec![path_uuid("id", "Workspace id")],
+            Some("WorkspaceCatalogBody"),
+            Some("IdBody"),
+            "200",
+            "Workspace catalog default saved",
+            true,
+        ),
+        call(
             HttpMethod::Delete,
             "/v1/workspaces/{id}",
             "delete_workspace",

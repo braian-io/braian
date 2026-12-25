@@ -416,6 +416,15 @@ export const registryCommands: RegistryCommand[] = [
     when: (target) => Boolean(target.typeKey),
   },
   {
+    id: 'activity:open',
+    global: true,
+    title: () => copy.openMyActivity,
+    contexts: ['dock-view', 'object-detail', 'tab'],
+    group: 'views',
+    keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'], // english-check: allow-line — Swedish palette keywords
+    palette: true,
+  },
+  {
     id: 'channel:list',
     global: true,
     title: () => copy.listChannels,

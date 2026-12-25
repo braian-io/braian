@@ -7,6 +7,8 @@ export type UrlState = {
   view?: string
   catalog?: string
   object?: string
+  /** One-shot deep link. Not written back by serializeUrlState. */
+  run?: string
 }
 
 export type UrlStateValues = {
@@ -50,6 +52,8 @@ export function parseUrlState(search: unknown): UrlState {
     const value = text(input[param])
     if (value !== undefined) state[param] = value
   }
+  const run = text(input.run) ?? text(input.agent_run)
+  if (run !== undefined) state.run = run
   return state
 }
 

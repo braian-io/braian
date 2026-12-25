@@ -14,7 +14,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use braian_model::{AttributeId, AttributeKind, DefinitionSet, Object, ObjectId, TypeId};
 use braian_search::SearchQuery;
 use braian_store::{
@@ -55,6 +55,10 @@ pub fn routes() -> axum::Router<AppState> {
         .route(
             "/v1/workspaces/{id}",
             get(get_workspace).delete(delete_workspace),
+        )
+        .route(
+            "/v1/workspaces/{id}/catalog",
+            patch(patch_workspace_catalog),
         )
         .route(
             "/v1/workspaces/{id}/state",
@@ -199,6 +203,13 @@ fn registry() -> &'static [Operation] {
         Operation {
             name: "history",
             title: "History",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "activity",
+            title: "My activity",
             permission: Role::Viewer,
             needs_approval: false,
             params: &[],
@@ -2971,7 +2982,7 @@ async fn run_search(
             per_page,
         })
         .await
-        .map_err(|error| Problem::new(StatusCode::BAD_GATEWAY, "search", error.to_string()))?;
+        .map_err(|error| search_problem(error.to_string()))?;
     if let Ok(cached) = state.models.get(&state.store).await {
         page = hide_link_hits(page, &cached.defs);
     }
@@ -3032,6 +3043,17 @@ fn indexed_text(map: &serde_json::Map<String, Value>, field: &str) -> Option<Str
     } else {
         Some(text.to_owned())
     }
+}
+
+fn search_problem(detail: String) -> Problem {
+    if detail.contains("Could not find a field named") {
+        return Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_path",
+            "unknown sort or filter field",
+        );
+    }
+    Problem::new(StatusCode::BAD_GATEWAY, "search", detail)
 }
 
 async fn search_fields(
@@ -3365,6 +3387,46 @@ async fn save_workspace(
             .map_err(store_status)?;
     }
     Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub(crate) struct WorkspaceCatalogBody {
+    /// Catalog this workspace uses as its stored default.
+    #[serde(rename = "catalogId")]
+    catalog_id: Uuid,
+}
+
+/// Sets the stored workspace catalog. Ordinary UI switches do not call this.
+async fn patch_workspace_catalog(
+    State(state): State<AppState>,
+    Auth(identity): Auth,
+    Path(id): Path<Uuid>,
+    Json(body): Json<WorkspaceCatalogBody>,
+) -> Result<Json<Value>, Problem> {
+    require(&identity, Role::Editor)?;
+    let user_id = membership_user_id(&identity)?;
+    require_workspace_member(&state, id, user_id).await?;
+    if state.store.workspace_locked(id).await.unwrap_or(false) && identity.role != Role::Admin {
+        return Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "locked",
+            "the workspace can be used but its layout is locked",
+        ));
+    }
+    state
+        .store
+        .catalog_by_id(braian_store::CatalogId::from_uuid(body.catalog_id))
+        .await
+        .map_err(store_status)?
+        .ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "catalog_not_found", "catalog"))?;
+    state
+        .store
+        .set_workspace_catalog(id, braian_store::CatalogId::from_uuid(body.catalog_id))
+        .await
+        .map_err(store_status)?;
+    Ok(Json(
+        json!({ "id": id, "catalog": { "catalogId": body.catalog_id } }),
+    ))
 }
 
 const LAYOUT_DOCUMENT_LIMIT: usize = 512 * 1024;
@@ -5922,7 +5984,7 @@ async fn accept_proposal(
     validate_accept_patches(&state, &selected, &body.patches).await?;
     if selected.is_empty() {
         if proposal.get("status").and_then(Value::as_str) == Some("open") {
-            close_open_proposal_without_pending(&state, id).await?;
+            close_open_proposal_without_pending(&state, &identity, id).await?;
         }
         return Err(Problem::new(
             StatusCode::CONFLICT,
@@ -5962,7 +6024,8 @@ async fn accept_proposal(
     if selected.is_empty() {
         if proposal.get("status").and_then(Value::as_str) == Some("open") {
             let claim = lock.token();
-            let closed = close_claimed_proposal(&state, id, &proposal, claim).await;
+            let closed =
+                close_claimed_proposal(&state, id, &proposal, claim, identity.actor.actor).await;
             let released = lock.release().await;
             closed?;
             released.map_err(store_status)?;
@@ -6003,7 +6066,11 @@ impl IntoResponse for AcceptReply {
 
 /// A crash can leave every row finished and the proposal still `open`.
 /// The next accept closes it, then reports that nothing was pending.
-async fn close_open_proposal_without_pending(state: &AppState, id: Uuid) -> Result<(), Problem> {
+async fn close_open_proposal_without_pending(
+    state: &AppState,
+    identity: &Identity,
+    id: Uuid,
+) -> Result<(), Problem> {
     let lock = match state.store.claim_proposal(id).await {
         Ok(lock) => lock,
         Err(braian_store::Error::ProposalBusy(_)) => return Ok(()),
@@ -6022,7 +6089,7 @@ async fn close_open_proposal_without_pending(state: &AppState, id: Uuid) -> Resu
         }
     };
     let claim = lock.token();
-    let closed = close_claimed_proposal(state, id, &proposal, claim).await;
+    let closed = close_claimed_proposal(state, id, &proposal, claim, identity.actor.actor).await;
     let released = lock.release().await;
     closed?;
     released.map_err(store_status)?;
@@ -6034,6 +6101,7 @@ async fn close_claimed_proposal(
     id: Uuid,
     proposal: &Value,
     claim: Uuid,
+    resolved_by: braian_store::PrincipalId,
 ) -> Result<(), Problem> {
     if proposal.get("status").and_then(Value::as_str) != Some("open") {
         return Ok(());
@@ -6049,7 +6117,7 @@ async fn close_claimed_proposal(
     // caller's subset: an unselected, failed or deleted row is still pending.
     state
         .store
-        .finalize_proposal(id, claim)
+        .finalize_proposal(id, claim, resolved_by)
         .await
         .map_err(store_status)?;
     Ok(())
@@ -6166,7 +6234,7 @@ async fn apply_selected(
     let status_result = match outcome.as_ref() {
         Ok(_) => state
             .store
-            .finalize_proposal(proposal_id, claim)
+            .finalize_proposal(proposal_id, claim, identity.actor.actor)
             .await
             .map(|_| ()),
         Err(_) => Ok(()),
@@ -8375,6 +8443,30 @@ pub(crate) async fn run_operation(
         )
         .await?
         .0),
+        "activity" => Ok(serde_json::to_value(
+            crate::activity::list_activity(
+                State(state.clone()),
+                Auth(identity.clone()),
+                Query(crate::activity::ActivityParams {
+                    before: args
+                        .get("before")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    limit: args.get("limit").and_then(Value::as_i64),
+                    kind: args.get("kind").and_then(Value::as_str).map(str::to_owned),
+                    catalog: args
+                        .get("catalog")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    q: args.get("q").and_then(Value::as_str).map(str::to_owned),
+                    from: args.get("from").and_then(Value::as_str).map(str::to_owned),
+                    to: args.get("to").and_then(Value::as_str).map(str::to_owned),
+                }),
+            )
+            .await?
+            .0,
+        )
+        .unwrap_or(Value::Null)),
         "impact" => {
             let body: ImpactBody = serde_json::from_value(args.clone()).map_err(|error| {
                 Problem::new(StatusCode::BAD_REQUEST, "invalid_body", error.to_string())

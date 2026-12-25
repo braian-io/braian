@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
 import { login } from './session'
-import { setProductsViewCatalogOverride } from './catalog-products-fixture'
+import { setProductsViewCatalogOverride, waitForViewCatalogOverridePost } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
 type CatalogRow = { id?: string; key?: string; name?: string; type_key?: string | null }
@@ -52,15 +52,10 @@ async function focusProducts(page: Page) {
   await expect(page.locator('.pane.focused')).toBeVisible()
 }
 
-/** Ctrl+K Switch catalog updates the workspace catalog (header + URL). */
-async function switchFocusedCatalog(page: Page, catalog: CatalogRow) {
-  const saved = page.waitForResponse((response) => {
-    if (response.request().method() !== 'POST' || !response.url().includes('/v1/workspaces') || !response.ok()) {
-      return false
-    }
-    const body = response.request().postDataJSON() as { catalog?: { catalogId?: string } } | null
-    return body?.catalog?.catalogId === catalog.id
-  })
+/** Ctrl+K Switch catalog sets the focused view override; import follows that view. */
+async function switchFocusedCatalog(page: Page, catalog: CatalogRow, workspaceCatalogId: string) {
+  const overrideId = catalog.id === workspaceCatalogId ? null : catalog.id ?? null
+  const saved = waitForViewCatalogOverridePost(page, overrideId)
   await page.keyboard.press('Control+K')
   const palette = page.getByTestId('command-palette')
   await expect(palette).toBeVisible()
@@ -156,12 +151,12 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   const selector = page.getByTestId('catalog-selector')
   const workspaceLabel = (await selector.innerText()).trim()
 
-  await switchFocusedCatalog(page, item)
+  await switchFocusedCatalog(page, item, product.id!)
   const label = page.locator('.pane.focused').getByTestId('view-source-label')
-  await expect(selector).toContainText(item.name || 'Item')
+  await expect(selector).toContainText(workspaceLabel)
   expect(workspaceLabel).not.toMatch(/item/i)
-  // Workspace catalog switch updates the header; the Products view source stays on Food.
-  await expect(label).toHaveText('All Products · Food')
+  // Focused-view override follows Item; the workspace header stays on Product.
+  await expect(label).toContainText('Item')
 
   const itemImport = await startImport(page, articleKey)
   expect(itemImport.path).toBe(`/v1/catalogs/${item.key}/imports`)
@@ -207,7 +202,7 @@ test('import follows the selected catalog and keeps mappings there', async ({ pa
   expect(await inProduct.text()).not.toContain(articleKey)
 
   await closeFinishedImport(page)
-  await switchFocusedCatalog(page, product)
+  await switchFocusedCatalog(page, product, product.id!)
 
   const productImport = await startImport(page, productKey)
   expect(productImport.path).toBe(`/v1/catalogs/${product.key}/imports`)
@@ -238,12 +233,12 @@ test('import rejects Product rows while the Item catalog is selected', async ({ 
   const productKey = `R344-BAD-${stamp}`
 
   await login(page)
-  const { item } = await ensureItemCatalog(page)
+  const { item, product } = await ensureItemCatalog(page)
   await page.reload()
   await expect(page.getByTestId('workspace')).toBeVisible()
   await dismissImportIfOpen(page)
   await focusProducts(page)
-  await switchFocusedCatalog(page, item)
+  await switchFocusedCatalog(page, item, product.id!)
   await mainTable(page).click({ position: { x: 20, y: 20 } })
 
   const { sessionId } = await startImport(page, productKey)
