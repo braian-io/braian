@@ -103,11 +103,7 @@ pub async fn plan_config(
 ) -> Result<Response, Problem> {
     let (documents, _) = parse_documents(&headers, &body)?;
     if documents.is_empty() {
-        return Err(Problem::new(
-            StatusCode::BAD_REQUEST,
-            "bad_body",
-            "no config documents",
-        ));
+        return Err(bad_body("no config documents"));
     }
     let defs = current_definitions(&state).await?;
     let extras = config_extras(&state).await?;
@@ -140,11 +136,7 @@ pub async fn apply_config(
 ) -> Result<Response, Problem> {
     let (documents, allow_destructive) = parse_documents(&headers, &body)?;
     if documents.is_empty() {
-        return Err(Problem::new(
-            StatusCode::BAD_REQUEST,
-            "bad_body",
-            "no config documents",
-        ));
+        return Err(bad_body("no config documents"));
     }
     let defs = current_definitions(&state).await?;
     let extras = config_extras(&state).await?;
@@ -469,7 +461,7 @@ fn body_is_json(headers: &HeaderMap, body: &[u8]) -> bool {
 }
 
 fn bad_body(error: impl std::fmt::Display) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "bad_body", error.to_string())
+    crate::problem::bad_body(error.to_string())
 }
 
 fn wants_json(headers: &HeaderMap) -> bool {

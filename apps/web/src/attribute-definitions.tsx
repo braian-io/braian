@@ -353,7 +353,7 @@ export function AttributeDefinitions() {
       <CreateDialog
         open={createOpen}
         title={copy.newAttribute}
-        description={copy.createDialogIntro}
+        description=""
         fields={[
           { id: 'name', label: copy.name, value: createName, testId: 'new-name', autoFocus: true },
           { id: 'key', label: copy.key, value: createKey, testId: 'new-key' },
@@ -451,7 +451,7 @@ function PlacePicker({
       const structureLabel = textLabel(structure.labels, structureKey)
       for (const group of (structure.groups as Json[] | undefined) ?? []) {
         const key = String(group.key ?? '')
-        const label = `${structureLabel} / ${textLabel(group.labels, key)}`
+        const label = `${structureLabel}: ${textLabel(group.labels, key)}`
         groups.push({ kind: 'group', structure: structureKey, key, label })
       }
     }
@@ -543,7 +543,7 @@ function flagText(flags: AttributeFlags) {
 
 function usedText(row: AttributeDefinitionRow) {
   const types = row.types.map((place) => `${place.label} (${formatCount(place.objects)})`)
-  const groups = row.groups.map((place) => `${place.structureLabel ? `${place.structureLabel} / ` : ''}${place.label} (${formatCount(place.objects)})`)
+  const groups = row.groups.map((place) => `${place.structureLabel ? `${place.structureLabel}: ` : ''}${place.label} (${formatCount(place.objects)})`)
   return [...types, ...groups].join(', ')
 }
 

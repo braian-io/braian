@@ -2,8 +2,8 @@
 
 use axum::http::StatusCode;
 use braian_model::{
-    ApplyError, ChangeImpact, DefinitionSet, ModelChange, StructureErrorCode, apply_all,
-    deletes_data, draft_needs_reindex, interpret, preview,
+    ApplyError, ChangeImpact, DefinitionSet, ModelChange, apply_all, deletes_data,
+    draft_needs_reindex, interpret, preview,
 };
 use braian_rules::CompiledModel;
 use braian_store::{Error, ProposalRow, ProposalWrite};
@@ -927,15 +927,7 @@ pub(crate) fn changes_from(
 
 pub(crate) fn model_status(error: ApplyError) -> Problem {
     match error {
-        ApplyError::Structure(error) => {
-            let status = match error.code {
-                StructureErrorCode::UnknownStructure | StructureErrorCode::UnknownGroup => {
-                    StatusCode::NOT_FOUND
-                }
-                _ => StatusCode::UNPROCESSABLE_ENTITY,
-            };
-            Problem::new(status, error.code.as_str(), error.message)
-        }
+        ApplyError::Structure(error) => crate::structures::structure_status(error),
         ApplyError::Other(message) => {
             let status = if message.starts_with("unknown") {
                 StatusCode::NOT_FOUND

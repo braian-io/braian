@@ -483,15 +483,14 @@ fn parse_labels(
 ) -> Result<BTreeMap<LanguageTag, String>, Problem> {
     let mut parsed = BTreeMap::new();
     for (tag, label) in labels {
-        let tag = LanguageTag::parse(tag).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "bad_body", error.to_string())
-        })?;
+        let tag =
+            LanguageTag::parse(tag).map_err(|error| crate::problem::bad_body(error.to_string()))?;
         parsed.insert(tag, label.clone());
     }
     Ok(parsed)
 }
 
-fn structure_status(error: StructureError) -> Problem {
+pub(crate) fn structure_status(error: StructureError) -> Problem {
     let status = match error.code {
         braian_model::StructureErrorCode::UnknownStructure
         | braian_model::StructureErrorCode::UnknownGroup => StatusCode::NOT_FOUND,

@@ -87,7 +87,7 @@ export function MeasureCellEditor({
         onBlur={() => onValueBlur?.()}
       />
       {unitLocked || unitOptions.length <= 1 ? (
-        <span className="meta-chip cell-editor-unit" data-testid={`cell-editor-${columnId}-unit`}>
+        <span className="cell-editor-unit" data-testid={`cell-editor-${columnId}-unit`}>
           {formatUnitCode(unit)}
         </span>
       ) : (

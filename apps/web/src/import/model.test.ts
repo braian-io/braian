@@ -65,7 +65,7 @@ describe('import mapping helpers', () => {
     expect(lineTone(lines[0]!)).toBe('ok')
     expect(lineTone(lines[1]!)).toBe('warn')
     expect(confidenceLabel('deterministic', 0.97)).toBe('97 %')
-    expect(confidenceLabel('manual', 1)).toBe('✓')
+    expect(confidenceLabel('manual', 1)).toBe('Manual')
     expect(matchBanner(lines)).toEqual({ matched: 2, total: 3, marked: 1 })
     expect(matchSummary(lines)).toBe('2 of 3 columns are mapped. 1 needs a look.')
     expect(matchSummary([lines[0]!])).toBe('The column is mapped.')
