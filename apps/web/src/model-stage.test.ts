@@ -35,6 +35,8 @@ function deferred<T>() {
 describe('model set_structures staging', () => {
   beforeEach(() => {
     mock.post.mockReset()
+    mock.get.mockReset()
+    mock.get.mockResolvedValue({ count: 0, conflict: false, steps: [] })
     clearStagedStructures()
     releaseStructuresLock()
   })
@@ -121,6 +123,24 @@ describe('model set_structures staging', () => {
     expect(mock.post).toHaveBeenLastCalledWith('/v1/model/draft/steps', { body: { remove: 0 } })
     expect(lockedStructuresType()).toBeNull()
     expect(takeStagedStructures()).toEqual([])
+  })
+
+  it('rebases a stale draft before staging more steps', async () => {
+    mock.get.mockResolvedValueOnce({ count: 1, conflict: true, steps: [{ op: 'create_structure', key: 'old' }] })
+    mock.post
+      .mockResolvedValueOnce({ count: 1, conflict: false, steps: [{ op: 'create_structure', key: 'old' }] })
+      .mockResolvedValueOnce({
+        count: 2,
+        steps: [
+          { op: 'create_structure', key: 'old' },
+          { op: 'delete_catalog', key: 'spare' },
+        ],
+      })
+    await stageModelSteps([{ op: 'delete_catalog', key: 'spare' }])
+    expect(mock.post).toHaveBeenNthCalledWith(1, '/v1/model/draft/rebase')
+    expect(mock.post).toHaveBeenNthCalledWith(2, '/v1/model/draft/steps', {
+      body: { steps: [{ op: 'delete_catalog', key: 'spare' }] },
+    })
   })
 
   it('records set_structures from batched stageModelSteps for review cancel', async () => {

@@ -14,10 +14,11 @@ function timePart(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPar
 }
 
 /** YYYY-MM-DD HH:mm in the browser's time zone. Digits come from Intl for the active UI locale. */
-export function formatTimestamp(value: unknown): string {
+export function formatTimestamp(value: unknown, timeZone?: string): string {
   const date = value instanceof Date ? value : new Date(typeof value === 'string' || typeof value === 'number' ? value : '')
   if (Number.isNaN(date.getTime())) return typeof value === 'string' ? value : ''
-  const parts = new Intl.DateTimeFormat(dateLocale(), timeOptions).formatToParts(date)
+  const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const parts = new Intl.DateTimeFormat(dateLocale(), zone ? { ...timeOptions, timeZone: zone } : timeOptions).formatToParts(date)
   const year = timePart(parts, 'year')
   const month = timePart(parts, 'month')
   const day = timePart(parts, 'day')

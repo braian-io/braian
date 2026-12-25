@@ -37,9 +37,14 @@ function goneReadError(): ApiError {
 
 const OBJECT_READ_QUERY_KEYS = (id: string): QueryKey[] => [
   ['object', id],
+  ['object', id, 'deleted'],
   ['graph', id],
   ['history', id],
 ]
+
+function missingReadError(): ApiError {
+  return new ApiError(404, 'not found', { code: 'not_found', detail: 'not found' })
+}
 
 function pinObjectReadError(queryClient: QueryClient, id: string, error: ApiError): void {
   for (const queryKey of OBJECT_READ_QUERY_KEYS(id)) {
@@ -61,6 +66,11 @@ function pinObjectReadError(queryClient: QueryClient, id: string, error: ApiErro
 /** Pin a deleted id so reads stop refetching and panes show the deleted empty state. */
 export function markObjectGone(queryClient: QueryClient, id: string): void {
   pinObjectReadError(queryClient, id, goneReadError())
+}
+
+/** Pin a permanently deleted id so Trash Detail cannot keep showing Restore. */
+export function markObjectPurged(queryClient: QueryClient, id: string): void {
+  pinObjectReadError(queryClient, id, missingReadError())
 }
 
 /** Pin a 404/410 read failure so background refetches stop (deleted or missing). */

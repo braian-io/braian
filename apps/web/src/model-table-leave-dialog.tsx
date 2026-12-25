@@ -10,12 +10,20 @@ import {
   subscribeModelTableDraft,
 } from './model-table-draft'
 
+function leaveErrorText(reason: unknown) {
+  if (reason instanceof Error && reason.message.trim()) return reason.message
+  return copy.discardDraftFailed
+}
+
 export function ModelTableLeaveDialog() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => subscribeModelTableDraft(() => {
-    setOpen(modelTableLeaveRequest() != null)
+    const next = modelTableLeaveRequest() != null
+    setOpen(next)
+    if (!next) setError('')
   }), [])
 
   return (
@@ -23,6 +31,9 @@ export function ModelTableLeaveDialog() {
       <DialogContent className="model-table-leave" data-testid="model-table-leave-dialog">
         <DialogTitle>{copy.unsavedTableTitle}</DialogTitle>
         <DialogDescription>{copy.unsavedTableDescription}</DialogDescription>
+        {error ? (
+          <p className="error" role="alert" data-testid="model-table-leave-error">{error}</p>
+        ) : null}
         <div className="dialog-actions">
           <Button
             type="button"
@@ -32,7 +43,11 @@ export function ModelTableLeaveDialog() {
             autoFocus
             onClick={() => {
               setBusy(true)
+              setError('')
               void confirmModelTableLeaveDiscard()
+                .catch((reason: unknown) => {
+                  setError(leaveErrorText(reason))
+                })
                 .finally(() => {
                   setBusy(false)
                   setOpen(modelTableLeaveRequest() != null)

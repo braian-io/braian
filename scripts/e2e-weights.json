@@ -173,5 +173,6 @@
   "e2e/ui-language.spec.ts": 11,
   "e2e/channels.spec.ts": 90,
   "e2e/activity.spec.ts": 60,
+  "e2e/track-b-agent-local-time.spec.ts": 20,
   "e2e/row60-shared-views.spec.ts": 40
 }

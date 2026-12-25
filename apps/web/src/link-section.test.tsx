@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from './api'
 import { copy } from './i18n'
-import { LinkSections } from './link-section'
+import { LinkSections, linkPeerLabel } from './link-section'
 
 const defs = {
   types: [
@@ -86,7 +86,21 @@ afterEach(() => {
   cleanup()
 })
 
+describe('linkPeerLabel', () => {
+  it('shows the peer name with its key and falls back to the key', () => {
+    expect(linkPeerLabel({ peer_key: 'TA-1', peer_name: 'Trail mix' })).toBe('Trail mix · TA-1')
+    expect(linkPeerLabel({ peer_key: 'TA-1' })).toBe('TA-1')
+    expect(linkPeerLabel({ peer_key: 'TA-1', peer_name: 'TA-1' })).toBe('TA-1')
+    expect(linkPeerLabel({ peer_key: 'TA-1', peer_name: '  ' })).toBe('TA-1')
+  })
+})
+
 describe('LinkSections removal', () => {
+  it('shows the linked object name on the row', () => {
+    renderLinks(link())
+    expect(screen.getByTestId('link-open-peer').textContent).toBe('Mature cheddar · ART-2')
+  })
+
   it('removes a link without values without a success notice', async () => {
     renderLinks(link({ sort_order: '3' }))
 

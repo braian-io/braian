@@ -14,6 +14,7 @@ import { writeErrorMessage } from './write-error'
 type LinkEditItem = {
   id: string
   peer_key: string
+  peer_name?: string
   version?: number
   sort_order?: string | number | null
   values?: Json
@@ -162,7 +163,7 @@ export function LinkEditDialog({
       >
         <div className="create-head">
           <DialogTitle>{copy.editLink}</DialogTitle>
-          <p className="link-type-line" data-testid="link-edit-peer">{link.peer_key}</p>
+          <p className="link-type-line" data-testid="link-edit-peer">{link.peer_name?.trim() && link.peer_name.trim() !== link.peer_key ? `${link.peer_name.trim()} · ${link.peer_key}` : (link.peer_name?.trim() || link.peer_key)}</p>
         </div>
         <form className="create-form" onSubmit={(event) => { event.preventDefault(); save() }}>
           <LinkAttributeFields

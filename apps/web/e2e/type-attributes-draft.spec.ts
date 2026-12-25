@@ -831,5 +831,114 @@ import { openSignedIn } from './session'
       await again.getByTestId('quick-filter').fill(key)
       await expect(again.locator(`[data-key="${key}"]`)).toBeVisible()
     })
+
+    test('discard failure keeps the leave dialog open with an error', async ({ page }) => {
+      test.setTimeout(180_000)
+      const key = `row391_${Date.now().toString().slice(-6)}`
+      await login(page)
+      const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
+        data: {
+          steps: [
+            { op: 'create_attribute', key, label: `Row 391 ${key}`, kind: 'text' },
+            { op: 'attach_attribute', attribute: key, type_key: 'product' },
+          ],
+        },
+      })
+      expect(staged.ok(), await staged.text()).toBeTruthy()
+      const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
+      expect(saved.ok(), await saved.text()).toBeTruthy()
+
+      const table = await openTypeAttributes(page, 'product')
+      await table.getByTestId('quick-filter').fill(key)
+      await table.getByTestId(`attr-menu-${key}`).click()
+      await page.getByRole('menuitem', { name: 'Delete attribute everywhere…' }).click()
+      const review = page.getByTestId('review-dialog')
+      await expect(review).toBeVisible()
+      await review.getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.getByTestId('unsaved-changes')).toBeVisible()
+
+      await page.route('**/model/draft', async (route) => {
+        if (route.request().method() === 'DELETE') {
+          await route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ detail: 'Could not discard the draft' }),
+          })
+          return
+        }
+        await route.continue()
+      })
+
+      await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+      const leave = page.getByTestId('model-table-leave-dialog')
+      await expect(leave).toBeVisible()
+      await leave.getByTestId('model-table-leave-discard').click()
+      await expect(leave).toBeVisible()
+      await expect(page.getByTestId('model-table-leave-error')).toBeVisible()
+      await expect(page.getByTestId('unsaved-changes')).toBeVisible()
+
+      await page.unroute('**/model/draft')
+      await leave.getByTestId('model-table-leave-discard').click()
+      await expect(leave).toHaveCount(0)
+    })
+  })
+
+  test.describe('type attributes header after staged delete (backlog 408)', () => {
+    test('column headers stay above the first rows after a staged delete and discard', async ({ page }) => {
+      test.setTimeout(180_000)
+      const key = `row408_${Date.now().toString().slice(-6)}`
+      await login(page)
+      const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', {
+        data: {
+          steps: [
+            { op: 'create_attribute', key, label: `Row 408 ${key}`, kind: 'text' },
+            { op: 'attach_attribute', attribute: key, type_key: 'product' },
+          ],
+        },
+      })
+      expect(staged.ok(), await staged.text()).toBeTruthy()
+      const saved = await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} })
+      expect(saved.ok(), await saved.text()).toBeTruthy()
+
+      const table = await openTypeAttributes(page, 'product')
+      await table.getByTestId('quick-filter').fill('')
+      await table.getByTestId(`attr-menu-${key}`).click()
+      await page.getByRole('menuitem', { name: 'Delete attribute everywhere…' }).click()
+      const review = page.getByTestId('review-dialog')
+      await expect(review).toBeVisible()
+      await review.getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.getByTestId('unsaved-changes')).toBeVisible()
+
+      const assertHeaderClear = async () => {
+        const grid = table.locator('.standard-grid')
+        await grid.evaluate((node) => {
+          node.scrollTop = 0
+          node.scrollLeft = 0
+        })
+        const head = table.locator('.standard-grid-head')
+        const firstRow = table.locator('.standard-grid-row').first()
+        await expect(head).toBeVisible()
+        await expect(firstRow).toBeVisible()
+        const overlap = await table.evaluate((root) => {
+          const scroller = root.querySelector('.standard-grid') as HTMLElement | null
+          const header = root.querySelector('.standard-grid-head') as HTMLElement | null
+          const row = root.querySelector('.standard-grid-row') as HTMLElement | null
+          if (!scroller || !header || !row) return { ok: false, headerBottom: 0, rowTop: 0 }
+          const headerBox = header.getBoundingClientRect()
+          const rowBox = row.getBoundingClientRect()
+          return {
+            ok: rowBox.top >= headerBox.bottom - 1,
+            headerBottom: headerBox.bottom,
+            rowTop: rowBox.top,
+          }
+        })
+        expect(overlap.ok, `header bottom ${overlap.headerBottom} row top ${overlap.rowTop}`).toBe(true)
+      }
+
+      await assertHeaderClear()
+      await page.getByTestId('unsaved-changes').getByRole('button', { name: 'Discard draft' }).click()
+      await expect(page.getByTestId('unsaved-changes')).toHaveCount(0)
+      await assertHeaderClear()
+    })
   })
 }

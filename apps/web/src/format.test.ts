@@ -16,6 +16,12 @@ describe('format', () => {
     expect(formatTimestamp(new Date(2026, 0, 2, 3, 4))).toBe('2026-01-02 03:04')
   })
 
+  it('prints an ISO timestamp in the requested time zone', () => {
+    expect(formatTimestamp('2026-06-15T18:30:00Z', 'UTC')).toBe('2026-06-15 18:30')
+    expect(formatTimestamp('2026-06-15T18:30:00Z', 'Europe/Stockholm')).toBe('2026-06-15 20:30')
+    expect(formatTimestamp('2026-06-15T18:30:00Z', 'America/New_York')).toBe('2026-06-15 14:30')
+  })
+
   it('prints a measure with an English decimal and the entered unit', () => {
     expect(formatMeasure('500', 'g')).toBe('500 g')
     expect(formatMeasure('1500.5', 'kg')).toBe('1,500.5 kg')

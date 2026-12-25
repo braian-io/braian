@@ -206,6 +206,7 @@ const specs = [
   'e2e/ui-language.spec.ts',
   'e2e/channels.spec.ts',
   'e2e/activity.spec.ts',
+  'e2e/track-b-agent-local-time.spec.ts',
   'e2e/row60-shared-views.spec.ts',
 ]
 

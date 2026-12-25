@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { agentLiveConnected, agentListPollMs, subscribeAgentLiveConnected } from './agent-poll'
 import { agentRunSearchHaystack, agentStatusLabel, agentStatusTone, listAgentRuns, requestOpenAgent, sortAgentRuns, type AgentRunSummary } from './agent-runs'
@@ -25,6 +25,10 @@ function agentTableStatus(status: string, label: string) {
 
 export function AgentsTable() {
   const [filter, setFilter] = useState('')
+  const [clock, setClock] = useState(0)
+  useEffect(() => {
+    setClock(1)
+  }, [])
   const live = useSyncExternalStore(subscribeAgentLiveConnected, agentLiveConnected, () => true)
   const list = useQuery({
     queryKey: ['agent-runs'],
@@ -37,7 +41,7 @@ export function AgentsTable() {
     name: run.title,
     status: agentStatusLabel(run.status),
     proposals: String(run.proposal_count ?? 0),
-    updated: formatTimestamp(run.updated_at),
+    updated: clock ? formatTimestamp(run.updated_at) : '',
     run,
   }))
   const columns: Array<StandardColumn<AgentTableRow>> = [
