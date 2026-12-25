@@ -1,4 +1,5 @@
 import { copy, type MessageKey } from './i18n'
+import { localStorageOrNull } from './lib/storage'
 
 const storageKey = 'braian.shortcut.tips'
 
@@ -59,9 +60,4 @@ export function markShortcutUsed(id: string, storage: Storage | null = localStor
 export function announce(message: string) {
   const node = document.getElementById('braian-live')
   if (node) node.textContent = message
-}
-
-function localStorageOrNull() {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
 }

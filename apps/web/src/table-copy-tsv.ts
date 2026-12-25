@@ -1,4 +1,5 @@
 import { registerCommandRunner } from './command-registry'
+import { uniqueNonEmpty } from './lib/unique'
 import type { Json } from './api'
 import { attributeByKey } from './index-fields'
 import { isHopPath } from './column-prefs'
@@ -15,7 +16,7 @@ let commandRegistered = false
 
 /** Dispatch so the matching object table builds TSV (workspace may host several tables). */
 export function requestTableCopyText(viewId: string, ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   if (!viewId || unique.length === 0 || typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<TableCopyRequest>(REQUEST_TABLE_COPY, {
     detail: { viewId, ids: unique },

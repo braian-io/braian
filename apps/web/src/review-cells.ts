@@ -1,4 +1,4 @@
-import { textValue, type Json } from './api'
+import { jsonRecord, textValue, type Json } from './api'
 
 /** Create, update, or delete. Originals come from the base snapshot, never a later object. */
 export type ReviewOp = 'create' | 'update' | 'delete'
@@ -19,11 +19,6 @@ export function reviewOperation(row: { object_id?: unknown; patch?: unknown }): 
   if (patch.op === 'delete' || patch.delete === true) return 'delete'
   if (!row.object_id) return 'create'
   return 'update'
-}
-
-function asRecord(value: unknown): Json | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  return value as Json
 }
 
 export function cellId(attribute: string, language?: string): string {
@@ -50,7 +45,7 @@ export function reviewCells(input: {
 }): ReviewCell[] {
   void input.liveValues
   const op = reviewOperation({ object_id: input.objectId, patch: input.patch })
-  const patch = asRecord(input.patch) ?? {}
+  const patch = jsonRecord(input.patch) ?? {}
   if (op === 'delete') {
     return [{
       id: '$delete',
@@ -62,13 +57,13 @@ export function reviewCells(input: {
       proposed: null,
     }]
   }
-  const proposed = asRecord(patch.values) ?? {}
+  const proposed = jsonRecord(patch.values) ?? {}
   const base = input.baseValues ?? null
   const cells: ReviewCell[] = []
   for (const [attribute, after] of Object.entries(proposed)) {
     const before = base ? base[attribute] : undefined
-    const afterMap = asRecord(after)
-    const beforeMap = asRecord(before)
+    const afterMap = jsonRecord(after)
+    const beforeMap = jsonRecord(before)
     if (afterMap && (beforeMap || before == null)) {
       for (const [language, languageValue] of Object.entries(afterMap)) {
         const original = beforeMap ? beforeMap[language] : undefined
@@ -131,7 +126,7 @@ export function indexProposalCells(proposals: Json[]): Map<string, IndexedPropos
       if (!objectId) continue
       const cells = reviewCells({
         patch: row.patch,
-        baseValues: asRecord(row.base_values),
+        baseValues: jsonRecord(row.base_values),
         liveValues: null,
         objectId,
       })
@@ -152,7 +147,7 @@ export function indexProposalCells(proposals: Json[]): Map<string, IndexedPropos
           id: '$delete',
           attribute: '$delete',
           op: 'delete',
-          originalKnown: asRecord(row.base_values) != null,
+          originalKnown: jsonRecord(row.base_values) != null,
           originalText: '',
           proposedText: '',
           proposed: null,

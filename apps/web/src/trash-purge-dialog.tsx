@@ -39,7 +39,7 @@ function PurgeActions({
   onConfirm: () => void
 }) {
   return (
-    <div className="row" style={{ justifyContent: 'flex-end', gap: '0.5rem' }}>
+    <div className="dialog-actions">
       <Button type="button" variant="default" disabled={busy} onClick={onClose}>
         {copy.cancel}
       </Button>

@@ -306,6 +306,7 @@ function SelectionDraftDetail({
               aria-invalid={queryError ? true : undefined}
               aria-describedby={queryError ? 'selection-query-error' : undefined}
               placeholder={copy.filterQueryExample}
+              title={copy.filterQueryHint}
               onChange={(event) => {
                 setQueryError('')
                 updateSelectionDraft({ query: event.target.value })
@@ -313,9 +314,7 @@ function SelectionDraftDetail({
             />
             {queryError ? (
               <p id="selection-query-error" className="error" role="alert" data-testid="selection-query-error">{queryError}</p>
-            ) : (
-              <small>{copy.filterQueryHint}</small>
-            )}
+            ) : null}
           </label>
           <label className="model-field">
             <span>{copy.selectionSearch}</span>
@@ -324,9 +323,9 @@ function SelectionDraftDetail({
               value={draft.q}
               aria-label={copy.selectionSearch}
               placeholder={copy.selectionSearchExample}
+              title={copy.selectionSearchHint}
               onChange={(event) => updateSelectionDraft({ q: event.target.value })}
             />
-            <small>{copy.selectionSearchHint}</small>
           </label>
           </>
         ) : null}
@@ -585,7 +584,7 @@ export function AssortmentList({ session }: { session: SelectionSession }) {
   return (
     <div className="assortment-list" data-testid="assortment-list">
       <div className="toolbar">
-        <Button type="button" data-testid="new-selection-button" onClick={() => startAndShow(session, setOpenId)}>
+        <Button type="button" variant="primary" data-testid="new-selection-button" onClick={() => startAndShow(session, setOpenId)}>
           {copy.newSelection}
         </Button>
       </div>
@@ -594,7 +593,9 @@ export function AssortmentList({ session }: { session: SelectionSession }) {
         defs={defs.data}
         onSaved={(item) => setOpenId(String(item.id ?? ''))}
       />
-      {items.length === 0 ? <p className="hint">{copy.noAssortments}</p> : null}
+      {items.length === 0 && !draft ? (
+        <p className="hint">{copy.noAssortments}</p>
+      ) : null}
       {memberError.message && items.some((item) => String(item.id) === memberError.selectionId) ? (
         <p className="error" data-testid="selection-member-error" role="alert">{memberError.message}</p>
       ) : null}

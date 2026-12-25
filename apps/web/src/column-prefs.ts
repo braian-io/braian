@@ -1,4 +1,4 @@
-import { api, freeObject, keepaliveJsonPut } from './api'
+import { api, freeObject, jsonRecord, keepaliveJsonPut } from './api'
 import { LAYOUT_ENVIRONMENT } from './workspace-doc'
 import type { AppliedQualifier } from './fields/qualifiers'
 import { columnIdOf, defaultColumnIdsForType, isUnitDisplaySibling, parseColumnId } from './fields/columns'
@@ -29,10 +29,6 @@ export type ColumnPrefsResponse = {
 }
 
 const BUILTIN_PATH: Record<string, string> = { key: 'number' }
-
-function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
-}
 
 function defaultRank(key: string, systemColumns: SystemViewColumn[]): number | undefined {
   if (key === 'number' || key === 'key') return 0
@@ -75,7 +71,7 @@ export function prefsToOrderHidden(
   typeKey = '',
   defs?: DefsJson,
 ): { order: string[]; hidden: string[] } | null {
-  const document = record(response?.document)
+  const document = jsonRecord(response?.document)
   if (!document) return null
   const version = Number(document.version ?? 0)
   if (version !== 2) {
@@ -90,7 +86,7 @@ export function prefsToOrderHidden(
   const order: string[] = []
   const hidden: string[] = []
   for (const value of columns) {
-    const column = record(value) as ColumnPref | null
+    const column = jsonRecord(value) as ColumnPref | null
     if (!column) continue
     const path = String(column.path ?? '')
     if (!path || column.stale === true || stale.has(path)) continue
@@ -187,7 +183,7 @@ export function deleteColumnPrefs(viewId: string) {
 
 /** A v2 document with at least one column is a personal override worth resetting. */
 export function columnPrefsHasOverride(response: ColumnPrefsResponse | null | undefined): boolean {
-  const document = record(response?.document)
+  const document = jsonRecord(response?.document)
   if (!document || Number(document.version ?? 0) !== 2) return false
   return Array.isArray(document.columns) && document.columns.length > 0
 }
@@ -195,14 +191,4 @@ export function columnPrefsHasOverride(response: ColumnPrefsResponse | null | un
 export function isHopPath(pathOrId: string) {
   const path = parseColumnId(pathOrId).path
   return path.includes('>')
-}
-
-export function pathHead(path: string) {
-  const first = path.split('>')[0] ?? path
-  return first.split('.')[0]?.split('@')[0] ?? first
-}
-
-/** API path for pathValues (strip column-id qualifier suffix). */
-export function apiPathOf(columnId: string): string {
-  return parseColumnId(columnId).path
 }

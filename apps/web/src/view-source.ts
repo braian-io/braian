@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { catalogOverrideDiffers, viewCatalogOverrideRef, type CatalogRef } from './catalog-ref'
 import { copy } from './i18n'
+import { uniqueNonEmpty, uniqueStrings } from './lib/unique'
 import { typeOfView, type TypeName } from './type-labels'
 
 export type PeerSelection = 'row' | 'node'
@@ -122,7 +123,7 @@ export function applyPeerSource(
 ): Json {
   const base = stripSourceLock(state)
   const ids = selection === 'row'
-    ? [...new Set((objectIds ?? []).map(String).filter(Boolean))]
+    ? uniqueNonEmpty((objectIds ?? []).map(String))
     : []
   return {
     ...base,
@@ -286,7 +287,7 @@ export function groupSubtreeTokens(structureKey: string, groupKey: string, defs?
 
 /** One Typesense `groups` clause. Several tokens match any of them. */
 export function groupsClause(tokens: string[]): string {
-  const unique = [...new Set(tokens.filter(Boolean))]
+  const unique = uniqueNonEmpty(tokens)
   if (unique.length === 0) return ''
   if (unique.length === 1) return `groups:=${unique[0]}`
   return `groups:=[${unique.map((token) => `\`${token}\``).join(',')}]`
@@ -335,7 +336,7 @@ function linkEdges(sourceTypeId: string, defs: Json | undefined): LinkEdge[] {
  * Link types are not records and are never offered as a source (#153).
  */
 export function linkedTypeIds(sourceTypeId: string, defs: Json | undefined): string[] {
-  return [...new Set(linkEdges(sourceTypeId, defs).map((edge) => edge.typeId))]
+  return uniqueStrings(linkEdges(sourceTypeId, defs).map((edge) => edge.typeId))
 }
 
 /** Link type keys and the target type each one reaches from the source type. */

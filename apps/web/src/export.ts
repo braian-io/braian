@@ -1,5 +1,6 @@
 import { ApiError, api, client, type Schemas } from './api'
 import { copy } from './i18n'
+import { messageFromErrorBody } from './write-error'
 
 export type ExportColumnInput = { id: string; header: string }
 
@@ -59,9 +60,7 @@ export async function runExport(body: ExportRequest): Promise<Blob> {
   const result = await client.POST('/v1/export', { body, parseAs: 'blob' })
   if (!result.response.ok) {
     const body = result.error
-    const detail = body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string'
-      ? body.detail
-      : result.response.statusText
+    const detail = messageFromErrorBody(body) || result.response.statusText
     throw new ApiError(result.response.status, detail, body ?? null)
   }
   const type = result.response.headers.get('content-type') ?? ''
