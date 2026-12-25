@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { agentListPollMs } from './agent-poll'
 import { toast } from 'sonner'
 import { Button } from './components/ui/button'
 import { copy } from './i18n'
@@ -60,11 +61,23 @@ export function AgentPresence({ enabled, onReview }: AgentPresenceProps) {
   const previous = useRef<AgentRunSummary[] | null>(null)
   const onReviewRef = useRef(onReview)
   onReviewRef.current = onReview
+  const queryClient = useQueryClient()
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
+  useEffect(() => {
+    const onVisibility = () => {
+      const next = document.hidden
+      setHidden(next)
+      if (!next) void queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [queryClient])
   const runs = useQuery({
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
     enabled,
-    refetchInterval: enabled ? 1000 : false,
+    refetchInterval: (query) => (enabled ? agentListPollMs(query.state.data, hidden) : false),
+    refetchIntervalInBackground: false,
   })
   useEffect(() => {
     const onNotice = (event: Event) => {

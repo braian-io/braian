@@ -997,6 +997,7 @@ export const en = {
   writeFailed: 'The write failed',
   networkError: 'Network error',
   agentRunSaveFailed: 'The agent run could not be saved.',
+  agentRunLoadFailed: 'The agent run could not be loaded.',
   modelReviewSubtitle: 'Proposal · review before it is saved',
   modelAddAttribute: 'Add attribute {attribute} to {type}',
   modelRemoveAttribute: 'Remove attribute {attribute} from {type}',
