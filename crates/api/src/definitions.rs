@@ -95,8 +95,8 @@ pub async fn post_attribute(
     Json(mut body): Json<Value>,
 ) -> Result<Response, Problem> {
     ensure_id(&mut body);
-    let attribute: Attribute =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let attribute: Attribute = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -181,8 +181,8 @@ pub async fn put_attribute(
         .or_else(|| Uuid::parse_str(&id).ok().map(AttributeId::from_uuid))
         .ok_or_else(|| missing("attribute", &id))?;
     body["id"] = serde_json::json!(attribute_id);
-    let attribute: Attribute =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let attribute: Attribute = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -258,8 +258,8 @@ pub async fn post_type(
     Json(mut body): Json<Value>,
 ) -> Result<Response, Problem> {
     ensure_id(&mut body);
-    let object_type: ObjectType =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let object_type: ObjectType = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -325,8 +325,8 @@ pub async fn put_type(
         .or_else(|| Uuid::parse_str(&id).ok().map(TypeId::from_uuid))
         .ok_or_else(|| missing("type", &id))?;
     body["id"] = serde_json::json!(type_id);
-    let object_type: ObjectType =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let object_type: ObjectType = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -390,8 +390,8 @@ pub async fn post_structure(
     Json(mut body): Json<Value>,
 ) -> Result<Response, Problem> {
     ensure_id(&mut body);
-    let structure: Structure =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let structure: Structure = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -460,8 +460,8 @@ pub async fn put_structure(
         .or_else(|| Uuid::parse_str(&id).ok().map(StructureId::from_uuid))
         .ok_or_else(|| missing("structure", &id))?;
     body["id"] = serde_json::json!(structure_id);
-    let structure: Structure =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let structure: Structure = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -525,8 +525,8 @@ pub async fn post_unit_family(
     Json(mut body): Json<Value>,
 ) -> Result<Response, Problem> {
     ensure_id(&mut body);
-    let family: UnitFamily =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let family: UnitFamily = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -592,8 +592,8 @@ pub async fn put_unit_family(
         .or_else(|| Uuid::parse_str(&id).ok().map(UnitFamilyId::from_uuid))
         .ok_or_else(|| missing("unit family", &id))?;
     body["id"] = serde_json::json!(family_id);
-    let family: UnitFamily =
-        serde_json::from_value(body).map_err(|error| bad_body(error.to_string()))?;
+    let family: UnitFamily = serde_json::from_value(body)
+        .map_err(|error| crate::problem::bad_body(error.to_string()))?;
     let saved = commit_model_change(
         &state,
         &identity,
@@ -786,10 +786,6 @@ fn missing(kind: &str, id: &str) -> Problem {
         "not_found",
         format!("unknown {kind} {id}"),
     )
-}
-
-fn bad_body(detail: String) -> Problem {
-    Problem::new(StatusCode::BAD_REQUEST, "bad_body", detail)
 }
 
 fn wants_yaml(headers: &HeaderMap) -> bool {

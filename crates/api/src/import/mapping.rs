@@ -42,8 +42,6 @@ pub struct Target {
 pub struct HeaderInput {
     pub index: usize,
     pub raw: String,
-    #[allow(dead_code)]
-    pub name: String,
     pub empty_ratio: f64,
     pub samples: Vec<String>,
 }
@@ -63,7 +61,6 @@ impl HeaderInput {
                 Self {
                     index: header.index,
                     raw: header.raw.clone(),
-                    name: header.name.clone(),
                     empty_ratio: header.empty_ratio,
                     samples,
                 }
@@ -143,7 +140,6 @@ pub fn targets_for(defs: &DefinitionSet, type_key: &str) -> Vec<Target> {
             provenance.push((
                 *id,
                 Provenance::Type {
-                    type_key: object_type.key.clone(),
                     type_label: object_type.singular_label("en"),
                 },
             ));
@@ -207,15 +203,8 @@ pub fn targets_for(defs: &DefinitionSet, type_key: &str) -> Vec<Target> {
 }
 
 enum Provenance {
-    Type {
-        #[allow(dead_code)]
-        type_key: String,
-        type_label: String,
-    },
-    Group {
-        structure: String,
-        group: String,
-    },
+    Type { type_label: String },
+    Group { structure: String, group: String },
 }
 
 fn push_link_targets(
@@ -278,9 +267,7 @@ fn attribute_targets(
     let kind = kind_name(&attribute.kind);
     let unit = unit_of(defs, attribute);
     let (id_prefix, source_label) = match source {
-        Provenance::Type { type_label, .. } => {
-            (format!("type:{}", attribute.key), type_label.clone())
-        }
+        Provenance::Type { type_label } => (format!("type:{}", attribute.key), type_label.clone()),
         Provenance::Group { structure, group } => (
             format!("group:{structure}/{group}:{}", attribute.key),
             format!("{structure} / {group}"),
@@ -1847,7 +1834,6 @@ mod tests {
         HeaderInput {
             index,
             raw: raw.into(),
-            name: normalize_header(raw),
             empty_ratio: 0.0,
             samples: samples.iter().map(|cell| (*cell).to_owned()).collect(),
         }
