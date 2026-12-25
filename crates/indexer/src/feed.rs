@@ -129,6 +129,7 @@ fn change_event(event: LogEvent) -> ChangeEvent {
         batch_id: event.batch_id,
         kind: event.kind,
         at: event.at.to_rfc3339(),
+        catalog_id: Some(event.catalog_id),
     }
 }
 

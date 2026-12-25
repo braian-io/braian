@@ -198,6 +198,34 @@ async fn a_commit_on_another_connection_wakes_the_listener() {
     assert_eq!(rows.iter().map(|row| row.seq).collect::<Vec<_>>(), seqs);
 }
 
+#[tokio::test]
+async fn changes_after_carries_the_catalog_that_wrote_the_row() {
+    let db = TestDb::create().await;
+    let store = db.store();
+    let who = principal(store).await;
+    let defs = braian_synth::definitions(braian_synth::Tier::Light, 5);
+    store.put_definitions(&who, &defs).await.unwrap();
+    let catalog = store
+        .create_catalog(
+            &who,
+            braian_store::CatalogId::new(),
+            "webshop",
+            "Webshop",
+            "item",
+            true,
+        )
+        .await
+        .unwrap();
+    let cursor = store.safe_change_seq().await.unwrap();
+    append_changes(store, &who, &ids(1)).await.unwrap();
+    let source = store.with_catalog(catalog.id);
+    append_changes(&source, &who, &ids(1)).await.unwrap();
+    let rows = store.changes_after(cursor, 10).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].catalog_id, store.catalog_id().as_uuid());
+    assert_eq!(rows[1].catalog_id, catalog.id.as_uuid());
+}
+
 /// A lower seq is still open. The higher seq has committed. Neither lane, nor
 /// the live tail, may move past the open seq.
 async fn assert_open_seq_blocks(store: &Store, cursor: i64) {

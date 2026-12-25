@@ -5181,6 +5181,9 @@ async fn apply_assortment_row(
             claim,
         )
         .await?;
+        if receipt.is_some() {
+            state.invalidate_webhooks().await;
+        }
         return Ok(receipt.map(|receipt| receipt.last_seq));
     }
     let name = patch
@@ -7886,7 +7889,13 @@ pub async fn deliver_webhooks(
     limit: &tokio::sync::Semaphore,
     body: &Value,
 ) {
-    let hooks = cache.get_or_load(store).await;
+    let hooks = match cache.get_or_load(store).await {
+        Ok(hooks) => hooks,
+        Err(error) => {
+            tracing::warn!(%error, "could not load webhooks");
+            return;
+        }
+    };
     if hooks.is_empty() {
         return;
     }

@@ -22,28 +22,69 @@ const WEBHOOK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Enabled webhook rows: id, url, secret, assortment.
 pub type EnabledWebhook = (Uuid, String, String, Option<Uuid>);
 
-/// In-memory copy of enabled webhooks. `None` means the next delivery must load.
-#[derive(Clone, Default)]
+/// In-memory copy of enabled webhooks. `hooks: None` means the next delivery must load.
+#[derive(Clone)]
 pub struct WebhookCache {
-    inner: Arc<RwLock<Option<Vec<EnabledWebhook>>>>,
+    inner: Arc<RwLock<WebhookCacheInner>>,
+}
+
+#[derive(Default)]
+struct WebhookCacheInner {
+    hooks: Option<Vec<EnabledWebhook>>,
+    generation: u64,
+}
+
+impl Default for WebhookCache {
+    fn default() -> Self {
+        Self {
+            inner: Arc::new(RwLock::new(WebhookCacheInner::default())),
+        }
+    }
 }
 
 impl WebhookCache {
-    pub async fn get_or_load(&self, store: &braian_store::Store) -> Vec<EnabledWebhook> {
-        if let Some(cached) = self.inner.read().await.clone() {
-            return cached;
+    pub async fn get_or_load(
+        &self,
+        store: &braian_store::Store,
+    ) -> Result<Vec<EnabledWebhook>, braian_store::Error> {
+        let generation = {
+            let guard = self.inner.read().await;
+            if let Some(cached) = guard.hooks.clone() {
+                return Ok(cached);
+            }
+            guard.generation
+        };
+        let loaded = store.enabled_webhooks().await?;
+        let mut guard = self.inner.write().await;
+        // A concurrent invalidate must win: do not write a load that started
+        // before that invalidation.
+        if guard.generation == generation && guard.hooks.is_none() {
+            guard.hooks = Some(loaded.clone());
         }
-        let loaded = store.enabled_webhooks().await.unwrap_or_default();
-        *self.inner.write().await = Some(loaded.clone());
-        loaded
+        Ok(loaded)
     }
 
     pub async fn invalidate(&self) {
-        *self.inner.write().await = None;
+        let mut guard = self.inner.write().await;
+        guard.hooks = None;
+        guard.generation = guard.generation.wrapping_add(1);
     }
 
     pub async fn snapshot(&self) -> Option<Vec<EnabledWebhook>> {
-        self.inner.read().await.clone()
+        self.inner.read().await.hooks.clone()
+    }
+
+    #[cfg(test)]
+    async fn generation(&self) -> u64 {
+        self.inner.read().await.generation
+    }
+
+    #[cfg(test)]
+    async fn fill_if_generation(&self, generation: u64, hooks: Vec<EnabledWebhook>) {
+        let mut guard = self.inner.write().await;
+        if guard.generation == generation && guard.hooks.is_none() {
+            guard.hooks = Some(hooks);
+        }
     }
 }
 
@@ -275,6 +316,8 @@ impl AppState {
                 return;
             }
         }
+        // Stamp the process catalog only when the event omitted the field.
+        // An explicit null stays unknown so the UI can refresh every catalog.
         if body.get("catalog_id").is_none()
             && let Some(object) = body.as_object_mut()
         {
@@ -343,8 +386,9 @@ impl ModelCache {
 
 #[cfg(test)]
 mod tests {
-    use super::{BulkFold, SeqSeen, fold_live};
+    use super::{BulkFold, SeqSeen, WebhookCache, fold_live};
     use serde_json::json;
+    use uuid::Uuid;
 
     #[test]
     fn seq_seen_forgets_the_oldest_seq_and_keeps_the_rest() {
@@ -387,5 +431,43 @@ mod tests {
         assert_eq!(summary[0]["count"], 200);
         assert_eq!(summary[0]["from_seq"], 1);
         assert_eq!(summary[0]["to_seq"], 200);
+    }
+
+    #[tokio::test]
+    async fn a_stale_webhook_load_does_not_overwrite_an_invalidation() {
+        let cache = WebhookCache::default();
+        let started = cache.generation().await;
+        cache.invalidate().await;
+        assert_eq!(cache.generation().await, started + 1);
+        cache
+            .fill_if_generation(
+                started,
+                vec![(
+                    Uuid::nil(),
+                    "http://127.0.0.1:9/hook".into(),
+                    "secret".into(),
+                    None,
+                )],
+            )
+            .await;
+        assert!(
+            cache.snapshot().await.is_none(),
+            "a load that started before invalidate must not refill the cache"
+        );
+        cache
+            .fill_if_generation(
+                cache.generation().await,
+                vec![(
+                    Uuid::nil(),
+                    "http://127.0.0.1:9/fresh".into(),
+                    "secret".into(),
+                    None,
+                )],
+            )
+            .await;
+        assert_eq!(
+            cache.snapshot().await.unwrap()[0].1,
+            "http://127.0.0.1:9/fresh"
+        );
     }
 }

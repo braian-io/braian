@@ -1564,6 +1564,7 @@ async fn index_objects_in(
         batch_id: Uuid::nil(),
         kind: "interactive".into(),
         at: String::new(),
+        catalog_id: None,
     }));
     let stored = store.get_objects(&unique).await?;
     let mut pending = HashMap::new();
@@ -1578,6 +1579,7 @@ async fn index_objects_in(
                 batch_id: Uuid::nil(),
                 kind: "interactive".into(),
                 at: String::new(),
+                catalog_id: None,
             },
         );
     }
@@ -1664,6 +1666,7 @@ mod tests {
             batch_id: Uuid::nil(),
             kind: kind.into(),
             at: String::new(),
+            catalog_id: None,
         }
     }
 

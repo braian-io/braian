@@ -608,6 +608,9 @@ pub(crate) async fn commit_steps(
                     }
                 }
                 state.models.invalidate().await;
+                if !purge.delete_types.is_empty() {
+                    state.invalidate_webhooks().await;
+                }
                 if draft_needs_reindex(&defs, changes) {
                     state.store.request_reindex().await.map_err(store_status)?;
                 }
