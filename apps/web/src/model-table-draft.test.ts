@@ -108,6 +108,22 @@ describe('model table draft guard', () => {
     expect(getModelSelection()).toEqual({ kind: 'type', typeKey: 'article' })
   })
 
+  it('keeps the leave dialog open when discard fails', async () => {
+    const action = vi.fn()
+    const discard = vi.fn(async () => {
+      throw new Error('Could not discard the draft')
+    })
+    registerModelTableDraft({
+      dirty: () => true,
+      discard,
+      review: async () => undefined,
+    })
+    tryModelTableLeave(action)
+    await expect(confirmModelTableLeaveDiscard()).rejects.toThrow('Could not discard the draft')
+    expect(action).not.toHaveBeenCalled()
+    expect(modelTableLeaveRequest()).toBeTruthy()
+  })
+
   it('runs the pending navigation after async discard re-registers the table', async () => {
     const action = vi.fn()
     let dirty = true

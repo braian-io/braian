@@ -844,6 +844,11 @@ function CreateDialog({ kind, onClose }: { kind: DialogKind; onClose: () => void
   }, [kind, fromType, toType, entities])
   const title = kind === 'link' ? copy.newLinkType : kind === 'type' ? copy.newType : kind === 'list' ? copy.newValueList : kind === 'family' ? copy.newUnitFamily : copy.newTree
   const saving = useRef(false)
+  const cancelled = useRef(false)
+  const close = () => {
+    cancelled.current = true
+    onClose()
+  }
   const submit = () => {
     if (saving.current) return
     const name = label.trim()
@@ -887,7 +892,23 @@ function CreateDialog({ kind, onClose }: { kind: DialogKind; onClose: () => void
               units: [{ code: extra.trim() || key, factor: '1' }],
             })
           : stageModel('model.create_structure', { key, label: name })
-    void work.then(() => onClose()).catch((reason: unknown) => {
+    void work.then(async (result) => {
+      if (cancelled.current) {
+        if (kind === 'tree') {
+          const steps = Array.isArray((result as Json | undefined)?.steps)
+            ? ((result as Json).steps as Json[])
+            : []
+          const indexes = steps
+            .map((step, index) => ({ step, index }))
+            .filter(({ step }) => step.op === 'create_structure' && String(step.key ?? '') === key)
+            .map(({ index }) => index)
+          if (indexes.length > 0) await removeDraftSteps(indexes)
+        }
+        return
+      }
+      onClose()
+    }).catch((reason: unknown) => {
+      if (cancelled.current) return
       const message = writeErrorMessage(reason)
       if (message) setError(message)
     }).finally(() => {
@@ -895,7 +916,7 @@ function CreateDialog({ kind, onClose }: { kind: DialogKind; onClose: () => void
     })
   }
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+    <Dialog open onOpenChange={(next) => { if (!next) close() }}>
       <DialogContent
         data-testid="model-dialog"
         onEscapeKeyDown={(event) => event.stopPropagation()}
@@ -982,7 +1003,7 @@ function CreateDialog({ kind, onClose }: { kind: DialogKind; onClose: () => void
           ) : null}
           {error ? <p className="error">{error}</p> : null}
           <div className="toolbar">
-            <Button type="button" variant="default" onClick={onClose}>{copy.cancel}</Button>
+            <Button type="button" variant="default" onClick={close}>{copy.cancel}</Button>
             <Button type="submit" variant="primary" data-testid="model-dialog-save">{copy.save}</Button>
           </div>
         </form>

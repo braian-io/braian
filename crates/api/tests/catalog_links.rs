@@ -341,6 +341,7 @@ async fn a_link_can_point_at_an_object_in_another_catalog() {
     assert_eq!(to_peer["peer_id"], item_id);
     assert_eq!(to_peer["peer_type"], "item");
     assert_eq!(to_peer["peer_catalog"], "widgets");
+    assert_eq!(to_peer["peer_name"], "W-1");
     assert_eq!(to_peer["id"], link_id);
 
     let (status, listed) = call(
@@ -354,6 +355,7 @@ async fn a_link_can_point_at_an_object_in_another_catalog() {
     assert_eq!(status, StatusCode::OK, "{listed}");
     assert_eq!(listed[0]["link_type"], "item_parts");
     assert_eq!(listed[0]["links"][0]["peer_catalog"], "widgets");
+    assert_eq!(listed[0]["links"][0]["peer_name"], "W-1");
 
     let other = create_object(&app, "widgets", "item", "W-2").await;
     let (status, blocked) = call(

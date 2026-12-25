@@ -181,7 +181,7 @@ function SortableGridRow({
       {...props}
       style={{
         ...props.style,
-        transform: DndCSS.Transform.toString(transform),
+        transform: transform ? DndCSS.Transform.toString(transform) : undefined,
         transition,
         opacity: isDragging ? 0.85 : undefined,
         zIndex: isDragging ? 2 : undefined,

@@ -212,10 +212,13 @@ export const en = {
   deleteObjectFailed: 'Could not delete the object',
   objectDeleted: 'This object was deleted.',
   objectDeletedHint: 'Restore it from Trash to see it here again.',
+  objectPurged: 'This object is no longer available.',
+  objectPurgedHint: 'It was permanently deleted and cannot be restored.',
   unsavedChange: 'unsaved change',
   unsavedChanges: 'unsaved changes',
   unsavedTableTitle: 'Unsaved changes',
   unsavedTableDescription: 'This table has edits that are not saved yet.',
+  discardDraftFailed: 'Could not discard the draft',
   modelTableDraftRestoreTrimmed: 'Some unsaved table edits were dropped because the model changed.',
   modelTableDraftRestoreFieldDropped(attributeKey: string, field: string) {
     return `Dropped unsaved change to ${attributeKey} (${field}) because the model changed.`

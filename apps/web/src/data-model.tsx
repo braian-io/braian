@@ -520,6 +520,15 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
   const tableDirty = () => localTableDirty() || modelDraftCountRef.current > 0
 
   const discardTableDraft = async () => {
+    if (modelDraftCountRef.current > 0) {
+      try {
+        await api.delete('/v1/model/draft')
+        await queryClient.invalidateQueries({ queryKey: ['model-draft'] })
+      } catch (reason) {
+        setMessage(errorText(reason) || copy.discardDraftFailed)
+        throw reason instanceof Error ? reason : new Error(copy.discardDraftFailed)
+      }
+    }
     draftRowsRef.current = {}
     draftPatchesRef.current = {}
     pendingDetachRef.current = new Set()
@@ -533,19 +542,15 @@ function AttributesTable({ defs, draftScope }: { defs: Json | undefined; draftSc
     if (draftScope?.userId && draftScope.workspaceId && selectionKey) {
       clearStoredModelTableDraft(draftScope.userId, draftScope.workspaceId, selectionKey)
     }
-    if (modelDraftCountRef.current > 0) {
-      try {
-        await api.delete('/v1/model/draft')
-        await queryClient.invalidateQueries({ queryKey: ['model-draft'] })
-      } catch {
-        // Leave the bar up; the user can retry from the draft host.
-      }
-    }
   }
   const discardTableDraftRef = useRef(discardTableDraft)
   discardTableDraftRef.current = discardTableDraft
   useEffect(() => {
-    const onDiscard = () => discardTableDraftRef.current()
+    const onDiscard = () => {
+      void discardTableDraftRef.current().catch((reason: unknown) => {
+        setMessage(errorText(reason) || copy.discardDraftFailed)
+      })
+    }
     window.addEventListener('braian-model-table-draft-discard', onDiscard)
     return () => window.removeEventListener('braian-model-table-draft-discard', onDiscard)
   }, [])

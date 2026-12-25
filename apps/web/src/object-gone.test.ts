@@ -4,6 +4,7 @@ import { ApiError } from './api/client'
 import {
   clearObjectGone,
   markObjectGone,
+  markObjectPurged,
   OBJECT_FETCH_MAX_RETRIES,
   OBJECT_FETCH_STALE_MS,
   isAbortedRequest,
@@ -85,6 +86,24 @@ describe('objectQueryGone', () => {
     expect(objectQueryGone(client, id)).toBe(true)
     clearObjectGone(client, id)
     expect(objectQueryGone(client, id)).toBe(false)
+  })
+})
+
+describe('markObjectPurged', () => {
+  it('pins not_found on live and trash detail reads', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const id = 'obj-purged'
+    client.setQueryData(['object', id, 'deleted'], { id, key: 'TA-1' })
+    markObjectPurged(client, id)
+    expect(client.getQueryData(['object', id, 'deleted'])).toBeUndefined()
+    const live = client.getQueryState(['object', id])
+    const trash = client.getQueryState(['object', id, 'deleted'])
+    expect(live?.status).toBe('error')
+    expect(trash?.status).toBe('error')
+    expect(objectMissing(live?.error)).toBe(true)
+    expect(objectMissing(trash?.error)).toBe(true)
+    clearObjectGone(client, id)
+    expect(client.getQueryState(['object', id, 'deleted'])).toBeUndefined()
   })
 })
 
