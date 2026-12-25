@@ -6463,6 +6463,19 @@ async fn attribute_paths_filter_and_an_agent_patch_use_the_same_path() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{denied}");
     assert_eq!(denied["code"], "invalid_path");
 
+    let (status, _, foreign_sort) = call(
+        &app,
+        "GET",
+        "/v1/search?sort=a_ffffffff_ffff_7fff_8fff_ffffffffffff:asc",
+        Some(HUMAN),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{foreign_sort}");
+    assert_eq!(foreign_sort["code"], "invalid_path");
+    assert_ne!(status, StatusCode::BAD_GATEWAY);
+
     let (status, _, created) = call(
         &app,
         "POST",

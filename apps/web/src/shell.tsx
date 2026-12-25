@@ -4092,11 +4092,12 @@ export function Login({ onDone }: { onDone: () => void }) {
 }
 
 function ViewBody({ view, session, workspace, catalogKey }: { view: View; session: Session; workspace: Workspace; catalogKey: string }) {
-  if (view.type === 'structure_tree') return <StructureTree session={session} view={view} />
+  if (view.type === 'structure_tree') return <StructureTree session={session} view={view} catalogKey={catalogKey} />
   if (view.type === 'assortment_list') return <AssortmentList session={session} />
   if (view.type === 'object_table') {
     const sourceKey = String(view.state?.type_key ?? view.state?.object_type ?? '')
-    return <ObjectTable key={`${view.id}:${sourceKey}`} session={session} view={view} workspace={workspace} />
+    const catalogOverride = String((view.state as { catalogOverride?: { catalogId?: string } } | undefined)?.catalogOverride?.catalogId ?? '')
+    return <ObjectTable key={`${view.id}:${sourceKey}:${catalogOverride}`} session={session} view={view} workspace={workspace} />
   }
   if (view.type === 'object_detail') return <ObjectDetail session={session} />
   if (view.type === 'graph') return <GraphView session={session} view={view} />
@@ -4164,16 +4165,17 @@ type TreeEntry = {
   count: number
 }
 
-export function StructureTree({ session, view }: { session: Session; view: View }) {
-  const treeCatalogKey = activeCatalog()
+export function StructureTree({ session, view, catalogKey }: { session: Session; view: View; catalogKey?: string }) {
+  const treeCatalogKey = catalogKey || activeCatalog()
   const defs = useQuery({
     queryKey: ['definitions', treeCatalogKey],
     queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/definitions')),
     enabled: Boolean(treeCatalogKey),
   })
   const counts = useQuery({
-    queryKey: ['group-counts'],
-    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),
+    queryKey: ['group-counts', treeCatalogKey],
+    queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } })),
+    enabled: Boolean(treeCatalogKey),
   })
   const [openKeys, setOpenKeys] = useState<string[]>(() => (view.state.expanded as string[] | undefined) ?? [])
   const [menu, setMenu] = useState<{ x: number; y: number; row: TreeEntry } | null>(null)
@@ -4225,9 +4227,9 @@ export function StructureTree({ session, view }: { session: Session; view: View 
         ? true
         : allowedTrees.length > 0 && (allowedTrees.includes(token) || allowedTrees.includes(String(structure.key)))
       return {
-        queryKey: ['unplaced', String(typeRow?.id ?? ''), token],
-        enabled: Boolean(typeRow?.id) && shown,
-        queryFn: () => api.get('/v1/types/{id}/unplaced', { params: { path: { id: String(typeRow?.id) }, query: { structure: token } } }),
+        queryKey: ['unplaced', treeCatalogKey, String(typeRow?.id ?? ''), token],
+        enabled: Boolean(typeRow?.id) && shown && Boolean(treeCatalogKey),
+        queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/types/{id}/unplaced', { params: { path: { id: String(typeRow?.id) }, query: { structure: token } } })),
       }
     }),
   })

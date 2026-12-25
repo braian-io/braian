@@ -18,7 +18,7 @@ import { useCatalogsQuery } from './catalog-list'
 import { CreateDialog, requireText, type CreateDialogField } from './create-dialog'
 import { createObjectFields, createObjectFieldValues } from './create-object-fields'
 import { newObjectBody } from './new-object'
-import { attributeByKey, headerSortState, indexSort, readIndexed, sortKeyForColumnId } from './index-fields'
+import { attributeByKey, headerSortState, readIndexed, sortKeyForColumnId } from './index-fields'
 import { idsForIndexRange, indexRange, pagesCovering } from './table-range'
 import { bulkSelectionReady, type RangeLoadOutcome } from './table-range-wait'
 import { coerceTableGroupBy, coerceTableSort } from './table-prefs-coerce'
@@ -1002,7 +1002,7 @@ export function ObjectTable({
     window.addEventListener(SELECTION_APPLIED_EVENT, onApply)
     return () => window.removeEventListener(SELECTION_APPLIED_EVENT, onApply)
   }, [applySavedSelection, typeKey, bound?.id])
-  const typeIdForPaths = bound?.id || (isTypeId(storedTypeToken) ? storedTypeToken : '')
+  const typeIdForPaths = bound?.id ?? ''
   const attributePaths = useQuery({
     queryKey: ['attribute-paths', catalogKey, typeIdForPaths],
     queryFn: () =>
@@ -1154,14 +1154,14 @@ export function ObjectTable({
       document.removeEventListener('visibilitychange', onHide)
     }
   }, [])
-  const sortBy = indexSort(sort, defs.data)
-  const groupField = groupBy ? indexSort(groupBy, defs.data) : groupBy
+  const sortBy = defs.data ? coerceTableSort(sort, defs.data) : ''
+  const groupField = groupBy && defs.data ? coerceTableGroupBy(groupBy, defs.data) : ''
   listQueryRef.current = { q: queryText, filter: filterBy, sort: sortBy, group: groupField, catalog: catalogKey }
   defsRef.current = defs.data
   const probe = useQuery({
     queryKey: ['objects', catalogKey, queryText, filterBy, sortBy, groupField, 1],
     queryFn: () => inCatalog(catalogKey, () => loadPage(queryText, filterBy, sortBy, groupField, 1)),
-    enabled: catalogReady && online,
+    enabled: catalogReady && online && Boolean(defs.data),
     placeholderData: (previous) => previous,
   })
   const wasOffline = useRef(false)
@@ -1195,7 +1195,7 @@ export function ObjectTable({
     queries: pages.map((page) => ({
       queryKey: ['objects', catalogKey, queryText, filterBy, sortBy, groupField, page],
       queryFn: () => inCatalog(catalogKey, () => loadPage(queryText, filterBy, sortBy, groupField, page)),
-      enabled: catalogReady,
+      enabled: catalogReady && Boolean(defs.data),
       placeholderData: (previous: Awaited<ReturnType<typeof loadPage>> | undefined) => previous,
     })),
   })

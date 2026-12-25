@@ -213,8 +213,8 @@ test('PROD-OAT search with Unplaced ranks the matching product first', async ({ 
   test.setTimeout(120_000)
   const stamp = Date.now().toString().slice(-6)
   const matchKey = `PROD-OAT-${stamp}`
-  const decoyA = `QA215-A-${stamp}`
-  const decoyB = `QA215-B-${stamp}`
+  const decoyA = `QA215NPmw9ns${stamp}A`
+  const decoyB = `QA215NPmw9ns${stamp}B`
   await login(page)
 
   const created: string[] = []
@@ -234,6 +234,8 @@ test('PROD-OAT search with Unplaced ranks the matching product first', async ({ 
     await expect(page.getByTestId('structure-tree')).toBeVisible({ timeout: 60_000 })
     await page.getByTestId('structure-tree').getByRole('treeitem', { name: /Unplaced/ }).click()
     const table = mainTable(page)
+    await table.getByTestId('quick-filter').fill('PROD-OAT')
+    await expect(table.getByTestId('object-row').filter({ hasText: /QA215NPmw9ns/ })).toHaveCount(0)
     await table.getByTestId('quick-filter').fill(matchKey)
     await expect(table.getByTestId('object-row').first()).toContainText(matchKey, { timeout: 30_000 })
     const first = ((await table.getByTestId('object-row').first().innerText()) ?? '').trim()
@@ -256,7 +258,7 @@ test('PROD-OAT search with Unplaced ranks the matching product first', async ({ 
     const placedBody = (await placed.json()) as { hits?: Array<{ document?: { key?: string }; key?: string }> }
     const placedKeys = (placedBody.hits ?? []).map((hit) => hit.document?.key ?? hit.key ?? '')
     expect(placedKeys).not.toContain('PROD-OAT')
-    expect(placedKeys.filter((key) => /QA215/.test(key) && !key.includes(stamp))).toEqual([])
+    expect(placedKeys.filter((key) => /QA215/.test(key))).toEqual([])
 
     const ranked = await page.request.get(
       '/v1/catalogs/product/search?q=PROD-OAT&filter=' + encodeURIComponent('type_key:=product') + '&sort=a_number:asc&lang=en',

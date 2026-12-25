@@ -1190,6 +1190,8 @@ export const en = {
   activityLoadMore: 'Load more',
   activityLoadFailed: 'Could not load activity.',
   activityDeltaTo: 'to',
+  activityUpdatedField: 'Updated field',
+  activityMultipleFields: 'Multiple fields',
 } as const
 
 /** Same shape as `en`, with string leaves widened so another locale can differ. */

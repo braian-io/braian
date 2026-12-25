@@ -35,6 +35,19 @@ function searchSortKey(token: string, defs: Json | undefined): string {
   return ensureDirection(indexSort(direction ? `${key}${direction}` : key, defs))
 }
 
+const BUILTIN_SORT_FIELDS = new Set(['a_number', 'type_key', 'version', 'key', 'groups'])
+
+function sortFieldBelongsToCatalog(sort: string, defs: Json): boolean {
+  const field = sort.replace(/:asc$|:desc$/, '')
+  if (!field.startsWith('a_') || BUILTIN_SORT_FIELDS.has(field)) return true
+  const body = field.slice(2).split('__')[0] ?? ''
+  return ((defs.attributes as Json[] | undefined) ?? []).some((item) => {
+    const id = String(item.id ?? '').replaceAll('-', '_')
+    const key = String(item.key ?? '')
+    return id === body || key === body || key.replaceAll('-', '_') === body
+  })
+}
+
 /** Turn a persisted view-row sort into a Typesense-safe token, or the default. */
 export function coerceTableSort(sort: unknown, defs?: Json): string {
   if (sort !== undefined && typeof sort !== 'string') return DEFAULT_TABLE_SORT
@@ -50,7 +63,9 @@ export function coerceTableSort(sort: unknown, defs?: Json): string {
   }
 
   if (raw.startsWith('a_')) {
-    return ensureDirection(indexSort(raw, defs))
+    const indexed = ensureDirection(indexSort(raw, defs))
+    if (defs && !sortFieldBelongsToCatalog(indexed, defs)) return DEFAULT_TABLE_SORT
+    return indexed
   }
 
   // Attribute-id sorts may be stored before definitions are available in the client.
@@ -71,8 +86,9 @@ export function coerceTableGroupBy(groupBy: unknown, defs?: Json): string {
   if (!raw) return ''
   if (raw === 'type_key' || raw === 'version') return raw
   if (raw.startsWith('a_')) {
-    const indexed = indexSort(raw, defs)
-    return indexed.replace(/:asc$|:desc$/, '') || ''
+    const indexed = indexSort(raw, defs).replace(/:asc$|:desc$/, '') || ''
+    if (defs && indexed && !sortFieldBelongsToCatalog(indexed, defs)) return ''
+    return indexed
   }
   if (!defs) return raw
   const resolved = searchSortKey(raw, defs)
