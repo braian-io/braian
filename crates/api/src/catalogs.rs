@@ -68,13 +68,7 @@ pub async fn post_catalog(
             "a catalog requires an object type",
         ));
     }
-    if !braian_model::valid_catalog_key(&body.key) {
-        return Err(Problem::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "bad_key",
-            "catalog key must use lowercase letters, digits, hyphens and underscores",
-        ));
-    }
+    crate::model_proposal::reject_invalid_catalog_key(&body.key)?;
     let step = ModelChange::UpsertCatalog {
         catalog: Box::new(braian_model::Catalog {
             key: body.key.clone(),

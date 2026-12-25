@@ -121,31 +121,7 @@ fn bad(message: String) -> Problem {
     )
 }
 
-fn violator_message(link_type: &str, side: &str, violators: &[LinkViolator]) -> Option<String> {
-    if violators.is_empty() {
-        return None;
-    }
-    let extra = violators.len().saturating_sub(SHOWN);
-    let shown = violators.iter().take(SHOWN);
-    let list = shown
-        .map(|item| format!("{} ({})", item.name, item.key))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let tail = if extra > 0 {
-        format!(" and {extra} more")
-    } else {
-        String::new()
-    };
-    Some(format!(
-        "Cannot set link type {link_type} to one on the {side} side: {list}{tail} already have multiple links of this type."
-    ))
-}
-
-fn type_violator_message(
-    link_type: &str,
-    side: &str,
-    violators: &[LinkViolator],
-) -> Option<String> {
+fn violator_list(violators: &[LinkViolator]) -> Option<(String, String)> {
     if violators.is_empty() {
         return None;
     }
@@ -161,6 +137,22 @@ fn type_violator_message(
     } else {
         String::new()
     };
+    Some((list, tail))
+}
+
+fn violator_message(link_type: &str, side: &str, violators: &[LinkViolator]) -> Option<String> {
+    let (list, tail) = violator_list(violators)?;
+    Some(format!(
+        "Cannot set link type {link_type} to one on the {side} side: {list}{tail} already have multiple links of this type."
+    ))
+}
+
+fn type_violator_message(
+    link_type: &str,
+    side: &str,
+    violators: &[LinkViolator],
+) -> Option<String> {
+    let (list, tail) = violator_list(violators)?;
     Some(format!(
         "Cannot change the {side} type on link type {link_type}: existing links involve {list}{tail}."
     ))

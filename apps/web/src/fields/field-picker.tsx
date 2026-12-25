@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { isPaletteListTransitionKey, scrollPaletteActiveItem } from '../palette-list-scroll'
+import { ChevronRight } from 'lucide-react'
 import { Command, CommandInput, CommandList } from '../components/ui/command'
 import { Checkbox } from '../components/ui/checkbox'
 import { Kbd } from '../components/ui/kbd'
@@ -107,7 +108,6 @@ export function FieldPicker({
         [data-picker-mode] .hit.on,
         [data-picker-mode] .fields-hit-active {
           background: color-mix(in srgb, var(--accent) 24%, transparent);
-          box-shadow: inset 3px 0 0 var(--accent);
         }
         [data-picker-mode] .hit:hover:not(.on) {
           background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -131,6 +131,17 @@ export function FieldPicker({
           border-radius: 999px;
           background: currentColor;
         }
+        [data-picker-mode] .crumb {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          margin-right: 8px;
+          white-space: nowrap;
+        }
+        [data-picker-mode] .fields-drill {
+          flex: none;
+          color: var(--muted);
+        }
       `}</style>
       <Command
         shouldFilter={false}
@@ -145,8 +156,10 @@ export function FieldPicker({
       >
         <div className="palette-query">
           {crumbs.length > 0 ? (
-            <span className="crumb" data-testid={`${testPrefix}-crumb`} style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
-              {crumbs.join(' › ')} ›
+            <span className="crumb" data-testid={`${testPrefix}-crumb`}>
+              {crumbs.map((crumb) => (
+                <span key={crumb}>{crumb}</span>
+              ))}
             </span>
           ) : null}
           <CommandInput
@@ -213,7 +226,7 @@ export function FieldPicker({
                     onCheckedChange={() => {}}
                   />
                 )}
-                {row.drill ? <span aria-hidden="true">›</span> : null}
+                {row.drill ? <ChevronRight className="fields-drill" size={14} aria-hidden="true" /> : null}
               </div>
             ))}
           </div>
