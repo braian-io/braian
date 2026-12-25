@@ -58,6 +58,11 @@ describe('activity rows', () => {
       discarded: 'Discarded',
     })).toBe('Discarded')
     expect(activityDeltaText([{ field: 'name', before: 'Chair', after: 'Table' }])).toBe('name Chair to Table')
+    expect(activityDeltaText([{ field: '018f0000-0000-7000-8000-000000000101', before: 'Chair', after: 'Table' }])).toBe('Updated field Chair to Table')
+    expect(activityDeltaText([
+      { field: '018f0000-0000-7000-8000-000000000101', before: 'Chair', after: 'Table' },
+      { field: '018f0000-0000-7000-8000-000000000103', before: 'draft', after: 'ready' },
+    ])).toBe('Multiple fields Chair to Table, Multiple fields draft to ready')
   })
 
   it('opens a live object and keeps a gone object closed', () => {

@@ -308,7 +308,7 @@ export function ActivityView({ view, workspaceId, catalogKey, onOpenObject, onOp
             const when = formatTimestamp(item.at)
             const action = activityActionLabel(item, labels)
             const entity = activityEntityLabel(item)
-            const delta = activityDeltaText(item.delta, copy.activityDeltaTo)
+            const delta = activityDeltaText(item.delta, copy.activityDeltaTo, copy.activityUpdatedField, copy.activityMultipleFields)
             return (
               <button
                 key={item.id}
@@ -319,16 +319,16 @@ export function ActivityView({ view, workspaceId, catalogKey, onOpenObject, onOp
                 data-kind={item.kind}
                 onClick={() => openRow(item)}
               >
-                <span className="standard-grid-cell" data-testid="activity-when">{when}</span>
+                <span className="standard-grid-cell activity-when" data-testid="activity-when">{when}</span>
                 <span className="standard-grid-cell">{action}</span>
-                <span className="standard-grid-cell">
+                <span className="standard-grid-cell" data-testid="activity-item">
                   {entity}
                   {item.entity.key ? <span className="activity-key">{item.entity.key}</span> : null}
                   {item.entity.deleted ? <span className="activity-flag">{copy.activityDeletedFlag}</span> : null}
                   {item.proposal_status === 'discarded' ? <span className="activity-flag">{copy.activityDiscarded}</span> : null}
                 </span>
                 <span className="standard-grid-cell">{item.catalog.name}</span>
-                <span className="standard-grid-cell truncate" title={delta}>{delta}</span>
+                <span className="standard-grid-cell truncate" data-testid="activity-change" title={delta}>{delta}</span>
                 <ChevronRight className="activity-chevron" size={14} aria-hidden="true" />
               </button>
             )
