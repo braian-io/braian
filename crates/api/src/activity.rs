@@ -274,17 +274,31 @@ async fn resolve_activity_fields(state: &AppState, list: &mut ActivityList) {
             .and_then(|defs| defs.as_ref());
         for line in &mut item.delta {
             line.field = activity_field_label(defs, &line.field);
+            line.before = activity_value_text(defs, &line.before);
+            line.after = activity_value_text(defs, &line.after);
         }
         if item.delta.len() > 1 && item.delta.iter().all(|line| line.field == "Updated field") {
             for line in &mut item.delta {
                 line.field = "Multiple fields".into();
             }
         }
+        if item.delta.len() > 1 && item.delta.iter().all(|line| line.field == "Group") {
+            for line in &mut item.delta {
+                line.field = "Multiple fields".into();
+            }
+        }
+        if item.delta.is_empty() && matches!(item.kind.as_str(), "edit" | "link") {
+            item.delta.push(ActivityDelta {
+                field: "Updated field".into(),
+                before: String::new(),
+                after: String::new(),
+            });
+        }
     }
 }
 
 fn activity_field_label(defs: Option<&DefinitionSet>, field: &str) -> String {
-    if field == "$groups" {
+    if field == "$groups" || field.starts_with("$groups:") {
         return "Group".into();
     }
     if let Some(defs) = defs {
@@ -308,11 +322,140 @@ fn activity_field_label(defs: Option<&DefinitionSet>, field: &str) -> String {
 }
 
 fn attribute_label(attribute: &braian_model::Attribute) -> String {
-    attribute
-        .labels
+    localized_label(&attribute.labels, &attribute.key)
+}
+
+fn localized_label(labels: &std::collections::BTreeMap<braian_model::LanguageTag, String>, fallback: &str) -> String {
+    labels
         .iter()
         .find(|(tag, text)| tag.as_str() == "en" && !text.is_empty())
-        .or_else(|| attribute.labels.iter().find(|(_, text)| !text.is_empty()))
+        .or_else(|| labels.iter().find(|(_, text)| !text.is_empty()))
         .map(|(_, text)| text.clone())
-        .unwrap_or_else(|| attribute.key.clone())
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+fn activity_value_text(defs: Option<&DefinitionSet>, raw: &str) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
+    let value = parse_delta_value(raw);
+    activity_value_display(defs, &value)
+}
+
+fn parse_delta_value(raw: &str) -> serde_json::Value {
+    let trimmed = raw.trim();
+    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+        && let Ok(value) = serde_json::from_str(trimmed)
+    {
+        return value;
+    }
+    serde_json::Value::String(raw.to_owned())
+}
+
+fn activity_value_display(defs: Option<&DefinitionSet>, value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::String(text) => {
+            if let Some(defs) = defs
+                && let Some(label) = group_label(defs, text)
+            {
+                return label;
+            }
+            if Uuid::parse_str(text).is_ok() {
+                return String::new();
+            }
+            text.clone()
+        }
+        serde_json::Value::Number(number) => number.to_string(),
+        serde_json::Value::Bool(flag) => flag.to_string(),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .map(|item| activity_value_display(defs, item))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        serde_json::Value::Object(map) => {
+            if let Some(text) = map
+                .get("en")
+                .or_else(|| map.get("sv"))
+                .or_else(|| map.get("de"))
+                .and_then(|value| value.as_str())
+            {
+                return text.to_owned();
+            }
+            if let Some(inner) = map.get("value") {
+                let unit = map.get("unit").and_then(|unit| unit.as_str()).unwrap_or("");
+                let core = activity_value_display(defs, inner);
+                if unit.is_empty() {
+                    return core;
+                }
+                return format!("{core} {unit}").trim().to_owned();
+            }
+            if map.contains_key("min") || map.contains_key("max") {
+                let unit = map.get("unit").and_then(|unit| unit.as_str()).unwrap_or("");
+                let min = map
+                    .get("min")
+                    .map(|value| activity_value_display(defs, value))
+                    .unwrap_or_default();
+                let max = map
+                    .get("max")
+                    .map(|value| activity_value_display(defs, value))
+                    .unwrap_or_default();
+                let range = format!("{min}–{max}");
+                if unit.is_empty() {
+                    return range;
+                }
+                return format!("{range} {unit}");
+            }
+            map.values()
+                .find_map(|inner| {
+                    let text = activity_value_display(defs, inner);
+                    (!text.is_empty()).then_some(text)
+                })
+                .unwrap_or_default()
+        }
+    }
+}
+
+fn group_label(defs: &DefinitionSet, id: &str) -> Option<String> {
+    let Ok(uuid) = Uuid::parse_str(id) else {
+        return None;
+    };
+    for structure in &defs.structures {
+        for group in &structure.groups {
+            if group.id.as_uuid() == uuid {
+                return Some(localized_label(&group.labels, &group.key));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::{activity_value_display, parse_delta_value};
+    use serde_json::json;
+
+    #[test]
+    fn activity_value_unwraps_localized_and_scalar_wrappers() {
+        assert_eq!(
+            activity_value_display(None, &json!({"en": "Mature cheddar"})),
+            "Mature cheddar"
+        );
+        assert_eq!(activity_value_display(None, &json!({"value": "7"})), "7");
+        assert_eq!(
+            activity_value_display(None, &json!({"value": 0, "unit": "kg"})),
+            "0 kg"
+        );
+        assert_eq!(activity_value_display(None, &json!(null)), "");
+    }
+
+    #[test]
+    fn activity_value_parses_json_strings() {
+        let raw = r#"{"en":"Mature cheddar (test)"}"#;
+        assert_eq!(
+            activity_value_display(None, &parse_delta_value(raw)),
+            "Mature cheddar (test)"
+        );
+    }
 }

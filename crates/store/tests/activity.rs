@@ -282,3 +282,18 @@ fn activity_delta_uses_stored_before_and_after_only() {
         vec![("name".into(), "Chair".into(), "Table".into())]
     );
 }
+
+#[test]
+fn activity_delta_includes_group_moves() {
+    let diff = serde_json::json!({
+        "$groups": {
+            "018f0000-0000-7000-8000-000000000201": {
+                "before": "018f0000-0000-7000-8000-000000000301",
+                "after": "018f0000-0000-7000-8000-000000000302"
+            }
+        }
+    });
+    let lines = activity_delta(Some(&diff));
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].0.starts_with("$groups:"));
+}
