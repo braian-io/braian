@@ -72,6 +72,8 @@ export type TreeNodeSelection = { structureId: string; structureKey: string; gro
 const treeNodes = new Map<string, TreeNodeSelection>()
 export type TrashActiveRow = { kind: string; id: string; name: string }
 let trashActive: TrashActiveRow | null = null
+export type ChannelActiveRow = { id: string; name: string }
+let channelActive: ChannelActiveRow | null = null
 export const EMPTY_SELECTION: SelectedObject[] = []
 const selectionListeners = new Set<() => void>()
 let selectionVersion = 0
@@ -373,4 +375,14 @@ export function publishTrashActive(row: TrashActiveRow | null) {
 
 export function readTrashActive(): TrashActiveRow | null {
   return trashActive
+}
+
+/** Active channel in the Channels table for Ctrl+K command targets. */
+export function publishChannelActive(row: ChannelActiveRow | null) {
+  channelActive = row
+  bumpSelection()
+}
+
+export function readChannelActive(): ChannelActiveRow | null {
+  return channelActive
 }

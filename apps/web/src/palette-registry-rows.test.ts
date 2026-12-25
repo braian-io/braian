@@ -47,6 +47,25 @@ function coreRows(theme: 'dark' | 'light') {
   ]
 }
 
+function channelRows() {
+  return [
+    {
+      id: 'channel:list',
+      group: 'views' as const,
+      title: copy.listChannels,
+      subtitle: '',
+      keywords: ['channel', 'channels', 'publication', 'feed'],
+    },
+    {
+      id: 'channel:new',
+      group: 'views' as const,
+      title: copy.createChannel,
+      subtitle: '',
+      keywords: ['channel', 'create', 'new'],
+    },
+  ]
+}
+
 function resetZoomRow() {
   return {
     id: 'graph:reset-zoom',
@@ -149,7 +168,7 @@ function layoutDockPaletteRows() {
 }
 
 function baseRows(theme: 'dark' | 'light') {
-  return [...coreRows(theme), resetZoomRow(), lockViewRow(), ...layoutDockPaletteRows()]
+  return [...coreRows(theme), ...channelRows(), resetZoomRow(), lockViewRow(), ...layoutDockPaletteRows()]
 }
 
 const reloadRow = {
@@ -179,6 +198,7 @@ describe('palette rows from registry commands', () => {
     expect(registryPaletteRows({ theme: 'dark' })).toEqual([
       ...coreRows('dark'),
       reloadRow,
+      ...channelRows(),
       resetZoomRow(),
       lockViewRow(),
       ...layoutDockPaletteRows(),
