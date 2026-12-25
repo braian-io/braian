@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { ApiError, api, freeObject, type Json } from './api'
 import {
   activityActionLabel,
-  activityDeltaText,
+  activityChangeText,
   activityEntityLabel,
   activityFiltersFromState,
   activityFiltersToState,
@@ -18,7 +18,7 @@ import {
 import { useCatalogsQuery } from './catalog-list'
 import { Button } from './components/ui/button'
 import { formatTimestamp } from './format'
-import { copy } from './i18n'
+import { copy, uiLanguage } from './i18n'
 import { StateNote } from './states'
 import { saveViewChange, viewStateRecord } from './view-state-save'
 import { writeErrorMessage } from './write-error'
@@ -308,7 +308,14 @@ export function ActivityView({ view, workspaceId, catalogKey, onOpenObject, onOp
             const when = formatTimestamp(item.at)
             const action = activityActionLabel(item, labels)
             const entity = activityEntityLabel(item)
-            const delta = activityDeltaText(item.delta, copy.activityDeltaTo, copy.activityUpdatedField, copy.activityMultipleFields)
+            const delta = activityChangeText(
+              item,
+              copy.activityDeltaTo,
+              copy.activityUpdatedField,
+              copy.activityMultipleFields,
+              copy.activityChangeNone,
+              uiLanguage,
+            )
             return (
               <button
                 key={item.id}

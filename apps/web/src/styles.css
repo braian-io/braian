@@ -1267,6 +1267,10 @@ select.link-type-line { width: 100%; font-weight: 600; }
   text-align: left;
 }
 .activity-when { white-space: nowrap; }
+.standard-grid.activity-grid .standard-grid-cell.truncate {
+  min-width: 0;
+  max-width: none;
+}
 @container (max-width: 36rem) {
   .activity-filters .search-field {
     flex: 1 1 100%;

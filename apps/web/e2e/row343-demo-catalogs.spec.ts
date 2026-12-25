@@ -7,6 +7,21 @@ async function login(page: Page) {
   await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
+async function openDetailPane(page: Page) {
+  const detailTab = page.locator('.pane-tab[data-view-type="object_detail"]').first()
+  await expect(detailTab).toBeVisible()
+  await detailTab.click()
+  await expect(detailTab).toHaveClass(/\bactive\b/)
+}
+
+async function switchCatalog(page: Page, name: RegExp) {
+  await page.getByTestId('catalog-selector').click()
+  const menu = page.getByTestId('catalog-selector-menu')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem', { name }).click()
+  await expect(menu).toHaveCount(0)
+}
+
 test('product, item and supplier catalogs keep cross-catalog links', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
@@ -41,6 +56,8 @@ test('product, item and supplier catalogs keep cross-catalog links', async ({ pa
   const productRow = products.getByTestId('object-row').filter({ hasText: 'PROD-OAT' }).first()
   await expect(productRow).toBeVisible()
   await productRow.click()
+  await expect(productRow).toHaveAttribute('aria-selected', 'true')
+  await openDetailPane(page)
   const productDetail = page.getByTestId('object-detail')
   await waitDetailReady(page, productDetail)
   await expect(productDetail.getByTestId('link-row').filter({ hasText: 'ART-OAT-1L' })).toBeVisible()
@@ -53,6 +70,7 @@ test('product, item and supplier catalogs keep cross-catalog links', async ({ pa
   const itemRow = items.getByTestId('object-row').filter({ hasText: 'ART-OAT-1L' }).first()
   await expect(itemRow).toBeVisible()
   await itemRow.click()
+  await openDetailPane(page)
   const itemDetail = page.getByTestId('object-detail')
   await waitDetailReady(page, itemDetail)
   await expect(itemDetail.getByTestId('link-row').filter({ hasText: 'PROD-OAT' })).toBeVisible()
@@ -110,6 +128,19 @@ test('graph link articles picker lists items from the Item catalog', async ({ pa
   await page.request.delete(`/v1/objects/${articleId}`)
 })
 
+const CHEESE_ARTICLE = /Cheddar|Gouda|Mozzarella|Feta|ART-CHED/i
+const NON_CHEESE_ARTICLE = /milk|yoghurt|oat|coffee|choc|ART-OAT|ART-COFFEE|ART-CHOC|Buttermilk/i
+
+async function visibleArticleTexts(items: ReturnType<typeof mainTable>) {
+  const rows = items.getByTestId('object-row')
+  const count = await rows.count()
+  const texts: string[] = []
+  for (let index = 0; index < count; index += 1) {
+    texts.push(((await rows.nth(index).innerText()) ?? '').replace(/\s+/g, ' ').trim())
+  }
+  return texts
+}
+
 test('item group chips filter the articles table', async ({ page }) => {
   test.setTimeout(180_000)
   await login(page)
@@ -124,6 +155,22 @@ test('item group chips filter the articles table', async ({ page }) => {
   await expect
     .poll(async () => items.getByTestId('object-row').count(), { timeout: 30_000 })
     .toBeLessThan(before)
+  await expect
+    .poll(async () => {
+      const texts = await visibleArticleTexts(items)
+      return texts.length > 0 && texts.every((text) => CHEESE_ARTICLE.test(text) && !NON_CHEESE_ARTICLE.test(text))
+    }, { timeout: 30_000 })
+    .toBe(true)
+  const cheeseRows = await visibleArticleTexts(items)
+  expect(cheeseRows.length).toBeGreaterThan(0)
+  expect(cheeseRows.length).toBeLessThan(before)
+  for (const text of cheeseRows) {
+    expect(text, text).toMatch(CHEESE_ARTICLE)
+    expect(text, text).not.toMatch(NON_CHEESE_ARTICLE)
+  }
+  await expect(items.getByTestId('object-row').filter({ hasText: 'ART-OAT-1L' })).toHaveCount(0)
+  await expect(items.getByTestId('object-row').filter({ hasText: 'ART-COFFEE-250' })).toHaveCount(0)
+  await expect(items.getByTestId('object-row').filter({ hasText: /milk/i })).toHaveCount(0)
   await cheese.click()
   await expect(cheese).not.toHaveClass(/\bon\b/)
   await expect.poll(async () => items.getByTestId('object-row').count(), { timeout: 30_000 }).toBe(before)
@@ -135,6 +182,8 @@ test('a second product catalog can be created and removed', async ({ page }) => 
   const key = `r343p${suffix}`
   const name = `Row343 product ${suffix}`
   await login(page)
+  await switchCatalog(page, /^Product$/)
+  await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
   await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
   const table = page.getByTestId('catalogs-table-chrome')
   await expect(table).toBeVisible()
@@ -173,6 +222,9 @@ test('a second product catalog can be created and removed', async ({ page }) => 
     await page.getByTestId('catalog-selector').click()
     await expect(page.getByTestId('catalog-selector-menu').getByRole('menuitem', { name })).toBeVisible()
     await page.keyboard.press('Escape')
+    // Draft save is scoped to the active catalog. Deleting while that catalog
+    // is selected makes /model/draft/save 404 with catalog_not_found.
+    await switchCatalog(page, /^Product$/)
     row = table.locator(`[data-testid="catalog-row"][data-key="${key}"]`)
     await row.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Delete catalog' }).click()
@@ -180,11 +232,30 @@ test('a second product catalog can be created and removed', async ({ page }) => 
     await expect(reviewDialog).toBeVisible({ timeout: 60_000 })
     await reviewDialog.getByTestId('confirm-review').click()
     await expect(reviewDialog).toHaveCount(0, { timeout: 60_000 })
+    await expect(page.getByTestId('unsaved-changes')).toHaveCount(0, { timeout: 60_000 })
     await expect(row).toHaveCount(0)
+    await expect.poll(async () => {
+      const catalogs = (await page.request.get('/v1/catalogs').then((res) => res.json())) as Array<{ key?: string }>
+      return catalogs.some((item) => item.key === key)
+    }).toBe(false)
+    await page.getByTestId('catalog-selector').click()
+    const picker = page.getByTestId('catalog-selector-menu')
+    await expect(picker).toBeVisible()
+    await expect(picker.getByRole('menuitem', { name })).toHaveCount(0)
+    await expect(picker.getByRole('menuitem', { name: /^Product$/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picker).toHaveCount(0)
   } finally {
-    await page.request.post('/v1/catalogs/product/model/draft/steps', {
-      data: { steps: [{ op: 'delete_catalog', key }] },
-    }).catch(() => undefined)
-    await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => undefined)
+    await page.request.delete('/v1/catalogs/product/model/draft').catch(() => undefined)
+    const listed = await page.request.get('/v1/catalogs')
+    const catalogs = listed.ok()
+      ? ((await listed.json()) as Array<{ key?: string }>)
+      : []
+    if (catalogs.some((item) => item.key === key)) {
+      await page.request.post('/v1/catalogs/product/model/draft/steps', {
+        data: { steps: [{ op: 'delete_catalog', key }] },
+      }).catch(() => undefined)
+      await page.request.post('/v1/catalogs/product/model/draft/save', { data: {} }).catch(() => undefined)
+    }
   }
 })
