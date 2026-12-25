@@ -22,6 +22,8 @@ just test
 
 For a change in the web app, also run `pnpm --dir apps/web typecheck` and `pnpm --dir apps/web test`. `just --list` shows the phase demos. `just demo-4` needs Postgres and `just demo-5` needs Typesense, both started by `just up`.
 
+Engineering patterns for the API, web client, and tests are in [docs/code-patterns.md](docs/code-patterns.md).
+
 ## Project rules
 
 - UI text lives in `apps/web/src/messages/en.ts` and `apps/web/src/messages/sv.ts`. Add every new key to both catalogs. English is the source. Swedish is natural Swedish, with the same placeholders. Object names, attribute values, and type names defined by users stay as stored. Command and tool ids stay stable; only their labels translate. Seeded workspace and view titles stay English: they are stored names and some are lookup keys.

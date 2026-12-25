@@ -1,3 +1,5 @@
+import { resolveStorage } from './lib/storage'
+
 /** Persist which workspace tab is active across reload (F5). Per user, like layout. */
 
 const KEY_PREFIX = 'braian.activeWorkspace.'
@@ -7,9 +9,7 @@ export function activeWorkspaceStorageKey(userId: string) {
 }
 
 function storageOrNull(storage?: Storage | null): Storage | null {
-  if (storage !== undefined) return storage
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
+  return resolveStorage(storage)
 }
 
 export function readActiveWorkspaceId(userId: string, storage?: Storage | null): string | null {

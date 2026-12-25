@@ -2,6 +2,7 @@ import { catalogName, textValue, type Json } from './api'
 import { typeLabel } from './chips'
 import { score, type FrecencyEntry } from './frecency'
 import { copy, uiLanguage } from './i18n'
+import { uniqueNonEmpty, uniqueStrings } from './lib/unique'
 import { pluralOf } from './type-labels'
 import { frecencyId, paletteMatchScore, recentSlice, type PaletteItem } from './palette-model'
 
@@ -92,7 +93,7 @@ export function allowedLinks(defs: Json | undefined, sourceType: string, targetT
  * A mixed drag only offers a type the whole drop can use.
  */
 export function linksForEnds(defs: Json | undefined, sourceType: string, targetTypes: string[]): LinkChoice[] {
-  const unique = [...new Set(targetTypes.filter(Boolean))]
+  const unique = uniqueNonEmpty(targetTypes)
   if (!sourceType || unique.length === 0) return []
   let choices = allowedLinks(defs, sourceType, unique[0] ?? '')
   for (const type of unique.slice(1)) {
@@ -105,7 +106,7 @@ export function linksForEnds(defs: Json | undefined, sourceType: string, targetT
         const matching = next.filter((item) => item.linkType === choice.linkType && item.direction === choice.direction)
         return {
           ...choice,
-          targetTypes: [...new Set([...(choice.targetTypes ?? []), ...matching.flatMap((item) => item.targetTypes ?? [])])],
+          targetTypes: uniqueStrings([...(choice.targetTypes ?? []), ...matching.flatMap((item) => item.targetTypes ?? [])]),
         }
       })
   }
@@ -122,7 +123,7 @@ export function linkDragDenial(defs: Json | undefined, anchorType: string, dragg
 /** Dialog copy: both type names, then what each type is allowed to link to. */
 export function linkPairExplanation(defs: Json | undefined, anchorType: string, draggedTypes: string[]): string {
   if (!defs || !anchorType) return ''
-  const targets = [...new Set(draggedTypes.filter(Boolean))]
+  const targets = uniqueNonEmpty(draggedTypes)
   if (targets.length === 0) return ''
   const head = linkCantText(defs, anchorType, targets)
   const from = canSentence(defs, anchorType)
@@ -205,7 +206,7 @@ export function existingLinkPeerIds(
       if (link.peer_id) ids.push(String(link.peer_id))
     }
   }
-  return [...new Set(ids)]
+  return uniqueStrings(ids)
 }
 
 /** `3 articles`, or `1 object` when the dragged rows do not share a type. */
@@ -222,7 +223,7 @@ export function linkBulkConfirmMessage(
   peerTypes: string[],
   peerName: string,
 ) {
-  const unique = [...new Set(peerTypes.filter(Boolean))]
+  const unique = uniqueNonEmpty(peerTypes)
   const sharedType = unique.length === 1 ? unique[0]! : ''
   const what = linkCountNoun(count, defs, sharedType)
   return copy.linkBulkConfirm.replace('{what}', what).replace('{name}', peerName)
@@ -465,7 +466,7 @@ export function resolveTypeTokens(defs: Json | undefined, tokens: readonly strin
 }
 
 function linkCantText(defs: Json, anchorType: string, draggedTypes: string[]) {
-  const targets = [...new Set(draggedTypes.filter(Boolean))]
+  const targets = uniqueNonEmpty(draggedTypes)
   const to = targets.length === 1
     ? typeWord(defs, targets[0] ?? '')
     : targets.map((type) => typeWord(defs, type)).join(', ')

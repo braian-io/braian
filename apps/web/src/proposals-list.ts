@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api, type Json } from './api'
+import { uniqueNonEmpty } from './lib/unique'
 
 export const PROPOSAL_LIST_PAGE = 50
 export const OPEN_PROPOSAL_PAGE = 200
@@ -43,7 +44,7 @@ export async function fetchAllOpenProposalIds(): Promise<string[]> {
     offset += ((body.proposals as Json[] | undefined) ?? []).length
     if (!batch.length) break
   }
-  return [...new Set(ids.filter(Boolean))]
+  return uniqueNonEmpty(ids)
 }
 
 export function usePendingSuggestionCounts() {

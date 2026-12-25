@@ -1,3 +1,4 @@
+import { localStorageOrNull } from './lib/storage'
 import type { LinkTypeRow } from './link-type-view'
 
 export type PatchableLinkTypeField = keyof Omit<LinkTypeRow, 'id'>
@@ -42,7 +43,7 @@ export function linkTypesTableDraftKey(userId: string, workspaceId: string) {
 
 export function readStoredLinkTypesTableDraft(userId: string, workspaceId: string, storage?: Storage | null): StoredLinkTypesTableDraft | null {
   if (!userId || !workspaceId) return null
-  const store = storage ?? (typeof localStorage === 'undefined' ? null : localStorage)
+  const store = storage ?? localStorageOrNull()
   if (!store) return null
   try {
     const raw = store.getItem(linkTypesTableDraftKey(userId, workspaceId))
@@ -62,14 +63,14 @@ export function writeStoredLinkTypesTableDraft(
   storage?: Storage | null,
 ) {
   if (!userId || !workspaceId) return
-  const store = storage ?? (typeof localStorage === 'undefined' ? null : localStorage)
+  const store = storage ?? localStorageOrNull()
   if (!store) return
   store.setItem(linkTypesTableDraftKey(userId, workspaceId), JSON.stringify(payload))
 }
 
 export function clearStoredLinkTypesTableDraft(userId: string, workspaceId: string, storage?: Storage | null) {
   if (!userId || !workspaceId) return
-  const store = storage ?? (typeof localStorage === 'undefined' ? null : localStorage)
+  const store = storage ?? localStorageOrNull()
   if (!store) return
   store.removeItem(linkTypesTableDraftKey(userId, workspaceId))
 }

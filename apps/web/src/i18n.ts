@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { localStorageOrNull } from './lib/storage'
 import { en, type Catalog } from './messages/en'
 import { sv } from './messages/sv'
 
@@ -22,8 +23,7 @@ const DEVICE_KEY = 'braian.uiLanguage'
 const DEVICE_USER_KEY = 'braian.uiLanguageUser'
 
 function storage(): Storage | null {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
+  return localStorageOrNull()
 }
 
 function readKey(key: string): string | null {
