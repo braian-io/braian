@@ -238,14 +238,7 @@ pub async fn create(
     Json(body): Json<SaveBody>,
 ) -> Result<(StatusCode, Json<Value>), Problem> {
     require(&identity, Role::Editor)?;
-    let name = body.name.trim();
-    if name.is_empty() || name.chars().count() > 120 {
-        return Err(Problem::new(
-            StatusCode::BAD_REQUEST,
-            "invalid_name",
-            "Give the mapping a name of 1 to 120 characters.",
-        ));
-    }
+    let name = mapping_name(&body.name)?;
     let session = load(&state, &identity, body.session_id).await?;
     let Some(mapping) = session.mapping.clone() else {
         return Err(Problem::new(
@@ -349,14 +342,7 @@ pub async fn rename(
             "Only the person who saved this mapping, or an admin, can change it.",
         ));
     }
-    let name = body.name.trim();
-    if name.is_empty() || name.chars().count() > 120 {
-        return Err(Problem::new(
-            StatusCode::BAD_REQUEST,
-            "invalid_name",
-            "Give the mapping a name of 1 to 120 characters.",
-        ));
-    }
+    let name = mapping_name(&body.name)?;
     let found = state
         .store
         .rename_import_mapping(id, name)
@@ -371,6 +357,18 @@ pub async fn rename(
             "That mapping does not exist.",
         ))
     }
+}
+
+fn mapping_name(raw: &str) -> Result<&str, Problem> {
+    let name = raw.trim();
+    if name.is_empty() || name.chars().count() > 120 {
+        return Err(Problem::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_name",
+            "Give the mapping a name of 1 to 120 characters.",
+        ));
+    }
+    Ok(name)
 }
 
 pub async fn remove(
@@ -400,5 +398,18 @@ pub async fn remove(
             "not_found",
             "That mapping does not exist.",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mapping_name;
+
+    #[test]
+    fn mapping_name_trims_and_rejects_empty_or_too_long() {
+        assert_eq!(mapping_name("  Cheeses  ").unwrap(), "Cheeses");
+        assert!(mapping_name("   ").is_err());
+        assert!(mapping_name(&"a".repeat(121)).is_err());
+        assert_eq!(mapping_name(&"a".repeat(120)).unwrap().len(), 120);
     }
 }

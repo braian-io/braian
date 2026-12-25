@@ -131,6 +131,18 @@ pub fn require_commit(identity: &Identity) -> Result<(), Problem> {
     }
 }
 
+pub(crate) fn require(identity: &Identity, role: Role) -> Result<(), Problem> {
+    if identity.role.allows(role) {
+        Ok(())
+    } else {
+        Err(Problem::new(
+            axum::http::StatusCode::FORBIDDEN,
+            "forbidden",
+            "the role does not allow this",
+        ))
+    }
+}
+
 impl fmt::Debug for Identity {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
