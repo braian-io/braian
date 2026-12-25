@@ -2407,12 +2407,14 @@ export function Shell() {
       return enriched
     }
     void (async () => {
+      const stillOnWorkspace = () => workspaceRef.current?.id === current.id
       try {
         const create = await buildAgentCreates(patch.create as AgentViewCreate[])
         const migrationPatch = { ...patch, create }
         await persistWorkspaceMigration(current, migrationPatch, {
           postView: async (body) => {
-            const existing = viewRows(workspaceRef.current?.views).find((view) => view.id === body.id)
+            const cached = queryClient.getQueryData<Workspace>(['workspace', current.id]) ?? current
+            const existing = viewRows(cached.views).find((view) => view.id === body.id)
             if (!existing) return api.post('/v1/views', { body })
             await mergeViewRef.current(
               { ...existing, type: body.type, title: body.title, pane: body.pane, position: body.position },
@@ -2432,13 +2434,15 @@ export function Shell() {
             const gateFocus = personalGate?.document
               ? migrateDoc(personalGate.document).focus
               : undefined
-            const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
+            const keepFocus = paintedDoc?.focus ?? gateFocus ?? (stillOnWorkspace() ? docRef.current?.focus : undefined)
             if (keepFocus) next.focus = keepFocus
-            docRef.current = next
-            dirtyRef.current = false
-            sharedLayoutDirtyRef.current = false
-            setDoc(next)
-            loadedFor.current = `${userId}:${current.id}`
+            if (stillOnWorkspace()) {
+              docRef.current = next
+              dirtyRef.current = false
+              sharedLayoutDirtyRef.current = false
+              setDoc(next)
+              loadedFor.current = `${userId}:${current.id}`
+            }
             const saved = layoutVersioned.current
               ? await saveVersionedLayout({
                   baseUpdatedAt: layoutBaseUpdatedAt.current,
@@ -2469,10 +2473,12 @@ export function Shell() {
                   params: { path: { id: current.id } },
                   body: { environment: LAYOUT_ENVIRONMENT, document: stampedLayout(next) },
                 }).then((row) => ({ document: next, updated_at: row.updated_at }))
-            layoutBaseUpdatedAt.current = saved.updated_at
-            layoutBaseDoc.current = saved.document
-            layoutVersioned.current = true
-            layoutBaseReady.current = true
+            if (stillOnWorkspace()) {
+              layoutBaseUpdatedAt.current = saved.updated_at
+              layoutBaseDoc.current = saved.document
+              layoutVersioned.current = true
+              layoutBaseReady.current = true
+            }
             writeLayoutStore(key, saved.document)
           },
           freeObject,
@@ -2520,21 +2526,28 @@ export function Shell() {
           views: nextViews,
         }
         queryClient.setQueryData(['workspace', current.id], nextWorkspace)
-        workspaceRef.current = nextWorkspace
-        healPendingFor.current = null
-        setLayoutHealPending(false)
+        if (stillOnWorkspace()) {
+          workspaceRef.current = nextWorkspace
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+        } else if (healPendingFor.current === current.id) {
+          healPendingFor.current = null
+        }
         await queryClient.invalidateQueries({ queryKey: ['workspace', current.id] })
         await queryClient.invalidateQueries({ queryKey: ['workspaces'] })
       } catch (reason: unknown) {
         reportWriteError(reason)
         // Allow a later open/reload to retry. Roll the painted layout back to canonical.
         migratedRef.current.delete(current.id)
-        healPendingFor.current = null
-        setLayoutHealPending(false)
-        // Fall back to canonical so the shell is not stuck on a blank gate.
-        const fallback = canonicalDoc(current)
-        docRef.current = fallback
-        setDoc(fallback)
+        if (stillOnWorkspace()) {
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+          const fallback = canonicalDoc(current)
+          docRef.current = fallback
+          setDoc(fallback)
+        } else if (healPendingFor.current === current.id) {
+          healPendingFor.current = null
+        }
       }
     })()
   }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
@@ -2757,7 +2770,8 @@ export function Shell() {
   applyRef.current = (name, args) => {
     const releasingAgent = name === 'focus' && args.direction === 'left' && consumeAgentFocusRelease()
     const current = docRef.current
-    const live = workspaceRef.current ?? workspace.data
+    const ref = workspaceRef.current
+    const live = ref?.id === current?.id ? ref : workspace.data?.id === current?.id ? workspace.data : null
     if (!current || !live) return
     if (name === 'ui.open_view' || name === 'open_view' || name === 'close_view') {
       requestDetailFieldFlush()
