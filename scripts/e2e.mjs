@@ -207,6 +207,7 @@ const specs = [
   'e2e/channels.spec.ts',
   'e2e/activity.spec.ts',
   'e2e/track-b-agent-local-time.spec.ts',
+  'e2e/row60-shared-views.spec.ts',
 ]
 
 // Explicit compose targeting. The default keeps `just up` and CI on the

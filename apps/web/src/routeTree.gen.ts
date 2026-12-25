@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiChatRouteImport } from './routes/api.chat'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
+import { Route as ShareViewTokenRouteImport } from './routes/share.view.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const ShareTokenRoute = ShareTokenRouteImport.update({
   path: '/share/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShareViewTokenRoute = ShareViewTokenRouteImport.update({
+  id: '/share/view/$token',
+  path: '/share/view/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
   '/share/$token': typeof ShareTokenRoute
+  '/share/view/$token': typeof ShareViewTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
   '/share/$token': typeof ShareTokenRoute
+  '/share/view/$token': typeof ShareViewTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/chat': typeof ApiChatRoute
   '/share/$token': typeof ShareTokenRoute
+  '/share/view/$token': typeof ShareViewTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/chat' | '/share/$token'
+  fullPaths: '/' | '/api/chat' | '/share/$token' | '/share/view/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/chat' | '/share/$token'
-  id: '__root__' | '/' | '/api/chat' | '/share/$token'
+  to: '/' | '/api/chat' | '/share/$token' | '/share/view/$token'
+  id: '__root__' | '/' | '/api/chat' | '/share/$token' | '/share/view/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiChatRoute: typeof ApiChatRoute
   ShareTokenRoute: typeof ShareTokenRoute
+  ShareViewTokenRoute: typeof ShareViewTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/share/view/$token': {
+      id: '/share/view/$token'
+      path: '/share/view/$token'
+      fullPath: '/share/view/$token'
+      preLoaderRoute: typeof ShareViewTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiChatRoute: ApiChatRoute,
   ShareTokenRoute: ShareTokenRoute,
+  ShareViewTokenRoute: ShareViewTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

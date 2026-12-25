@@ -61,4 +61,5 @@ export const uiOperations = [
   'close_view',
   'get_layout',
   'reset_layout',
+  'ui.copy_view_link',
 ] as const
