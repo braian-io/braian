@@ -69,6 +69,102 @@
         ]
       }
     },
+    "/v1/activity": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "list_activity",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Opaque cursor from the previous page's `next`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated kinds: edit, link, proposal, create, delete, restore, model.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "catalog",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor, kind, or time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/agent": {
       "post": {
         "tags": [
@@ -7795,6 +7891,64 @@
         ]
       }
     },
+    "/v1/workspaces/{id}/catalog": {
+      "patch": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Set the stored workspace catalog default",
+        "operationId": "patch_workspace_catalog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCatalogBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace catalog default saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/workspaces/{id}/state": {
       "get": {
         "tags": [
@@ -8040,6 +8194,170 @@
             "items": {
               "$ref": "#/components/schemas/JsonValue"
             }
+          }
+        }
+      },
+      "ActivityCatalog": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivityDelta": {
+        "type": "object",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivityEntity": {
+        "type": "object",
+        "required": [
+          "kind",
+          "deleted",
+          "gone"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "gone": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ActivityItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "op",
+          "actor",
+          "catalog",
+          "entity",
+          "delta"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/ActivityCatalog"
+          },
+          "delta": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityDelta"
+            }
+          },
+          "entity": {
+            "$ref": "#/components/schemas/ActivityEntity"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "on_behalf_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "op": {
+            "type": "string"
+          },
+          "proposal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "proposal_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposal_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ActivityList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityItem"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -13989,6 +14307,19 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "WorkspaceCatalogBody": {
+        "type": "object",
+        "required": [
+          "catalogId"
+        ],
+        "properties": {
+          "catalogId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Catalog this workspace uses as its stored default."
           }
         }
       },

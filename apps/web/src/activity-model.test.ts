@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import {
+  activityActionLabel,
+  activityDeltaText,
+  activityFiltersFromState,
+  activityQuery,
+  activityRowOpensObject,
+  dateBound,
+  type ActivityItem,
+} from './activity-model'
+import { formatTimestamp } from './format'
+
+const item = (patch: Partial<ActivityItem> = {}): ActivityItem => ({
+  id: 'change:1',
+  at: '2026-12-25T12:00:00Z',
+  kind: 'edit',
+  op: 'update',
+  actor: 'ada',
+  on_behalf_of: null,
+  catalog: { id: 'c1', key: 'product', name: 'Product' },
+  entity: { kind: 'object', id: 'o1', key: 'SKU-1', name: 'Chair', deleted: false, gone: false },
+  delta: [{ field: 'name', before: 'Chair', after: 'Table' }],
+  proposal_id: null,
+  proposal_title: null,
+  proposal_status: null,
+  ...patch,
+})
+
+describe('activity filters', () => {
+  it('reads known filters from view state and drops unknown kinds', () => {
+    expect(activityFiltersFromState({ kind: 'edit', catalog: 'product', q: 'Chair', from: '2026-12-01', extra: 1 })).toEqual({
+      kind: 'edit',
+      catalog: 'product',
+      q: 'Chair',
+      from: '2026-12-01',
+      to: '',
+    })
+    expect(activityFiltersFromState({ kind: 'nope' }).kind).toBe('')
+  })
+
+  it('builds a query from filters and a cursor', () => {
+    const query = activityQuery({ kind: 'delete', catalog: 'product', q: 'Chair', from: '2026-12-01', to: '2026-12-02' }, 'cursor', 50)
+    expect(query.kind).toBe('delete')
+    expect(query.catalog).toBe('product')
+    expect(query.q).toBe('Chair')
+    expect(query.before).toBe('cursor')
+    expect(String(query.from)).toBe(dateBound('2026-12-01', false))
+    expect(String(query.to)).toBe(dateBound('2026-12-02', true))
+  })
+})
+
+describe('activity rows', () => {
+  it('uses exact action verbs and stored deltas', () => {
+    expect(activityActionLabel(item(), { edit: 'Edited', accepted: 'Accepted', discarded: 'Discarded' })).toBe('Edited')
+    expect(activityActionLabel(item({ kind: 'proposal', proposal_status: 'discarded', op: 'discarded' }), {
+      edit: 'Edited',
+      accepted: 'Accepted',
+      discarded: 'Discarded',
+    })).toBe('Discarded')
+    expect(activityDeltaText([{ field: 'name', before: 'Chair', after: 'Table' }])).toBe('name Chair to Table')
+  })
+
+  it('opens a live object and keeps a gone object closed', () => {
+    expect(activityRowOpensObject(item())).toBe(true)
+    expect(activityRowOpensObject(item({ entity: { kind: 'link', id: 'l1', key: null, name: 'Contains', deleted: false, gone: false } }))).toBe(true)
+    expect(activityRowOpensObject(item({ entity: { kind: 'object', id: 'o1', key: 'SKU-1', name: 'Chair', deleted: true, gone: true } }))).toBe(false)
+  })
+
+  it('formats timestamps in local time', () => {
+    const formatted = formatTimestamp('2026-12-25T12:00:00Z')
+    expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    expect(formatted.includes('T')).toBe(false)
+    expect(formatted.includes('Z')).toBe(false)
+  })
+})

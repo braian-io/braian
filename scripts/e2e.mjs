@@ -199,10 +199,12 @@ const specs = [
   'e2e/row230-links-polish.spec.ts',
   'e2e/row355-link-412-structure-rename.spec.ts',
   'e2e/row362-374-click-followups.spec.ts',
+  'e2e/track-c-click-bugs.spec.ts',
   'e2e/delete-confirm.spec.ts',
   'e2e/model-draft.spec.ts',
   'e2e/ui-language.spec.ts',
   'e2e/channels.spec.ts',
+  'e2e/activity.spec.ts',
 ]
 
 // Explicit compose targeting. The default keeps `just up` and CI on the
