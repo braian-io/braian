@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Json } from './api'
 import { inCatalog } from './catalog-scope'
@@ -32,12 +32,14 @@ export function ChannelEditor({
   creating,
   assortments,
   onSaved,
+  deletedIds,
 }: {
   catalogKey: string
   channel: ChannelRecord | null
   creating: boolean
   assortments: Array<{ id: string; name: string }>
   onSaved: (channel: ChannelRecord) => void
+  deletedIds: MutableRefObject<Set<string>>
 }) {
   const queryClient = useQueryClient()
   const defs = useQuery({
@@ -81,6 +83,7 @@ export function ChannelEditor({
       return
     }
     if (draftEquals({ ...next, key }, savedRef.current) && next.id) return
+    if (next.id && deletedIds.current.has(next.id)) return
     setSaving(true)
     setError('')
     try {
@@ -129,13 +132,13 @@ export function ChannelEditor({
   const persisted = channelIsPersisted(draft.id)
   const status = useQuery({
     queryKey: ['channel-status', catalogKey, draft.id],
-    queryFn: () => channelStatus(catalogKey, draft.id),
-    enabled: persisted,
+    queryFn: ({ signal }) => channelStatus(catalogKey, draft.id, undefined, signal),
+    enabled: persisted && !deletedIds.current.has(draft.id),
   })
   const feed = useQuery({
     queryKey: ['channel-feed', catalogKey, draft.key],
-    queryFn: () => channelFeed(catalogKey, draft.key),
-    enabled: persisted && Boolean(draft.key),
+    queryFn: ({ signal }) => channelFeed(catalogKey, draft.key, signal),
+    enabled: persisted && Boolean(draft.key) && !deletedIds.current.has(draft.id),
   })
 
   const toggleValue = (list: string[], value: string) =>
