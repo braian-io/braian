@@ -1343,23 +1343,34 @@ export function Shell() {
       .catch((reason: unknown) => reportWriteError(reason))
   }, [workspace.data, doc, userId])
 
-  const pendingUrlRun = useRef(
+  const searchRef = useRef(search)
+  searchRef.current = search
+  // Capture `?run=` before URL sync rewrites the address without that one-shot param.
+  const bootUrlRun = useRef(
     parseAgentRunParam(search)
       ?? (typeof window === 'undefined' ? undefined : parseAgentRunParam(Object.fromEntries(new URLSearchParams(window.location.search)))),
   )
   const openedUrlRun = useRef('')
   useEffect(() => {
     if (!workspace.data || !doc || !userId) return
-    const runId = pendingUrlRun.current
-    if (!runId || openedUrlRun.current === runId) return
+    const runId = parseAgentRunParam(search) ?? bootUrlRun.current
+    if (!runId) return
+    const stripRunParam = () => {
+      bootUrlRun.current = undefined
+      const current = parseUrlState(searchRef.current)
+      if (!current.run) return
+      const next = { ...current }
+      delete next.run
+      void navigate({ to: '/', search: next, replace: true })
+    }
+    if (openedUrlRun.current === runId) {
+      stripRunParam()
+      return
+    }
     openedUrlRun.current = runId
     void openAgentRunById(runId)
       .catch((reason: unknown) => reportWriteError(reason))
-      .finally(() => {
-        const next = { ...parseUrlState(search) }
-        delete next.run
-        void navigate({ to: '/', search: next, replace: true })
-      })
+      .finally(stripRunParam)
   }, [workspace.data, doc, userId, search, navigate])
 
   useEffect(() => {
