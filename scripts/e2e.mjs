@@ -203,6 +203,7 @@ const specs = [
   'e2e/model-draft.spec.ts',
   'e2e/ui-language.spec.ts',
   'e2e/channels.spec.ts',
+  'e2e/activity.spec.ts',
 ]
 
 // Explicit compose targeting. The default keeps `just up` and CI on the

@@ -47,6 +47,18 @@ function coreRows(theme: 'dark' | 'light') {
   ]
 }
 
+function activityRows() {
+  return [
+    {
+      id: 'activity:open',
+      group: 'views' as const,
+      title: copy.openMyActivity,
+      subtitle: '',
+      keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'],
+    },
+  ]
+}
+
 function channelRows() {
   return [
     {
@@ -168,7 +180,7 @@ function layoutDockPaletteRows() {
 }
 
 function baseRows(theme: 'dark' | 'light') {
-  return [...coreRows(theme), ...channelRows(), resetZoomRow(), lockViewRow(), ...layoutDockPaletteRows()]
+  return [...coreRows(theme), ...activityRows(), ...channelRows(), resetZoomRow(), lockViewRow(), ...layoutDockPaletteRows()]
 }
 
 const reloadRow = {
@@ -198,6 +210,7 @@ describe('palette rows from registry commands', () => {
     expect(registryPaletteRows({ theme: 'dark' })).toEqual([
       ...coreRows('dark'),
       reloadRow,
+      ...activityRows(),
       ...channelRows(),
       resetZoomRow(),
       lockViewRow(),

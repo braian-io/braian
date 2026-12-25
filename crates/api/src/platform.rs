@@ -204,6 +204,13 @@ fn registry() -> &'static [Operation] {
             params: &[],
         },
         Operation {
+            name: "activity",
+            title: "My activity",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
             name: "impact",
             title: "Impact analysis",
             permission: Role::Viewer,
@@ -5933,7 +5940,7 @@ async fn accept_proposal(
     validate_accept_patches(&state, &selected, &body.patches).await?;
     if selected.is_empty() {
         if proposal.get("status").and_then(Value::as_str) == Some("open") {
-            close_open_proposal_without_pending(&state, id).await?;
+            close_open_proposal_without_pending(&state, &identity, id).await?;
         }
         return Err(Problem::new(
             StatusCode::CONFLICT,
@@ -5973,7 +5980,8 @@ async fn accept_proposal(
     if selected.is_empty() {
         if proposal.get("status").and_then(Value::as_str) == Some("open") {
             let claim = lock.token();
-            let closed = close_claimed_proposal(&state, id, &proposal, claim).await;
+            let closed =
+                close_claimed_proposal(&state, id, &proposal, claim, identity.actor.actor).await;
             let released = lock.release().await;
             closed?;
             released.map_err(store_status)?;
@@ -6014,7 +6022,11 @@ impl IntoResponse for AcceptReply {
 
 /// A crash can leave every row finished and the proposal still `open`.
 /// The next accept closes it, then reports that nothing was pending.
-async fn close_open_proposal_without_pending(state: &AppState, id: Uuid) -> Result<(), Problem> {
+async fn close_open_proposal_without_pending(
+    state: &AppState,
+    identity: &Identity,
+    id: Uuid,
+) -> Result<(), Problem> {
     let lock = match state.store.claim_proposal(id).await {
         Ok(lock) => lock,
         Err(braian_store::Error::ProposalBusy(_)) => return Ok(()),
@@ -6033,7 +6045,7 @@ async fn close_open_proposal_without_pending(state: &AppState, id: Uuid) -> Resu
         }
     };
     let claim = lock.token();
-    let closed = close_claimed_proposal(state, id, &proposal, claim).await;
+    let closed = close_claimed_proposal(state, id, &proposal, claim, identity.actor.actor).await;
     let released = lock.release().await;
     closed?;
     released.map_err(store_status)?;
@@ -6045,6 +6057,7 @@ async fn close_claimed_proposal(
     id: Uuid,
     proposal: &Value,
     claim: Uuid,
+    resolved_by: braian_store::PrincipalId,
 ) -> Result<(), Problem> {
     if proposal.get("status").and_then(Value::as_str) != Some("open") {
         return Ok(());
@@ -6060,7 +6073,7 @@ async fn close_claimed_proposal(
     // caller's subset: an unselected, failed or deleted row is still pending.
     state
         .store
-        .finalize_proposal(id, claim)
+        .finalize_proposal(id, claim, resolved_by)
         .await
         .map_err(store_status)?;
     Ok(())
@@ -6177,7 +6190,7 @@ async fn apply_selected(
     let status_result = match outcome.as_ref() {
         Ok(_) => state
             .store
-            .finalize_proposal(proposal_id, claim)
+            .finalize_proposal(proposal_id, claim, identity.actor.actor)
             .await
             .map(|_| ()),
         Err(_) => Ok(()),
@@ -8402,6 +8415,30 @@ pub(crate) async fn run_operation(
         )
         .await?
         .0),
+        "activity" => Ok(serde_json::to_value(
+            crate::activity::list_activity(
+                State(state.clone()),
+                Auth(identity.clone()),
+                Query(crate::activity::ActivityParams {
+                    before: args
+                        .get("before")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    limit: args.get("limit").and_then(Value::as_i64),
+                    kind: args.get("kind").and_then(Value::as_str).map(str::to_owned),
+                    catalog: args
+                        .get("catalog")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                    q: args.get("q").and_then(Value::as_str).map(str::to_owned),
+                    from: args.get("from").and_then(Value::as_str).map(str::to_owned),
+                    to: args.get("to").and_then(Value::as_str).map(str::to_owned),
+                }),
+            )
+            .await?
+            .0,
+        )
+        .unwrap_or(Value::Null)),
         "impact" => {
             let body: ImpactBody = serde_json::from_value(args.clone()).map_err(|error| {
                 Problem::new(StatusCode::BAD_REQUEST, "invalid_body", error.to_string())
