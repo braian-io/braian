@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Response } from '@playwright/test'
 import { openSignedIn } from './session'
 import { mainTable } from './ui'
 
@@ -73,17 +73,35 @@ async function firstName(table: ReturnType<typeof mainTable>) {
   return table.getByTestId('object-row').first().locator('[data-column="name"]').innerText()
 }
 
-async function waitForViewSortSave(page: Page) {
-  const response = await page.waitForResponse(
-    (item) =>
-      item.request().method() === 'POST'
-      && item.url().includes('/v1/views')
-      && !item.url().includes('column-prefs')
-      && item.ok(),
+function viewSortFromSave(item: Response) {
+  if (item.request().method() !== 'POST') return null
+  if (!item.url().includes('/v1/views') || item.url().includes('column-prefs') || !item.ok()) return null
+  try {
+    const body = item.request().postDataJSON() as { state?: { table?: { sort?: string } } }
+    return body.state?.table?.sort ?? ''
+  } catch {
+    return null
+  }
+}
+
+function sortSaveMatches(sort: string, direction: 'ascending' | 'descending' | 'none') {
+  if (direction === 'none') return sort === ''
+  // Name sorts persist as a_name__en or the indexed a_<id>__en token. The
+  // table's first prefs save uses the number column and must not count.
+  const named = sort.includes('name') || sort.includes('__en')
+  if (!named) return false
+  return direction === 'ascending' ? sort.endsWith(':asc') : sort.endsWith(':desc')
+}
+
+/** Arm before the header click. The 400ms prefs save can finish while Playwright is still in setNameSort. */
+function waitForViewSortSave(page: Page, direction: 'ascending' | 'descending' | 'none') {
+  return page.waitForResponse(
+    (item) => {
+      const sort = viewSortFromSave(item)
+      return sort !== null && sortSaveMatches(sort, direction)
+    },
     { timeout: 30_000 },
   )
-  const body = response.request().postDataJSON() as { state?: { table?: { sort?: string } } }
-  return body.state?.table?.sort ?? ''
 }
 
 async function setNameSort(table: ReturnType<typeof mainTable>, direction: 'ascending' | 'descending' | 'none') {
@@ -101,8 +119,9 @@ async function setNameSort(table: ReturnType<typeof mainTable>, direction: 'asce
 }
 
 async function clearPersistedSort(page: Page, table: ReturnType<typeof mainTable>) {
+  const saved = waitForViewSortSave(page, 'none')
   await setNameSort(table, 'none')
-  await waitForViewSortSave(page)
+  await saved
 }
 
 test.describe('row 218 — sort arrow survives reload', () => {
@@ -114,8 +133,9 @@ test.describe('row 218 — sort arrow survives reload', () => {
       await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
       const table = await openWorkspaceTab(page, workspace.name)
+      const saved = waitForViewSortSave(page, 'ascending')
       await setNameSort(table, 'ascending')
-      await waitForViewSortSave(page)
+      await saved
 
       const before = await firstName(table)
       const reloaded = await reloadWorkspace(page, workspace.name)
@@ -140,8 +160,9 @@ test.describe('row 218 — sort arrow survives reload', () => {
       await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
       const table = await openWorkspaceTab(page, workspace.name)
+      const saved = waitForViewSortSave(page, 'descending')
       await setNameSort(table, 'descending')
-      await waitForViewSortSave(page)
+      await saved
 
       const before = await firstName(table)
       const reloaded = await reloadWorkspace(page, workspace.name)
@@ -166,8 +187,9 @@ test.describe('row 218 — sort arrow survives reload', () => {
       await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
       const table = await openWorkspaceTab(page, workspace.name)
+      const saved = waitForViewSortSave(page, 'ascending')
       await setNameSort(table, 'ascending')
-      await waitForViewSortSave(page)
+      await saved
       await clearPersistedSort(page, table)
 
       const reloaded = await reloadWorkspace(page, workspace.name)
