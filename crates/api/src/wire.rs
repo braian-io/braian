@@ -89,6 +89,18 @@ pub fn object_id(given: Option<Uuid>) -> Result<ObjectId, Problem> {
     }
 }
 
+pub(crate) fn parse_object_id(text: &str) -> Result<ObjectId, Problem> {
+    Uuid::parse_str(text)
+        .map(ObjectId::from_uuid)
+        .map_err(|error| {
+            Problem::new(
+                axum::http::StatusCode::BAD_REQUEST,
+                "invalid_id",
+                error.to_string(),
+            )
+        })
+}
+
 /// Full values for a create. `null` omits the attribute. A null language is omitted.
 pub fn create_values(
     model: &CompiledModel,
@@ -444,7 +456,19 @@ fn unknown(kind: &str, token: &str) -> Problem {
 
 #[cfg(test)]
 mod tests {
-    use super::{WireGroupPatch, WireGroupSet};
+    use super::{WireGroupPatch, WireGroupSet, parse_object_id};
+
+    #[test]
+    fn parse_object_id_accepts_a_uuid_and_rejects_other_text() {
+        let id = parse_object_id("018f0000-0000-7000-8000-000000000011").unwrap();
+        assert_eq!(
+            id.as_uuid().to_string(),
+            "018f0000-0000-7000-8000-000000000011"
+        );
+        let error = parse_object_id("not-an-id").unwrap_err();
+        assert_eq!(error.code, "invalid_id");
+        assert_eq!(error.status, 400);
+    }
 
     #[test]
     fn a_group_patch_accepts_replace_add_remove_and_clear() {

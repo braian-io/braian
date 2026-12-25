@@ -145,7 +145,7 @@ export function StructureSection({
       <CreateDialog
         open={createOpen}
         title={copy.newStructure}
-        description={copy.createNameHint}
+        description=""
         fields={[
           { id: 'name', label: copy.name, value: createName, testId: 'new-name', autoFocus: true },
         ]}
@@ -566,7 +566,7 @@ function StructureDialog({
         {dialog?.error ? <p role="alert">{dialog.error}</p> : null}
         <div className="dialog-actions">
           <Button type="button" variant="default" onClick={onClose}>{copy.cancel}</Button>
-          <Button type="button" variant="default" data-testid="structure-confirm" disabled={confirmDisabled} onClick={onConfirm}>{copy.confirm}</Button>
+          <Button type="button" variant="primary" data-testid="structure-confirm" disabled={confirmDisabled} onClick={onConfirm}>{copy.move}</Button>
         </div>
       </DialogContent>
     </Dialog>

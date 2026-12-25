@@ -11,7 +11,7 @@ import { useDetailFieldDraft } from './detail-field-draft'
 
 function UnitSuffix({ units, value, onChange }: { units: string[]; value: string; onChange: (unit: string) => void }) {
   if (units.length === 0) return null
-  if (units.length === 1) return <span className="meta-chip">{units[0]}</span>
+  if (units.length === 1) return <span className="cell-editor-unit">{units[0]}</span>
   return (
     <Select value={value || units[0]} onValueChange={onChange}>
       <SelectTrigger className="unit-suffix" data-field="true" aria-label={copy.unit}>

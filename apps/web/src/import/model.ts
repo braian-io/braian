@@ -40,7 +40,7 @@ export function firstDroppedFile(names: string[]): { name: string; notice: strin
 }
 
 export function confidenceLabel(source: string, confidence: number): string {
-  if (source === 'manual') return '✓'
+  if (source === 'manual') return copy.importManual
   const percent = Math.round(Math.max(0, Math.min(1, confidence)) * 100)
   return `${percent} %`
 }

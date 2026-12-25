@@ -234,7 +234,6 @@ pub struct RowCursor {
 }
 
 impl RowCursor {
-    #[allow(dead_code)]
     pub fn open(dir: &Path) -> Result<Self, ParseError> {
         let file = File::open(dir.join("rows.bin")).map_err(|error| fail(error.to_string()))?;
         let bytes = std::fs::read(dir.join("rows.nos")).map_err(|error| fail(error.to_string()))?;
@@ -259,12 +258,10 @@ impl RowCursor {
         self.nos.len()
     }
 
-    #[allow(dead_code)]
     pub fn row_no(&self, index: usize) -> Option<u32> {
         self.nos.get(index).copied()
     }
 
-    #[allow(dead_code)]
     pub fn read_at(&mut self, index: usize) -> Result<SpoolRow, ParseError> {
         let offset = offset_of(&self.file, index)?;
         self.file
@@ -274,24 +271,8 @@ impl RowCursor {
         let row_no = self.nos.get(index).copied().unwrap_or(0);
         Ok((row_no, row))
     }
-
-    #[allow(dead_code)]
-    pub fn for_each<F>(&mut self, mut visit: F) -> Result<(), ParseError>
-    where
-        F: FnMut(usize, u32, Vec<Option<String>>) -> Result<(), ParseError>,
-    {
-        self.file
-            .seek(SeekFrom::Start(0))
-            .map_err(|error| fail(error.to_string()))?;
-        for index in 0..self.nos.len() {
-            let row = read_record(&mut self.file)?;
-            visit(index, self.nos[index], row)?;
-        }
-        Ok(())
-    }
 }
 
-#[allow(dead_code)]
 fn offset_of(file: &File, index: usize) -> Result<u64, ParseError> {
     if index == 0 {
         return Ok(0);

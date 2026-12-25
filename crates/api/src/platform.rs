@@ -1370,17 +1370,8 @@ fn operation_params_json(op: &Operation) -> Vec<Value> {
         .collect()
 }
 
-pub(crate) fn require(identity: &Identity, role: Role) -> Result<(), Problem> {
-    if identity.role.allows(role) {
-        Ok(())
-    } else {
-        Err(Problem::new(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "the role does not allow this",
-        ))
-    }
-}
+pub(crate) use crate::auth::require;
+use crate::problem::clamp_limit;
 
 fn agent_must_propose(identity: &Identity, op: &Operation) -> bool {
     !identity.may_commit()
@@ -3139,7 +3130,7 @@ async fn list_objects(
 ) -> Result<Json<Value>, Problem> {
     require(&identity, Role::Viewer)?;
     let store = state.store.on_interactive();
-    let limit = query.limit.unwrap_or(200).clamp(1, 2000);
+    let limit = clamp_limit(query.limit, 200, 2000);
     let after_id = match query.cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
         Some(cursor) => Some(decode_cursor(cursor).ok_or_else(|| {
             Problem::new(
@@ -5693,7 +5684,7 @@ async fn list_proposals(
             status,
             source,
             query.offset.unwrap_or(0).max(0),
-            query.limit.unwrap_or(50).clamp(1, 200),
+            clamp_limit(query.limit, 50, 200),
         )
         .await
         .map_err(store_status)?;
@@ -5724,7 +5715,7 @@ async fn proposal_rows_page(
 ) -> Result<Json<Value>, Problem> {
     require(&identity, Role::Viewer)?;
     let offset = query.offset.unwrap_or(0).max(0);
-    let limit = query.limit.unwrap_or(100).clamp(1, 500);
+    let limit = clamp_limit(query.limit, 100, 500);
     let status = query.status.as_deref().filter(|item| *item != "all");
     if let Some(session_id) = state
         .store
@@ -5879,9 +5870,7 @@ async fn attach_base_values(state: &AppState, body: &mut Value) -> Result<(), Pr
         else {
             continue;
         };
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let values = state
             .store
             .values_at_version(id, base as u64)
@@ -6445,10 +6434,7 @@ async fn current_wire_values(
     let Some(text) = row.get("object_id").and_then(Value::as_str) else {
         return Ok(None);
     };
-    let id =
-        ObjectId::from_uuid(Uuid::parse_str(text).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+    let id = wire::parse_object_id(text)?;
     let Some(stored) = state.store.get_object(id).await.map_err(store_status)? else {
         return Ok(None);
     };
@@ -6658,10 +6644,7 @@ async fn apply_object_delete(
                 "name the object to delete",
             )
         })?;
-    let id =
-        ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+    let id = wire::parse_object_id(object_id)?;
     let base = row
         .get("base_version")
         .and_then(Value::as_i64)
@@ -6749,9 +6732,7 @@ async fn apply_row(
     let groups = group_patch_map(patch_body.get("groups"))?;
     let type_key = row.get("type_key").and_then(Value::as_str).unwrap_or("");
     if let Some(object_id) = row.get("object_id").and_then(Value::as_str) {
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let stored = state
             .store
             .get_object(id)
@@ -6907,9 +6888,7 @@ async fn apply_link_row(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if let Some(object_id) = row.get("object_id").and_then(Value::as_str) {
-        let id = ObjectId::from_uuid(Uuid::parse_str(object_id).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?);
+        let id = wire::parse_object_id(object_id)?;
         let stored = state
             .store
             .get_object(id)
@@ -7402,11 +7381,9 @@ async fn object_names(
     let mut ids = Vec::with_capacity(body.ids.len());
     let mut seen = BTreeSet::new();
     for raw in &body.ids {
-        let uuid = Uuid::parse_str(raw).map_err(|error| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-        })?;
-        if seen.insert(uuid) {
-            ids.push(ObjectId::from_uuid(uuid));
+        let id = wire::parse_object_id(raw)?;
+        if seen.insert(id.as_uuid()) {
+            ids.push(id);
         }
     }
     let cached = state.models.get(&state.store).await?;
@@ -8324,9 +8301,7 @@ pub(crate) async fn run_operation(
         .0),
         "get_object" => {
             let id = args.get("id").and_then(Value::as_str).unwrap_or("");
-            let id = ObjectId::from_uuid(Uuid::parse_str(id).map_err(|error| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-            })?);
+            let id = wire::parse_object_id(id)?;
             let cached = state.models.get(&state.store).await?;
             let stored = state
                 .store
@@ -8377,9 +8352,7 @@ pub(crate) async fn run_operation(
         }
         "patch_object" => {
             let id = args.get("id").and_then(Value::as_str).unwrap_or("");
-            let id = ObjectId::from_uuid(Uuid::parse_str(id).map_err(|error| {
-                Problem::new(StatusCode::BAD_REQUEST, "invalid_id", error.to_string())
-            })?);
+            let id = wire::parse_object_id(id)?;
             let cached = state.models.get(&state.store).await?;
             let stored = state
                 .store
