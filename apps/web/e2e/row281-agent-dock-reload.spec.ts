@@ -1,7 +1,7 @@
 // Row 281: tree/catalog pin must survive reload with the agent dock already open.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { closeAllAgentTabs, mainTable, paneWithTab } from './ui'
+import { closeAllAgentTabs, mainTable, paneWithTab, openAgentAsk } from './ui'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -12,14 +12,6 @@ async function login(page: Page) {
   const productsTab = page.locator('.pane-tab[data-view-type="object_table"]').filter({ hasText: /^Products/ }).first()
   if (await productsTab.count()) await productsTab.click()
   await expect(mainTable(page, 'Products').getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
-}
-
-async function openAgentAsk(page: Page, prompt: string) {
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill(prompt)
-  await page.keyboard.press('Control+j')
-  await expect(page.getByTestId('command-palette')).toHaveCount(0)
 }
 
 async function waitForLayoutSave(page: Page) {

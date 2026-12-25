@@ -3,8 +3,9 @@
 // and History from the address. A proposal shows one Discard/Save bar, in Detail
 // while Detail is open on that object.
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { agentSessionView, mainTable, resetProductsLayout } from './ui'
+import { deleteProduct } from './catalog-api'
 
 const PRODUCT_TYPE = 'product'
 const stamp = Date.now().toString().slice(-8)
@@ -20,11 +21,6 @@ type ViewRow = {
 
 type PaneTab = { type: string; label: string }
 
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
 async function createProduct(page: Page, key: string, name: string) {
   const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
@@ -35,15 +31,6 @@ async function createProduct(page: Page, key: string, name: string) {
   })
   expect(response.ok(), await response.text()).toBeTruthy()
   return (await response.json()) as { id: string }
-}
-
-async function deleteProduct(page: Page, id: string) {
-  const latest = await page.request.get(`/v1/objects/${id}`)
-  if (!latest.ok()) return
-  const body = (await latest.json()) as { version?: number }
-  await page.request.delete(`/v1/objects/${id}`, {
-    headers: { 'If-Match': String(body.version ?? 0) },
-  })
 }
 
 async function showProduct(page: Page, id: string, key: string) {

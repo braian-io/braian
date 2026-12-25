@@ -1,16 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { e2eStorageState, openSignedIn } from './session'
-import { focusMainTable, mainTable, paneWithTab } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
+import { e2eStorageState, login } from './session'
+import { focusMainTable, mainTable, paneWithTab, openFieldsPalette, openProducts } from './ui'
 
 async function seedProductsColumnPrefs(page: Page, { brandVisible = true }: { brandVisible?: boolean } = {}) {
   const listed = await page.request.get('/v1/workspaces')
@@ -66,16 +56,6 @@ async function seedProductsColumnPrefs(page: Page, { brandVisible = true }: { br
   )
   if (!seeded.ok()) throw new Error(`column prefs seed: HTTP ${seeded.status()}`)
   return table.id
-}
-
-async function openFieldsPalette(page: Page) {
-  await focusMainTable(page)
-  await page.keyboard.press('Control+k')
-  const palette = page.getByTestId('command-palette')
-  await expect(palette).toBeVisible()
-  await page.getByTestId('palette-input').fill('Select fields')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('fields-mode')).toBeVisible()
 }
 
 async function enterOn(page: Page, rowTestId: string) {

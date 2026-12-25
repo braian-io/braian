@@ -1,12 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 test('link conflict note has no raw server suffix and the dialog closes', async ({ page }) => {
   test.setTimeout(180_000)

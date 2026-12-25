@@ -1,24 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, paneWithTab, openProducts, rowByName } from './ui'
 
 async function expectNoFloatingNotice(page: Page) {
   await expect(page.locator('[data-testid="inline-action-notice"]')).toHaveCount(0)
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
-}
-
-function rowByName(page: Page, name: RegExp | string) {
-  return mainTable(page).getByTestId('object-row').filter({ hasText: name }).first()
 }
 
 test.describe('no success toasts', () => {

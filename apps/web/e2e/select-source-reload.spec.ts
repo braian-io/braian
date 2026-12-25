@@ -1,74 +1,9 @@
 import { mkdirSync } from 'node:fs'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { join } from 'node:path'
-import { expect, test, type Locator, type Page } from '@playwright/test'
-
-const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
-const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
-const SUPPLIER_TYPE_ID = '018f0000-0000-7000-8000-000000000202'
-
-const columns = ['number', 'name', 'status']
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-function pane(page: Page, viewId: string): Locator {
-  return page.locator(`[data-pane="${viewId}"]`)
-}
-
-function objectTable(id: string, title: string, typeId: string, typeKey: string, extra: Record<string, unknown> = {}) {
-  return {
-    id,
-    type: 'object_table',
-    title,
-    pane: 'center',
-    position: 0,
-    state: { columns, sort: 'number', object_type: typeId, type_key: typeKey, ...extra },
-  }
-}
-
-async function createWorkspace(
-  page: Page,
-  name: string,
-  layout: Record<string, unknown>,
-  views: Array<Record<string, unknown>>,
-) {
-  const workspaceId = crypto.randomUUID()
-  const created = await page.request.post('/v1/workspaces', {
-    data: {
-      id: workspaceId,
-      name: `${name} ${workspaceId.slice(0, 8)}`,
-      locked: false,
-      share_token: `${name.toLowerCase().replace(/\s+/g, '-')}-${workspaceId.slice(0, 8)}`,
-      layout,
-    },
-  })
-  expect(created.ok(), `create workspace ${created.status()}`).toBeTruthy()
-  for (const view of views) {
-    const response = await page.request.post('/v1/views', {
-      data: { ...view, workspace_id: workspaceId },
-    })
-    expect(response.ok(), `create view ${String(view.title)} ${response.status()}`).toBeTruthy()
-  }
-  return { workspaceId, name: `${name} ${workspaceId.slice(0, 8)}` }
-}
-
-async function openWorkspace(page: Page, name: RegExp) {
-  await page.reload()
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.locator('nav.tabs').getByRole('button', { name }).click()
-}
-
-async function openSourceMenu(page: Page, target: Locator) {
-  await target.hover()
-  await target.getByTestId('view-menu').click()
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Select source' }).click()
-  const palette = page.getByTestId('command-palette')
-  await expect(palette).toBeVisible()
-  return palette
-}
+import { expect, test, type Page } from '@playwright/test'
+import { pane } from './ui'
+import { ARTICLE_TYPE_ID, PRODUCT_TYPE_ID, SUPPLIER_TYPE_ID, createWorkspace, objectTable, openSourceMenu, openWorkspace } from './select-source'
 
 function shotPath(name: string) {
   const dir = process.env.BRAIAN_ROW103_SHOTS

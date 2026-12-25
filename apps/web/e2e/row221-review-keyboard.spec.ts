@@ -1,14 +1,10 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
+import { deleteProduct } from './catalog-api'
 
 const PRODUCT_TYPE = 'product'
 const ACCEPTED = 'Proposal already accepted'
 const STALE = 'This proposal is stale and cannot be saved.'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function createProduct(page: Page, key: string, name: string) {
   const response = await page.request.post('/v1/catalogs/product/objects', {
@@ -20,15 +16,6 @@ async function createProduct(page: Page, key: string, name: string) {
   })
   expect(response.ok(), await response.text()).toBeTruthy()
   return (await response.json()) as { id: string; version: number }
-}
-
-async function deleteProduct(page: Page, id: string) {
-  const latest = await page.request.get(`/v1/objects/${id}`)
-  if (!latest.ok()) return
-  const body = (await latest.json()) as { version?: number }
-  await page.request.delete(`/v1/objects/${id}`, {
-    headers: { 'If-Match': String(body.version ?? 0) },
-  })
 }
 
 async function openProposal(page: Page, proposalId: string) {

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { MASTER_CATALOG_ID } from './catalog-products-fixture'
 import { demoCredentials } from './demo'
-import { openSignedIn } from './session'
+import { login } from './session'
 
 const OTHER_EDITOR = {
   email: 'e2e-import-other@braian.local',
@@ -55,11 +55,6 @@ const csv = {
   name: 'row118-items.csv',
   mimeType: 'text/csv',
   buffer: Buffer.from('number,name\nR118-1,Lamp\n'),
-}
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
 async function openImport(page: Page) {

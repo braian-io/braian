@@ -1,10 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
 
 /** Body rows: class is always set; testid may be overridden (import mappings). */
 function gridRows(page: Page, tableTestId: string) {

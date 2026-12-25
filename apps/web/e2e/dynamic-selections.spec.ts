@@ -1,20 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openSelections } from './ui'
 
 async function openProducts(page: Page) {
   await page.locator('.pane-tab-list').getByRole('button', { name: 'Products', exact: true }).click()
   await expect(mainTable(page)).toBeVisible()
-}
-
-async function openSelections(page: Page) {
-  await page.locator('.pane-tab', { hasText: 'Selections' }).first().click()
-  await expect(page.getByTestId('assortment-list')).toBeVisible()
 }
 
 async function selectionRow(page: Page, name: string) {

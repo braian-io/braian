@@ -1,16 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
+import { expect, test } from '@playwright/test'
+import { login } from './session'
+import { mainTable, openProducts } from './ui'
 
 test.describe('palette Home/End and first key', () => {
   test('Home then a character inserts at the start; End then a character appends', async ({ page }) => {

@@ -1,20 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
-
-function rowByName(page: Page, name: RegExp | string) {
-  return mainTable(page).getByTestId('object-row').filter({ hasText: name }).first()
-}
+import { expect, test } from '@playwright/test'
+import { login } from './session'
+import { openProducts, rowByName } from './ui'
 
 test('Status cell uses Select and persists; Type/Version stay read-only', async ({ page }) => {
   test.setTimeout(120_000)

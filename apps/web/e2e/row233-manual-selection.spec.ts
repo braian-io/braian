@@ -1,11 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openProducts(page: Page) {
   await page.locator('.pane-tab-list').getByRole('button', { name: 'Products', exact: true }).click()

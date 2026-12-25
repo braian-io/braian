@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { setProductsViewCatalogOverride } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -10,11 +10,6 @@ const articleCsv = (key: string) => ({
   mimeType: 'text/csv',
   buffer: Buffer.from(`number,name\n${key},Lamp\n`),
 })
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function catalogRows(page: Page): Promise<CatalogRow[]> {
   const response = await page.request.get('/v1/catalogs')

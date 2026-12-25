@@ -1,11 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { expect, test } from '@playwright/test'
+import { login } from './session'
 import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 test('product, item and supplier catalogs keep cross-catalog links', async ({ page }) => {
   test.setTimeout(180_000)

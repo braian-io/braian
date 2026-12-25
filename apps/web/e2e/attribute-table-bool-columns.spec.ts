@@ -1,12 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 
 const BOOL_COLUMNS = ['Required', 'Show by default', 'Languages', 'Searchable'] as const
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openDataModel(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()

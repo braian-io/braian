@@ -1,20 +1,12 @@
 // Agent chat pane: tab title, session header, and follow-up focus ring.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { agentPaneTab, agentSessionView, agentTitleStubHint, agentWordFallbackHint, mainTable, paneWithTab, setTheme } from './ui'
+import { agentPaneTab, agentSessionView, agentTitleStubHint, agentWordFallbackHint, mainTable, paneWithTab, setTheme, openAgentAsk } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-}
-
-async function openAgentAsk(page: Page, prompt: string) {
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill(prompt)
-  await page.keyboard.press('Control+j')
-  await expect(page.getByTestId('command-palette')).toHaveCount(0)
 }
 
 async function agentInputChrome(page: Page) {

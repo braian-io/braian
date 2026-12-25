@@ -1,27 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { focusMainTable, mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openFieldsPalette } from './ui'
 
 async function openProducts(page: Page) {
   const tab = page.locator('nav.tabs').getByRole('button', { name: /^Products/ })
   await tab.click()
   await expect(tab).toHaveClass(/active/)
   await expect(mainTable(page)).toBeVisible()
-}
-
-async function openFieldsPalette(page: Page) {
-  await focusMainTable(page)
-  await page.keyboard.press('Control+k')
-  const palette = page.getByTestId('command-palette')
-  await expect(palette).toBeVisible()
-  await page.getByTestId('palette-input').fill('Select fields')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('fields-mode')).toBeVisible()
 }
 
 async function backToRoot(page: Page) {
@@ -173,7 +158,6 @@ test.describe('field picker on Products', () => {
     // First of ART-CHED-200 / ART-CHED-400 by peer key → 200 g or 0.2 kg depending on unit
     await expect(row.locator('[data-testid^="hop-cell-articles>net_weight"]').first()).toContainText(CHEDDAR_NET_WEIGHT)
   })
-
 
   test('Select fields returns focus to the button on Escape and backdrop', async ({ page }) => {
     await login(page)

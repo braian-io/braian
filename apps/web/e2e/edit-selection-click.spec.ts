@@ -1,20 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { paneWithTab } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { paneWithTab, openSelections } from './ui'
 
 async function openWorkspace(page: Page, name: string) {
   await page.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${name}`) }).click()
   await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openSelections(page: Page) {
-  await page.locator('.pane-tab', { hasText: 'Selections' }).first().click()
-  await expect(page.getByTestId('assortment-list')).toBeVisible()
 }
 
 function selectionRow(page: Page, name: string) {

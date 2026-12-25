@@ -1,10 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
 
 async function openObjectTypes(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()

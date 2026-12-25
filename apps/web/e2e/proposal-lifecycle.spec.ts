@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable, setTheme } from './ui'
+import { login } from './session'
+import { mainTable, setTheme, openProducts, rowFor } from './ui'
+import { deleteProduct } from './catalog-api'
 
 const PRODUCT_TYPE = 'product'
 const stamp = Date.now().toString().slice(-8)
@@ -31,16 +32,6 @@ const PROPOSED_H = `Lifecycle H proposed ${stamp}`
 
 const shots = process.env.BRAIAN_SHOTS_DIR
 
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
-
 async function createProduct(page: Page, key: string, name: string) {
   const response = await page.request.post('/v1/catalogs/product/objects', {
     data: {
@@ -53,22 +44,9 @@ async function createProduct(page: Page, key: string, name: string) {
   return (await response.json()) as { id: string; version: number }
 }
 
-async function deleteProduct(page: Page, id: string) {
-  const latest = await page.request.get(`/v1/objects/${id}`)
-  if (!latest.ok()) return
-  const body = (await latest.json()) as { version?: number }
-  await page.request.delete(`/v1/objects/${id}`, {
-    headers: { 'If-Match': String(body.version ?? 0) },
-  })
-}
-
 async function filterTo(page: Page, text: string) {
   const table = mainTable(page)
   await table.getByTestId('quick-filter').first().fill(text)
-}
-
-function rowFor(page: Page, id: string) {
-  return page.locator(`#object-row-${id}`)
 }
 
 const ENABLED_DANGER = ['rgb(251, 113, 133)', 'rgb(192, 35, 62)']
