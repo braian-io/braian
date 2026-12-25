@@ -330,7 +330,7 @@ async fn activity_pages_filters_and_marks_deleted_objects() {
 #[tokio::test]
 async fn activity_change_values_are_human_readable() {
     let (_db, app) = app().await;
-    let created = create_item(&app, ADA, "SKU-ACT-FMT").await;
+    let created = create_item(&app, ADA, "SKU-FMT").await;
     let id = created["id"].as_str().unwrap();
     let version = created["version"].as_i64().unwrap_or(1);
 
