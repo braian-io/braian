@@ -429,6 +429,23 @@ pub fn activity_delta(diff: Option<&Value>) -> Vec<(String, String, String)> {
     };
     let mut lines = Vec::new();
     for (key, change) in map {
+        if key == "$groups" {
+            let Some(groups) = change.as_object() else {
+                continue;
+            };
+            for (structure, entry) in groups {
+                let Some(pair) = entry.as_object() else {
+                    continue;
+                };
+                let before = value_text(pair.get("before"));
+                let after = value_text(pair.get("after"));
+                if before == after {
+                    continue;
+                }
+                lines.push((format!("$groups:{structure}"), before, after));
+            }
+            continue;
+        }
         if key.starts_with('$') || key == "undeleted" || key == "link_removed" {
             continue;
         }

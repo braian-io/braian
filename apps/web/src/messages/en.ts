@@ -1192,6 +1192,7 @@ export const en = {
   activityDeltaTo: 'to',
   activityUpdatedField: 'Updated field',
   activityMultipleFields: 'Multiple fields',
+  activityChangeNone: '—',
 } as const
 
 /** Same shape as `en`, with string leaves widened so another locale can differ. */

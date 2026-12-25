@@ -1187,6 +1187,7 @@ const text: Record<string, string> = {
   "activityDeltaTo": "till",
   "activityUpdatedField": "Uppdaterat fält",
   "activityMultipleFields": "Flera fält",
+  "activityChangeNone": "—",
 }
 
 function localize<T>(value: T, path: string): T {
