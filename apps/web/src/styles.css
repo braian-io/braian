@@ -3999,6 +3999,19 @@ button.primary[aria-disabled='true'] {
   flex: 1 1 auto;
   min-width: 0;
 }
+/* Keep the cell error and Retry on one line after the 11px type token. */
+.standard-grid-cell:has(.cell-save-note[data-state='error']) {
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+}
+.cell-save-note[data-state='error'] {
+  flex-wrap: nowrap;
+}
+.cell-save-note[data-state='error'] .cell-edit-error {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .cell-save-note[data-state='saved'] {
   color: var(--ok, #2e7d32);
 }
