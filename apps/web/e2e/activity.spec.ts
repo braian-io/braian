@@ -38,7 +38,7 @@ test('activity lists a real edit, filters, opens the object, and shows local tim
     data: {
       type: 'product',
       groups: { food: 'bread' },
-      values: { number: key, name: { en: name, sv: name }, status: 'draft' },
+      values: { number: key, name: { en: name }, status: 'draft' },
     },
   })
   expect(created.ok(), await created.text()).toBeTruthy()
@@ -49,7 +49,7 @@ test('activity lists a real edit, filters, opens the object, and shows local tim
 
   const patched = await page.request.patch(`/v1/catalogs/product/objects/${object.id}`, {
     headers: { 'If-Match': String(current.version ?? object.version ?? 0) },
-    data: { values: { name: { en: `${name} edited`, sv: `${name} edited` } } },
+    data: { values: { name: { en: `${name} edited` } } },
   })
   expect(patched.ok(), await patched.text()).toBeTruthy()
 

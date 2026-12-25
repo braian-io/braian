@@ -421,7 +421,7 @@ export const registryCommands: RegistryCommand[] = [
     title: () => copy.openMyActivity,
     contexts: ['dock-view', 'object-detail', 'tab'],
     group: 'views',
-    keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'],
+    keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'], // english-check: allow-line — Swedish palette keywords
     palette: true,
   },
   {

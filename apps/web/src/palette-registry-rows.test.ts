@@ -54,7 +54,7 @@ function activityRows() {
       group: 'views' as const,
       title: copy.openMyActivity,
       subtitle: '',
-      keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'],
+      keywords: ['activity', 'history', 'changes', 'ändringslogg', 'mina ändringar'], // english-check: allow-line
     },
   ]
 }
