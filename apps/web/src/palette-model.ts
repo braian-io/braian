@@ -1,5 +1,6 @@
 import { score, type FrecencyEntry } from './frecency'
 import { copy, type MessageKey } from './i18n'
+import { localStorageOrNull } from './lib/storage'
 
 export type PaletteGroup =
   | 'recent'
@@ -355,11 +356,6 @@ function readMemoryMap(storage: Storage | null): Record<string, MemoryRow> {
   } catch {
     return {}
   }
-}
-
-function localStorageOrNull() {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
 }
 
 /** Filter already-built palette rows by the query (used for cmdk submenus). */

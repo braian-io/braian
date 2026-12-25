@@ -82,6 +82,8 @@ export function sameUrlState(left: UrlState, right: UrlState): boolean {
  * App -> URL is driven by state changes; URL -> app only runs when the search
  * key actually changes (initial load, link, back/forward). That keeps a user
  * action in the app from being reverted by the previous URL value.
+ * Catalog is the exception: its apply is persisted asynchronously, so the
+ * token stays pending until app state matches and cannot be written back.
  */
 export function useUrlStateSync(input: {
   search: unknown
@@ -107,6 +109,9 @@ export function useUrlStateSync(input: {
   const applyRef = useRef(apply)
   applyRef.current = apply
   const pending = useRef<Set<Param>>(new Set())
+  // Catalog persistence is async. Remember the token already requested so a
+  // later render does not POST the same switch again while it is landing.
+  const catalogRequested = useRef<string | null>(null)
   const lastKey = useRef<string | null>(null)
   const justApplied = useRef(false)
   const synced = useRef(false)
@@ -132,6 +137,7 @@ export function useUrlStateSync(input: {
     if (lastKey.current !== key) {
       lastKey.current = key
       pending.current = new Set(URL_STATE_PARAMS.filter((param) => parsed[param] !== undefined))
+      catalogRequested.current = null
       settling.current = true
       // Only treat the location as caught up when it matches the last write. An
       // intermediate object token from a fast arrow burst must not clear inFlight.
@@ -173,6 +179,21 @@ export function useUrlStateSync(input: {
       // A router write can lag behind fast table arrows. Do not pin a stale object
       // token from the URL while the outgoing navigation is still in flight.
       if (param === 'object' && navigationInFlight.current) continue
+      // Catalog apply POSTs the workspace and only then updates app state.
+      // Keep `catalog` pending until that lands so a stale workspace catalog
+      // cannot rewrite the address (and the object lookup) back.
+      if (param === 'catalog') {
+        if (state.catalogId === value) {
+          pending.current.delete(param)
+          catalogRequested.current = null
+          continue
+        }
+        if (catalogRequested.current !== value) {
+          catalogRequested.current = value
+          changes.catalogId = value
+        }
+        continue
+      }
       if (state[stateKey] !== value) changes[stateKey] = value
       pending.current.delete(param)
     }

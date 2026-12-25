@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { api, recordNumber, type Json } from './api'
+import { uniqueNonEmpty } from './lib/unique'
 import { attributeByKey, readIndexed } from './index-fields'
 import {
   isAbortedRequest,
@@ -140,7 +141,7 @@ export async function loadObjectDetail(
 }
 
 export function prefetchObjectDetails(queryClient: QueryClient, ids: string[]): string[] {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   const scheduled: string[] = []
   for (const id of unique) {
     if (objectQueryUnavailable(queryClient, id)) continue

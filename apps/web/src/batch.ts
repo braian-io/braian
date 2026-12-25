@@ -1,4 +1,5 @@
 import { api } from './api'
+import { uniqueNonEmpty } from './lib/unique'
 
 /** Matches `BATCH_GET_LIMIT` on `POST /v1/objects:batchGet`. */
 export const BATCH_GET_LIMIT = 200
@@ -30,7 +31,7 @@ export function batchGetBody(ids: string[], projection: LeanProjection = {}) {
 
 /** Loads many objects in chunks. The default projection is heads and groups. */
 export async function batchGetObjects(ids: string[], projection: LeanProjection = {}) {
-  const unique = [...new Set(ids.filter((id) => id.length > 0))]
+  const unique = uniqueNonEmpty(ids)
   const objects = []
   for (let index = 0; index < unique.length; index += BATCH_GET_LIMIT) {
     const slice = unique.slice(index, index + BATCH_GET_LIMIT)

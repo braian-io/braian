@@ -1,3 +1,5 @@
+import { localStorageOrNull } from './lib/storage'
+
 const key = 'braian.frecency'
 
 export type FrecencyEntry = { uses: number; last: number }
@@ -54,9 +56,4 @@ export function writeFrecency(entries: Record<string, FrecencyEntry>, storage: S
 export function rankByFrecency<T extends { id: string }>(rows: T[], now = Date.now(), storage: Storage | null = localStorageOrNull()) {
   const all = readFrecency(storage)
   return [...rows].sort((left, right) => score(all[right.id], now) - score(all[left.id], now))
-}
-
-function localStorageOrNull() {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage
 }

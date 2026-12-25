@@ -27,7 +27,7 @@ function sourceSummary(row: Saved) {
   const shown = headers.slice(0, 4).join(', ')
   const extra = headers.length > 4 ? ` +${headers.length - 4}` : ''
   const mapped = count === 1 ? copy.importOneColumn : copy.importColumnCount.replace('{count}', String(count))
-  return shown ? `${shown}${extra} · ${mapped}` : mapped
+  return shown ? `${shown}${extra} ${mapped}` : mapped
 }
 
 function canChange(row: Saved) {
@@ -167,7 +167,7 @@ export function ImportMappingsView({ view, workspace }: { view: { state?: unknow
             {copy.importDeleteMappingBody.replace('{name}', pending?.name ?? '')}
           </DialogDescription>
           {error ? <p className="error" role="alert">{error}</p> : null}
-          <div className="row" style={{ justifyContent: 'flex-end', gap: '0.5rem' }}>
+          <div className="dialog-actions">
             <Button type="button" variant="default" disabled={remove.isPending} onClick={() => setPending(null)}>
               {copy.cancel}
             </Button>
