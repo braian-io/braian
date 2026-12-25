@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -47,6 +49,9 @@ pub struct Problem {
     /// Objects that block a structure or group delete.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
+    /// Interpolation values for the client (`type`, `attribute`, `max`, `min`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 impl Problem {
@@ -63,7 +68,13 @@ impl Problem {
             conflicts: Vec::new(),
             definition_errors: Vec::new(),
             count: None,
+            params: BTreeMap::new(),
         }
+    }
+
+    pub fn with_param(mut self, key: &str, value: impl Into<String>) -> Self {
+        self.params.insert(key.to_owned(), value.into());
+        self
     }
 
     pub fn occupied(code: &str, detail: impl Into<String>, count: u64) -> Self {
@@ -178,12 +189,14 @@ pub fn store_status(error: StoreError) -> Problem {
             StatusCode::UNPROCESSABLE_ENTITY,
             "unknown_type",
             id.to_string(),
-        ),
+        )
+        .with_param("type", id.to_string()),
         StoreError::UnknownTypeKey(key) => Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "unknown_type",
             format!("unknown type {key}"),
-        ),
+        )
+        .with_param("type", key),
         StoreError::CatalogType { bound, got } => Problem::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "catalog_type",

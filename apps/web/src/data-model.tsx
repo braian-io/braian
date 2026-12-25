@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock, MoreHorizontal } from 'lucide-react'
-import { ApiError, api, jsonRecord, textValue, type Json } from './api'
+import { api, jsonRecord, textValue, type Json } from './api'
 import { activeCatalog, inCatalog } from './catalog-scope'
 import { rowsFromCatalog } from './attribute-rows'
 import { formatCount } from './format'
@@ -211,7 +211,7 @@ function detailRow(defs: Json | undefined, row: AttributeRow): AttributeTableRow
 }
 
 function errorText(reason: unknown) {
-  return reason instanceof ApiError ? reason.message : reason instanceof Error ? reason.message : copy.validation
+  return writeErrorMessage(reason) ?? copy.validation
 }
 
 function AttributeMenu({

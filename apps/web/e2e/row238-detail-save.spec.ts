@@ -120,7 +120,7 @@ test('a failed Save in Detail shows an error and keeps Save available for retry'
       const error = nameField.getByTestId('detail-field-status')
       await expect(error).toBeVisible()
       await expect(error).toHaveAttribute('data-state', 'error')
-      await expect(error).toContainText(FAILURE)
+      await expect(error).toContainText('the write failed validation')
       await expect(editor).toHaveValue(edited)
       await expect(detail.getByTestId('review-and-save')).toHaveCount(0)
       await expect(detail.getByTestId('review-blocked')).toHaveCount(0)
@@ -162,7 +162,7 @@ test('a failed Save in the table reports the error and keeps Save available for 
 
       const note = nameCell.getByTestId('cell-save-state')
       await expect(note).toHaveAttribute('data-state', 'error')
-      await expect(note).toContainText(FAILURE)
+      await expect(note).toContainText('the write failed validation')
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
       await expect(nameCell).toContainText(original)
       await expect(nameCell.getByTestId('cell-diff')).toContainText(edited)

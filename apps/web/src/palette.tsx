@@ -5,6 +5,7 @@ import { MetaChip, type ChipTone } from './chips'
 import { announce, takeShortcutTip } from './shortcut-tip'
 import { ApiError, api, operationId, textValue, type Json } from './api'
 import { reportWriteError } from './write-error'
+import { copyText } from './clipboard'
 import { agentPaletteRows, agentsPaletteRoot, agentsTablePaletteItem, createAgentRun, listAgentRuns, requestOpenAgent, requestOpenAgentsTable } from './agent-runs'
 import { renderAgentAnswer } from './agent-answer'
 import { Button } from './components/ui/button'
@@ -748,7 +749,7 @@ export function CommandPalette({
       return
     }
     if (item.id.startsWith('copy:') && item.sourceId) {
-      void navigator.clipboard?.writeText(item.sourceId)
+      void copyText(item.sourceId)
       onClose()
       return
     }
@@ -1387,7 +1388,7 @@ export function CommandPalette({
       return
     }
     if (id === 'object:copy' && session.objectId) {
-      void navigator.clipboard?.writeText(session.objectId)
+      void copyText(session.objectId)
       session.push(session.objectId)
       onClose()
       return

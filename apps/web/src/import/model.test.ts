@@ -56,7 +56,7 @@ describe('import mapping helpers', () => {
       notice: 'One file at a time — importing a.csv',
     })
     expect(firstDroppedFile(['photo.png'])).toEqual({
-      error: 'Only .xlsx, .xls and .csv can be imported',
+      error: 'Only .xlsx, .xls, .csv, .tsv and .txt can be imported',
     })
   })
 

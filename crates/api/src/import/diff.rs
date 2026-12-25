@@ -1080,7 +1080,11 @@ fn attach_validation(
 }
 
 fn error_json(error: &braian_model::ValidationError) -> Value {
-    json!({ "code": error.code, "message": friendly_validation(error) })
+    let mut body = json!({ "code": error.code, "message": friendly_validation(error) });
+    if !error.params.is_empty() {
+        body["params"] = json!(error.params);
+    }
+    body
 }
 
 fn friendly_validation(error: &braian_model::ValidationError) -> String {

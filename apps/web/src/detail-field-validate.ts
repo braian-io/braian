@@ -5,6 +5,8 @@ type Kind = {
   type?: string
   max_length?: number
   integer?: boolean
+  min?: string
+  max?: string
 }
 
 function sameJson(left: unknown, right: unknown): boolean {
@@ -56,6 +58,14 @@ function validateScalar(
     const parsed = Number(numberText(value))
     if (!Number.isFinite(parsed)) return copy.fieldInvalidNumber
     if (input.kind?.integer && !Number.isInteger(parsed)) return copy.fieldWholeNumber
+    const min = input.kind?.min
+    if (min != null && min !== '' && Number.isFinite(Number(min)) && parsed < Number(min)) {
+      return copy.fieldBelowMin.replaceAll('{min}', min)
+    }
+    const max = input.kind?.max
+    if (max != null && max !== '' && Number.isFinite(Number(max)) && parsed > Number(max)) {
+      return copy.fieldAboveMax.replaceAll('{max}', max)
+    }
     return ''
   }
   if (kind === 'date') {

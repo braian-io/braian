@@ -143,4 +143,48 @@ describe('import catalog', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('fails the upload when the success body is not JSON', async () => {
+    class FakeXHR {
+      upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
+      status = 201
+      statusText = 'Created'
+      responseText = 'not-json'
+      withCredentials = false
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      onabort: (() => void) | null = null
+      ontimeout: (() => void) | null = null
+      open() {}
+      setRequestHeader() {}
+      send() {
+        this.onload?.()
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+    try {
+      const controller = await loadController()
+      controller.setImportCatalog('item')
+      controller.dropImportFiles([new File(['sku,name\nA,Chair\n'], 'rows.csv', { type: 'text/csv' })])
+      await vi.waitFor(() => expect(controller.getImportSnapshot().phase).toBe('error'))
+      expect(controller.getImportSnapshot().error).toBeTruthy()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('moves to error after consecutive poll failures', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.get.mockResolvedValue({ ...sessionView, status: 'mapping' })
+      const controller = await loadController()
+      await controller.attachImport('sess-1')
+      mocks.get.mockRejectedValue(new Error('network'))
+      await vi.advanceTimersByTimeAsync(400 * 5)
+      expect(controller.getImportSnapshot().phase).toBe('error')
+      expect(controller.getImportSnapshot().error).toMatch(/could not be reached|kunde inte nås/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

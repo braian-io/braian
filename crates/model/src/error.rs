@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::id::AttributeId;
@@ -88,6 +90,9 @@ pub struct ValidationError {
     pub index: Option<usize>,
     pub code: ErrorCode,
     pub message: String,
+    /// Interpolation values for the client (`attribute`, `max`, `min`, `length`, `type`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 #[cfg(test)]

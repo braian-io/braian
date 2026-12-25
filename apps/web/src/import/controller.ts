@@ -625,10 +625,21 @@ async function refresh(id: string) {
   adopt(sessionFromApi(session))
 }
 
+const POLL_FAIL_LIMIT = 5
+let pollFails = 0
+
 function startPoll(id: string) {
   if (poll) return
+  pollFails = 0
   poll = setInterval(() => {
-    void refresh(id).catch(() => undefined)
+    void refresh(id).then(() => {
+      pollFails = 0
+    }).catch(() => {
+      pollFails += 1
+      if (pollFails < POLL_FAIL_LIMIT) return
+      stopPoll()
+      patch({ phase: 'error', error: copy.importPollFailed })
+    })
   }, 400)
 }
 
@@ -719,7 +730,11 @@ function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ 
     }
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText) as { id: string })
+        try {
+          resolve(JSON.parse(xhr.responseText) as { id: string })
+        } catch {
+          reject(new Error(copy.importUploadFailed))
+        }
         return
       }
       let detail = xhr.statusText
@@ -735,6 +750,8 @@ function uploadFile(file: File, onProgress: (ratio: number) => void): Promise<{ 
       reject(new ApiError(xhr.status, detail, body))
     }
     xhr.onerror = () => reject(new Error(copy.importUploadFailed))
+    xhr.onabort = () => reject(new Error(copy.importUploadFailed))
+    xhr.ontimeout = () => reject(new Error(copy.importUploadFailed))
     xhr.send(file)
   })
 }

@@ -353,7 +353,8 @@ pub(crate) async fn reference_write(
                         StatusCode::UNPROCESSABLE_ENTITY,
                         "unknown_type",
                         format!("unknown type {type_key}"),
-                    ));
+                    )
+                    .with_param("type", type_key));
                 }
             }
             let id = existing

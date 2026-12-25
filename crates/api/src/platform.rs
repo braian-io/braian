@@ -5636,6 +5636,8 @@ pub(crate) struct ProposalRowsParams {
     /// Row status filter. Import drafts: `new`, `changed`, `failed`, `stale`, `excluded`.
     /// Other proposals: `pending`, `accepted`, `rejected`.
     status: Option<String>,
+    /// Case-insensitive substring of the object key or row payload.
+    q: Option<String>,
 }
 
 /// One page of a draft's rows. Import drafts and ordinary proposals share the
@@ -5650,6 +5652,11 @@ async fn proposal_rows_page(
     let offset = query.offset.unwrap_or(0).max(0);
     let limit = query.limit.unwrap_or(100).clamp(1, 500);
     let status = query.status.as_deref().filter(|item| *item != "all");
+    let q = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|item| !item.is_empty());
     if let Some(session_id) = state
         .store
         .proposal_session(id)
@@ -5657,7 +5664,7 @@ async fn proposal_rows_page(
         .map_err(store_status)?
     {
         return Ok(Json(
-            crate::import::draft_rows(&state, session_id, status, offset, limit).await?,
+            crate::import::draft_rows(&state, session_id, status, q, offset, limit).await?,
         ));
     }
     if state
@@ -5671,7 +5678,7 @@ async fn proposal_rows_page(
     }
     let (total, rows) = state
         .store
-        .proposal_rows_page(id, status, offset, limit)
+        .proposal_rows_page(id, status, q, offset, limit)
         .await
         .map_err(store_status)?;
     Ok(Json(

@@ -12,6 +12,7 @@ mod error;
 mod gauge;
 mod ids;
 mod imports;
+mod like;
 mod links;
 mod log;
 mod ops;

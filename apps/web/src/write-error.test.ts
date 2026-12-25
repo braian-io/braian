@@ -25,12 +25,27 @@ describe('messageFromErrorBody', () => {
     expect(messageFromErrorBody({
       detail: 'the write failed validation',
       errors: [{ attribute: 'sort-attr', code: 'not_integer', message: 'sort order must be a whole number' }],
-    })).toBe('sort order must be a whole number')
+    })).toBe(copy.serverErrors.not_integer)
   })
 
   it('explains a cardinality conflict in plain language', () => {
     expect(errorCodeFromBody({ code: 'link_cardinality', detail: 'technical text' })).toBe('link_cardinality')
     expect(messageFromErrorBody({ code: 'link_cardinality', detail: 'technical text' })).toBe(copy.linkCardinalityFailed)
+  })
+
+  it('keeps blocking object keys in a translated link-type error', () => {
+    expect(messageFromErrorBody({
+      code: 'link_type_blocked',
+      detail: 'Cannot set link type pairs_with to one on the from side: Cheddar (SYN-000065) already have multiple links of this type.',
+      params: { type: 'pairs_with', side: 'from', objects: 'Cheddar (SYN-000065)' },
+    })).toBe('pairs_with is blocked by Cheddar (SYN-000065)')
+  })
+
+  it('translates a known code even when the server detail is custom', () => {
+    expect(messageFromErrorBody({
+      code: 'invalid_object',
+      detail: 'row 238 forced save failure',
+    })).toBe(copy.serverErrors.invalid_object)
   })
 
   it('shows an invalid layout detail in the status bar', () => {
@@ -40,9 +55,9 @@ describe('messageFromErrorBody', () => {
       status: 422,
       title: 'Unprocessable Entity',
     })
-    expect(writeErrorMessage(error)).toBe('the layout is invalid: missing field `views`')
-    expect(reportWriteError(error)).toBe('the layout is invalid: missing field `views`')
-    expect(writeStatus().error).toBe('the layout is invalid: missing field `views`')
+    expect(writeErrorMessage(error)).toBe(copy.serverErrors.invalid_layout)
+    expect(reportWriteError(error)).toBe(copy.serverErrors.invalid_layout)
+    expect(writeStatus().error).toBe(copy.serverErrors.invalid_layout)
   })
 
   it('keeps the attribute so a caller can place the error at its field', () => {
@@ -50,7 +65,7 @@ describe('messageFromErrorBody', () => {
 
     expect(fieldErrorsFromErrorBody({
       errors: [{ attribute: 'sort-attr', code: 'not_integer', message: 'Enter a number.' }],
-    })).toEqual([{ attribute: 'sort-attr', code: 'not_integer', message: 'Enter a number.' }])
+    })).toEqual([{ attribute: 'sort-attr', code: 'not_integer', message: copy.serverErrors.not_integer }])
   })
 })
 

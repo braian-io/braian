@@ -765,13 +765,19 @@ impl Store {
         &self,
         session_id: Uuid,
         status: Option<&str>,
+        q: Option<&str>,
     ) -> Result<i64, Error> {
         let client = self.checkout().await?;
+        let pattern = crate::like::like_contains(q);
         let row = client
             .query_one(
                 "SELECT count(*)::bigint FROM import_rows
-                 WHERE session_id = $1 AND ($2::text IS NULL OR status = $2)",
-                &[&session_id, &status],
+                 WHERE session_id = $1 AND ($2::text IS NULL OR status = $2)
+                   AND ($3::text IS NULL
+                        OR COALESCE(object_key, '') ILIKE $3 ESCAPE '\\'
+                        OR cells::text ILIKE $3 ESCAPE '\\'
+                        OR COALESCE(patch::text, '') ILIKE $3 ESCAPE '\\')",
+                &[&session_id, &status, &pattern],
             )
             .await?;
         Ok(row.get(0))
@@ -781,18 +787,24 @@ impl Store {
         &self,
         session_id: Uuid,
         status: Option<&str>,
+        q: Option<&str>,
         offset: i64,
         limit: i64,
     ) -> Result<Vec<ImportRowOut>, Error> {
         let client = self.checkout().await?;
+        let pattern = crate::like::like_contains(q);
         let rows = client
             .query(
                 "SELECT row_no, status, object_id, object_key, base_version, cells, patch, errors
                  FROM import_rows
                  WHERE session_id = $1 AND ($2::text IS NULL OR status = $2)
+                   AND ($3::text IS NULL
+                        OR COALESCE(object_key, '') ILIKE $3 ESCAPE '\\'
+                        OR cells::text ILIKE $3 ESCAPE '\\'
+                        OR COALESCE(patch::text, '') ILIKE $3 ESCAPE '\\')
                  ORDER BY row_no
-                 OFFSET $3 LIMIT $4",
-                &[&session_id, &status, &offset, &limit],
+                 OFFSET $4 LIMIT $5",
+                &[&session_id, &status, &pattern, &offset, &limit],
             )
             .await?;
         Ok(rows.iter().map(row_out).collect())
