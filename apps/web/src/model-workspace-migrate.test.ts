@@ -80,6 +80,7 @@ describe('legacy data model workspace migration', () => {
 
   it('marks unknown view types', () => {
     expect(isKnownViewType('object_types')).toBe(true)
+    expect(isKnownViewType('activity')).toBe(true)
     expect(isKnownViewType('model_nav')).toBe(false)
   })
 })

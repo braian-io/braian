@@ -4,6 +4,7 @@
 //! how those documents are split. Spike 1 measured every form; see
 //! `docs/measurements/2026-10-24-spike-1-storage.md`.
 
+mod activity;
 mod agent_runs;
 mod catalog_resolve;
 mod catalogs;
@@ -30,6 +31,10 @@ mod types;
 mod view_repair;
 mod workspace_templates;
 
+pub use activity::{
+    ACTIVITY_LIMIT_DEFAULT, ACTIVITY_LIMIT_MAX, ActivityCursor, ActivityEntry, ActivityPage,
+    ActivityQuery, activity_delta, clamp_limit,
+};
 pub use agent_runs::{
     AGENT_RUN_LIST_LIMIT, AGENT_RUN_LIST_LIMIT_MAX, AgentMessageRow, AgentProposalLink,
     AgentRunRow, AgentRunUpdate, NewAgentRun, StaleEdit, StaleMark,

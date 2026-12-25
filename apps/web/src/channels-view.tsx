@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { useCatalogsQuery } from './catalog-list'
@@ -42,6 +42,10 @@ export function ChannelsView({ catalogKey }: { catalogKey: string }) {
 
   const channels = listed.data ?? []
   const active = channels.find((channel) => channel.id === activeId) ?? null
+  const creatingRef = useRef(creating)
+  const activeIdRef = useRef(activeId)
+  creatingRef.current = creating
+  activeIdRef.current = activeId
 
   const applyPending = () => {
     const pending = takePendingChannelsOpen()
@@ -100,31 +104,55 @@ export function ChannelsView({ catalogKey }: { catalogKey: string }) {
     }
   }
 
+  const editing = creating || Boolean(active)
+
   return (
-    <div className="channels-admin catalog-admin catalog-admin-layout" data-testid="channels-view">
-      <ChannelsTable
-        catalogKey={catalogKey}
-        assortments={assortmentRows}
-        activeRowId={creating ? null : activeId}
-        onActivateRow={(row) => {
-          setCreating(false)
-          setActiveId(row?.id ?? null)
-        }}
-        onNewRow={() => {
-          setCreating(true)
-          setActiveId(null)
-        }}
-      />
-      <ChannelEditor
-        catalogKey={catalogKey}
-        channel={creating ? null : active}
-        creating={creating}
-        assortments={assortmentRows}
-        onSaved={(saved: ChannelRecord) => {
-          setCreating(false)
-          setActiveId(saved.id)
-        }}
-      />
+    <div className="channels-admin catalog-admin" data-testid="channels-view">
+      {editing ? (
+        <>
+          <button
+            type="button"
+            className="channel-back"
+            data-testid="channel-back"
+            onClick={() => {
+              setCreating(false)
+              setActiveId(null)
+            }}
+          >
+            {copy.channelBack}
+          </button>
+          <ChannelEditor
+            catalogKey={catalogKey}
+            channel={creating ? null : active}
+            creating={creating}
+            assortments={assortmentRows}
+            onSaved={(saved: ChannelRecord) => {
+              const keepOpen = creatingRef.current || Boolean(activeIdRef.current)
+              setCreating(false)
+              if (keepOpen) setActiveId(saved.id)
+            }}
+          />
+        </>
+      ) : (
+        <ChannelsTable
+          catalogKey={catalogKey}
+          assortments={assortmentRows}
+          activeRowId={null}
+          onActivateRow={(row) => {
+            if (!row) return
+            // Right-click activates the row to open the context menu; keep the table mounted.
+            window.requestAnimationFrame(() => {
+              if (document.querySelector('[data-testid="context-menu"]')) return
+              setCreating(false)
+              setActiveId(row.id)
+            })
+          }}
+          onNewRow={() => {
+            setCreating(true)
+            setActiveId(null)
+          }}
+        />
+      )}
       <ChannelDeleteDialog
         name={deleteName}
         busy={deleting}

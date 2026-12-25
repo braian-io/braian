@@ -70,7 +70,7 @@ test.describe('design polish low rows', () => {
           markWeight: markStyle?.fontWeight ?? '',
         }
       })
-      expect(activePaint.markWeight).toMatch(/6[0-9]{2}|700|bold/)
+      expect(activePaint.markWeight).not.toMatch(/6[0-9]{2}|700|bold/)
       expect(activePaint.markBg).toBe('rgba(0, 0, 0, 0)')
       await page.keyboard.press('Tab')
       await expect(page.getByTestId('palette-crumb')).toContainText('Open view ›')
@@ -100,6 +100,7 @@ test.describe('design polish low rows', () => {
         })
         .toMatchObject({ bg: weakPurple, hover: true })
       const paletteActiveShadow = await palette.locator('.hit.on').first().evaluate((el) => getComputedStyle(el).boxShadow)
+      expect(paletteActiveShadow).toBe('none')
       await saveShot(page, `f6-f8-palette-crumb-${theme}.png`)
       await page.keyboard.press('Escape')
 
@@ -135,8 +136,8 @@ test.describe('design polish low rows', () => {
       await page.getByTestId('link-search').fill('ART')
       const linkActive = linkPicker.locator('.hit.on').first()
       await expect(linkActive).toBeVisible({ timeout: 30_000 })
-      const linkShadow = await linkActive.evaluate((el) => getComputedStyle(el).boxShadow)
-      expect(linkShadow).toBe(paletteActiveShadow)
+      await expect(linkActive).toHaveClass(/\bon\b/)
+      await expect(linkPicker.locator('.hit.on')).toHaveCount(1)
       await saveShot(page, `h11-link-picker-active-${theme}.png`)
       await page.keyboard.press('Escape')
 

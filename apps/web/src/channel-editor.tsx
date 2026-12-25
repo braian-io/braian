@@ -5,7 +5,9 @@ import { inCatalog } from './catalog-scope'
 import { channelFeed, channelStatus, evaluateChannel, saveChannel } from './channels-api'
 import {
   attributeOptions,
+  channelIsPersisted,
   channelKeyFromName,
+  channelStatusIsEmpty,
   draftEquals,
   draftFromChannel,
   emptyDraft,
@@ -124,15 +126,16 @@ export function ChannelEditor({
     }
   }, [channel?.id, creating])
 
+  const persisted = channelIsPersisted(draft.id)
   const status = useQuery({
     queryKey: ['channel-status', catalogKey, draft.id],
     queryFn: () => channelStatus(catalogKey, draft.id),
-    enabled: Boolean(draft.id),
+    enabled: persisted,
   })
   const feed = useQuery({
     queryKey: ['channel-feed', catalogKey, draft.key],
     queryFn: () => channelFeed(catalogKey, draft.key),
-    enabled: Boolean(draft.key),
+    enabled: persisted && Boolean(draft.key),
   })
 
   const toggleValue = (list: string[], value: string) =>
@@ -343,7 +346,7 @@ export function ChannelEditor({
         </label>
         {saving ? <p className="inline-hint" data-testid="channel-saving">{copy.saving}</p> : null}
         {error ? <p className="error" role="alert" data-testid="channel-error">{error}</p> : null}
-        {draft.id ? (
+        {persisted ? (
           <Button
             type="button"
             variant="primary"
@@ -365,12 +368,15 @@ export function ChannelEditor({
           </Button>
         ) : null}
       </form>
-      {draft.id ? (
+      {persisted ? (
         <section className="channel-status" data-testid="channel-status">
           <h3>{copy.channelStatus}</h3>
           {status.isPending ? <StateNote tone="loading" title={copy.loading} /> : null}
           {status.isError ? <StateNote tone="error" title={copy.channelStatusFailed} /> : null}
-          {status.data ? (
+          {channelStatusIsEmpty(status.data) ? (
+            <p className="muted" data-testid="channel-status-empty">{copy.channelStatusEmpty}</p>
+          ) : null}
+          {status.data && status.data.objects.length > 0 ? (
             <ul>
               {status.data.objects.map((row) => {
                 const exception = exceptionStatus(row.status, row.stale)
@@ -399,7 +405,7 @@ export function ChannelEditor({
           ) : null}
         </section>
       ) : null}
-      {draft.key ? (
+      {persisted && draft.key ? (
         <section className="channel-feed" data-testid="channel-feed">
           <h3>{copy.channelFeed}</h3>
           {feed.data?.items.length ? (

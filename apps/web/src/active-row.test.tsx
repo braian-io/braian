@@ -246,9 +246,9 @@ function installRowStyles() {
   const end = source.indexOf('.draft-user')
   if (start < 0 || end < start) throw new Error('row selection styles missing')
   const rules = source.slice(start, end)
-  // The selected row is a dim fill plus one full-accent left edge marker. Hover is a neutral surface.
+  // The selected row is a dim fill. Hover is a neutral surface.
   expect(rules).toMatch(/\.row\.selected\s*\{[^}]*background:\s*color-mix/)
-  expect(rules).toMatch(/\.row\.selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--accent\)/)
+  expect(rules).not.toMatch(/\.row\.selected\s*\{[^}]*box-shadow:\s*inset 3px 0 0 var\(--accent\)/)
   expect(rules).toMatch(/\.row:hover:not\(\.selected\)\s*\{[^}]*background:\s*var\(--hover\)/)
   expect(rules).not.toMatch(/\.row:hover[^{]*\{[^}]*accent/)
   // jsdom drops a custom property that is unset when the sheet is parsed.
@@ -261,7 +261,6 @@ function installRowStyles() {
 
 function selectedLook(row: Element) {
   let fill = false
-  let marker = false
   for (const sheet of document.styleSheets) {
     for (const rule of sheet.cssRules) {
       if (!(rule instanceof CSSStyleRule)) continue
@@ -271,13 +270,10 @@ function selectedLook(row: Element) {
         || rule.style.background.includes('accent-dim')
         || rule.style.background.includes('color-mix')
       ) fill = true
-      if (rule.style.boxShadow.includes('inset')) {
-        if (!rule.style.boxShadow.includes('inset 3px 0 0 var(--accent)')) return false
-        marker = true
-      }
+      if (rule.style.boxShadow.includes('inset 3px 0 0')) return false
     }
   }
-  return fill && marker
+  return fill
 }
 
 describe('active row', () => {

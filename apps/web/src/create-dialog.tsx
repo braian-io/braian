@@ -218,7 +218,7 @@ export function CreateDialog({
         >
           <div className="create-head">
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="hint">{description}</DialogDescription>
+            <DialogDescription className="sr-only">{description || title}</DialogDescription>
           </div>
           <div className="create-fields">
             {fields.map((field, index) => renderField(field, index, fields))}
