@@ -217,6 +217,7 @@ pub async fn create_object(
         receipt.last_seq,
         &body.object_type,
     );
+    crate::channels::reevaluate_object(&state, stored.object.id.as_uuid()).await;
     Ok(object_response(&state, &cached, &stored, receipt.last_seq, false, true).await)
 }
 
@@ -409,6 +410,7 @@ pub async fn patch_object(
                 );
                 crate::agent_runs::note_object_edited(&state, &identity, id, &body.values, None)
                     .await;
+                crate::channels::reevaluate_object(&state, id.as_uuid()).await;
                 return Ok(object_response(
                     &state,
                     &cached,
@@ -530,6 +532,7 @@ pub async fn delete_object(
         receipt.last_seq,
         "",
     );
+    crate::channels::reevaluate_object(&state, id.as_uuid()).await;
     Ok(Json(DeletedResponse {
         version,
         seq: receipt.last_seq,
