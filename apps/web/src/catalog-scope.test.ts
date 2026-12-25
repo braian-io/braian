@@ -145,6 +145,8 @@ describe('scopePath', () => {
     expect(scopePath('/v1/search')).toBe('/v1/catalogs/product/search')
     expect(scopePath('/v1/definitions')).toBe('/v1/catalogs/product/definitions')
     expect(scopePath('/v1/imports')).toBe('/v1/catalogs/product/imports')
+    expect(scopePath('/v1/channels')).toBe('/v1/catalogs/product/channels')
+    expect(scopePath('/v1/channels/c1/status')).toBe('/v1/catalogs/product/channels/c1/status')
     expect(scopePath('/v1/objects:batchGet')).toBe('/v1/catalogs/product/objects:batchGet')
     expect(scopePath('/v1/objects/018f0000-0000-7000-8000-0000000000a1')).toBe(
       '/v1/objects/018f0000-0000-7000-8000-0000000000a1',
