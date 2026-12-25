@@ -339,21 +339,16 @@ async fn activity_change_values_are_human_readable() {
         "PATCH",
         &format!("/v1/objects/{id}"),
         Some(ADA),
-        &[("content-type", "application/json"), ("if-match", &version.to_string())],
+        &[
+            ("content-type", "application/json"),
+            ("if-match", &version.to_string()),
+        ],
         Some(r#"{"values":{"name":{"en":"Readable name","sv":"Läsbart namn"}}}"#),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
 
-    let (status, _, page) = call(
-        &app,
-        "GET",
-        "/v1/activity?kind=edit",
-        Some(ADA),
-        &[],
-        None,
-    )
-    .await;
+    let (status, _, page) = call(&app, "GET", "/v1/activity?kind=edit", Some(ADA), &[], None).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let row = page["items"]
         .as_array()

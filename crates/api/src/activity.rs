@@ -325,7 +325,10 @@ fn attribute_label(attribute: &braian_model::Attribute) -> String {
     localized_label(&attribute.labels, &attribute.key)
 }
 
-fn localized_label(labels: &std::collections::BTreeMap<braian_model::LanguageTag, String>, fallback: &str) -> String {
+fn localized_label(
+    labels: &std::collections::BTreeMap<braian_model::LanguageTag, String>,
+    fallback: &str,
+) -> String {
     labels
         .iter()
         .find(|(tag, text)| tag.as_str() == "en" && !text.is_empty())
