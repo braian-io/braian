@@ -457,8 +457,8 @@ describe('active row', () => {
 describe('hide column', () => {
   const headers = () => Array.from(document.querySelectorAll('.head [data-testid^="col-"]')).map((node) => node.getAttribute('data-testid'))
 
-  async function hideFromCell(text: string) {
-    fireEvent.contextMenu(screen.getByText(text))
+  async function hideFromHeader(column: string) {
+    fireEvent.contextMenu(screen.getByTestId(column))
     const menu = await screen.findByTestId('context-menu')
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Hide column' }))
   }
@@ -468,7 +468,7 @@ describe('hide column', () => {
     await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(tableRows.length))
     expect(headers()).toEqual(['col-key', 'col-name', 'col-type', 'col-status', 'col-version'])
 
-    await hideFromCell('Two')
+    await hideFromHeader('col-name')
 
     await waitFor(() => expect(headers()).toEqual(['col-key', 'col-type', 'col-status', 'col-version']))
   })
@@ -509,7 +509,7 @@ describe('hide column', () => {
     })
     await waitFor(() => expect(headers()).toEqual(['col-version', 'col-key', 'col-name', 'col-type', 'col-status']))
 
-    await hideFromCell('ART-3')
+    await hideFromHeader('col-key')
 
     await waitFor(() => expect(headers()).toEqual(['col-version', 'col-name', 'col-type', 'col-status']))
   })
@@ -537,7 +537,7 @@ describe('show column', () => {
     render(<TableHarness />)
     await waitFor(() => expect(screen.getAllByTestId('object-row')).toHaveLength(tableRows.length))
 
-    fireEvent.contextMenu(screen.getByText('Two'))
+    fireEvent.contextMenu(screen.getByTestId('col-name'))
     fireEvent.click(within(await screen.findByTestId('context-menu')).getByRole('menuitem', { name: 'Hide column' }))
     await waitFor(() => expect(headerIds()).toEqual(['col-key', 'col-type', 'col-status', 'col-version']))
 
@@ -545,7 +545,7 @@ describe('show column', () => {
     const menu = await screen.findByTestId('context-menu')
     expect(within(menu).queryByRole('menuitem', { name: 'Show Name' })).toBeNull()
     expect(within(menu).queryByRole('menuitem', { name: 'Select fields…' })).toBeNull()
-    expect(within(menu).queryByRole('menuitem', { name: 'Hide column' })).toBeTruthy()
+    expect(within(menu).queryByRole('menuitem', { name: 'Hide column' })).toBeNull()
   })
 
   it('hides and shows through ui.hide_column and ui.show_column, and publishes the columns', async () => {
@@ -611,14 +611,10 @@ describe('keyboard context menu', () => {
 
     fireEvent.click(screen.getByText('ART-3'))
     await waitFor(() => expect(screen.getByTestId('detail').textContent).toBe('id-3'))
-    fireEvent.keyDown(grid(), { key: 'ContextMenu' })
+    fireEvent.contextMenu(screen.getByTestId('col-key'))
     await screen.findByTestId('context-menu')
-    await waitFor(() => expect(focusedText()).toBe('Open Enter'))
+    await waitFor(() => expect(focusedText()).toBe('Hide column'))
 
-    for (let step = 0; step < 10 && focusedText() !== 'Hide column'; step += 1) {
-      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
-    }
-    expect(focusedText()).toBe('Hide column')
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
 
     await waitFor(() => expect(headerIds()).toEqual(['col-name', 'col-type', 'col-status', 'col-version']))

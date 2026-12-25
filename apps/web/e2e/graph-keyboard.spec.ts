@@ -58,10 +58,15 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await login(page)
     const objectId = await openCheddar(page)
   
-    for (const kind of ['type-article', 'group', 'value', 'structure']) {
+    for (const kind of ['type-article', 'group', 'structure']) {
       await expect(page.getByTestId(`legend-${kind}`)).toBeVisible()
       await expect(page.getByTestId(`legend-${kind}`)).toHaveAttribute('aria-pressed', 'true')
     }
+    await expect(page.getByTestId('legend-value')).toBeVisible()
+    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('graph-toggle-values')).toHaveAttribute('aria-pressed', 'false')
+    await page.getByTestId('graph-toggle-values').click()
+    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('legend-class')).toHaveCount(0)
     const provenance = page.getByTestId('attribute-provenance')
     await expect(provenance).toContainText('Number')
@@ -398,6 +403,8 @@ import { mainTable, openDemoWorkspace, paneWithTab, setTheme } from './ui'
     await expect.poll(async () => Number((await zoom.innerText()).replace('%', ''))).toBe(fitted)
   
     const card = (await page.locator('.graph-inspector').boundingBox())!
+    await page.getByTestId('legend-value').click()
+    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'true')
     const values = await page.getByTestId('graph-nodes').locator('[data-node-id^="value:"]').evaluateAll((buttons) =>
       buttons.map((button) => ({
         id: button.getAttribute('data-node-id') ?? '',

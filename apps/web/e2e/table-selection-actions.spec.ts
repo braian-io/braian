@@ -356,7 +356,7 @@ import { mainTable, waitDetailReady } from './ui'
   
     await list.nth(0).click()
     await list.nth(0).click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Add to group…' }).click()
+    await page.getByRole('menuitem', { name: 'Also add to a group…' }).click()
     await expect(page.getByTestId('add-to-group-dialog')).toBeVisible()
     await page.getByTestId('add-to-group-choice').selectOption('food:cheese')
     await page.getByTestId('add-to-group-apply').click()

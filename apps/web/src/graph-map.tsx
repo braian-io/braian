@@ -35,6 +35,7 @@ import {
   expandStructure,
   expandClass,
   groupMembers,
+  defaultHiddenLegendIds,
   isLegendHidden,
   kindLabel,
   labelPriority,
@@ -585,7 +586,7 @@ export function GraphMap({
   const zoomPctRef = useRef<number | null>(null)
   const removeTargetRef = useRef<{ id: string; peer: string; peerObjectId?: string } | null>(null)
   const menuFocusRef = useRef('')
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
+  const [hidden, setHidden] = useState<Set<string>>(() => defaultHiddenLegendIds())
   const [full, setFull] = useState(false)
   const fullOpenerRef = useRef<HTMLElement | null>(null)
   const fullWasOpenRef = useRef(false)
@@ -613,7 +614,7 @@ export function GraphMap({
     setExtras([])
     setKnown({})
     setSelected(focusKey)
-    setHidden(new Set())
+    setHidden(defaultHiddenLegendIds())
     setFull(false)
     setAdd(null)
     setSheet('compact')
@@ -2994,6 +2995,24 @@ export function GraphMap({
             ) : null}
           </div>
           <div className="graph-legend" ref={legendRef} role="group" aria-label={copy.graphLegend}>
+            {legend.some((entry) => entry.id === 'value') ? (
+              <button
+                type="button"
+                className={hidden.has('value') ? 'legend-chip' : 'legend-chip on'}
+                aria-pressed={!hidden.has('value')}
+                data-testid="graph-toggle-values"
+                onClick={() =>
+                  setHidden((current) => {
+                    const next = new Set(current)
+                    if (next.has('value')) next.delete('value')
+                    else next.add('value')
+                    return next
+                  })
+                }
+              >
+                {hidden.has('value') ? copy.showGraphValues : copy.hideGraphValues}
+              </button>
+            ) : null}
             {legend.map((entry) => {
               const visible = !hidden.has(entry.id)
               return (

@@ -10,6 +10,23 @@ export function unsavedChangeLabel(count: number): string {
   return `${shown} ${count === 1 ? copy.unsavedChange : copy.unsavedChanges}`
 }
 
+function counted(count: number, one: string, many: string) {
+  return count === 1 ? one : many.replace('{count}', formatCount(count))
+}
+
+/** Table proposal bar: unique rows and cell-level changes. */
+export function tableProposalBarLabel(rows: number, changes: number): string {
+  const rowLabel = counted(rows, copy.proposalTableOneRow, copy.proposalTableManyRows)
+  const changeLabel = counted(changes, copy.proposalOneChange, copy.proposalManyChanges)
+  return `${rowLabel} · ${changeLabel}`
+}
+
+/** Detail proposal bar: cell-level changes on the open object. */
+export function detailProposalBarLabel(changes: number, typeSingular: string): string {
+  const template = changes === 1 ? copy.proposalDetailOneChange : copy.proposalDetailManyChanges
+  return template.replace('{count}', formatCount(changes)).replace('{type}', typeSingular)
+}
+
 const UNMAPPED_LABEL = {
   create: copy.unmappedDraftCreate,
   delete: copy.unmappedDraftDelete,
@@ -62,6 +79,7 @@ export function CellDiff({
 
 export function ObjectDraftBar({
   count,
+  label,
   canSave,
   canDiscard,
   saveReason,
@@ -72,6 +90,7 @@ export function ObjectDraftBar({
   onDiscard,
 }: {
   count: number
+  label?: string
   canSave: boolean
   canDiscard: boolean
   saveReason: string
@@ -84,7 +103,7 @@ export function ObjectDraftBar({
   if (count <= 0 && !saveReason && !saveError) return null
   return (
     <div className="draft-bar" data-testid="object-draft-bar" role="status">
-      <span>{unsavedChangeLabel(count)}</span>
+      <span>{label ?? unsavedChangeLabel(count)}</span>
       {saveReason ? <span className="error" data-testid="review-blocked">{saveReason}</span> : null}
       {saveError ? (
         <span className="error" role="alert" data-testid="draft-save-error" title={saveError}>

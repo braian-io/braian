@@ -14,6 +14,7 @@ import { LinkAddFlow, type LinkAddRequest } from './link-add'
 import { LinkEditDialog } from './link-edit-dialog'
 import { LinkInlineCell } from './link-inline-cell'
 import { linkEndKeys, linkTypeFields } from './link-choices'
+import { sentenceCaseLabel } from './graph-scene'
 import { dispatchLinkDrop, endLinkDrag, linkDragActive, linkDragMime, linkDragPayload, linkDropDecision, linkDropFromSection, readLinkDrag, setLinkDragHint } from './link-drag'
 
 type LinkItem = {
@@ -283,14 +284,17 @@ export function LinkSections({
         }
         const tone = dropKey === key ? ' link-drop' : denyKey === key ? ' link-drop-deny' : ''
         const hint = sectionHints[key] ?? sectionHints.default
+        const heading = sentenceCaseLabel(section.label)
+        const empty = section.links.length === 0
         return (
         <section
           key={key}
-          className={`field-card${tone}`}
+          className={`field-card${empty ? ' link-section-empty' : ''}${tone}`}
           data-testid="link-section"
+          data-empty={empty ? 'true' : undefined}
           data-link-drop={dropKey === key ? 'true' : undefined}
           data-link-deny={denyKey === key ? 'true' : undefined}
-          aria-label={section.label}
+          aria-label={heading}
           onDragEnter={markDrop}
           onDragOver={markDrop}
           onDragLeave={(event) => {
@@ -324,7 +328,7 @@ export function LinkSections({
             if (detail) dispatchLinkDrop(detail)
           }}
         >
-          <h3>{section.label} ({formatCount(section.links.length)})</h3>
+          <h3>{heading} ({formatCount(section.links.length)})</h3>
           {hint ? (
             <p className="inline-hint" role="status" data-testid="link-section-feedback">
               {hint}

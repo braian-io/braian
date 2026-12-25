@@ -545,6 +545,8 @@ import { openDemoWorkspace, paneWithTab } from './ui'
       )
     })
   
+    await page.getByTestId('legend-value').click()
+    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'true')
     const valueNode = page.getByTestId('graph-nodes').locator('[data-node-id^="value:"]').first()
     await expect(valueNode).toHaveCount(1)
     await valueNode.focus()
@@ -1185,6 +1187,8 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await login(page)
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, ARTICLE.title, ARTICLE.key)
+    await page.getByTestId('legend-value').click()
+    await expect(page.getByTestId('legend-value')).toHaveAttribute('aria-pressed', 'true')
   
     const valueId = await page
       .getByTestId('graph-nodes')
@@ -1225,9 +1229,15 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, ARTICLE.title, ARTICLE.key)
   
-    for (const id of ['value', 'group', 'structure', 'class']) {
+    for (const id of ['group', 'structure', 'class']) {
       const chip = page.getByTestId(`legend-${id}`)
       if ((await chip.count()) > 0) await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    }
+    const valueChip = page.getByTestId('legend-value')
+    if ((await valueChip.count()) > 0) {
+      await expect(valueChip).toHaveAttribute('aria-pressed', 'false')
+      await valueChip.click()
+      await expect(valueChip).toHaveAttribute('aria-pressed', 'true')
     }
   
     const valueId = await page
@@ -1935,10 +1945,12 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await applyLayout(page, wideGraphLayout)
     await openGraph(page, 'Products', PRODUCT.key)
   
-    for (const id of ['value', 'group', 'structure', 'class']) {
+    for (const id of ['group', 'structure', 'class']) {
       const chip = page.getByTestId(`legend-${id}`)
       if ((await chip.count()) > 0) await expect(chip).toHaveAttribute('aria-pressed', 'true')
     }
+    const valueChip = page.getByTestId('legend-value')
+    if ((await valueChip.count()) > 0) await expect(valueChip).toHaveAttribute('aria-pressed', 'false')
     await expectMenuHugs(page, `object:${PRODUCT.id}`, PRODUCT_MENU, 'hub')
     await shot(page, 'g2-hub-menu-pane')
   
@@ -1950,10 +1962,12 @@ import { openDemoWorkspace, paneWithTab } from './ui'
     await expect(page.getByTestId('graph-full')).toBeVisible()
     await waitGraph(page)
     await waitCameraStill(page)
-    for (const id of ['value', 'group', 'structure', 'class']) {
+    for (const id of ['group', 'structure', 'class']) {
       const chip = page.getByTestId(`legend-${id}`)
       if ((await chip.count()) > 0) await expect(chip).toHaveAttribute('aria-pressed', 'true')
     }
+    const fullValueChip = page.getByTestId('legend-value')
+    if ((await fullValueChip.count()) > 0) await expect(fullValueChip).toHaveAttribute('aria-pressed', 'false')
     await expectMenuHugs(page, `object:${ARTICLE.id}`, ARTICLE_MENU, 'article full size')
     await shot(page, 'g2-article-menu-full')
     await page.getByRole('button', { name: 'Close full size', exact: true }).click()

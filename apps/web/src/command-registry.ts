@@ -276,7 +276,7 @@ export const registryCommands: RegistryCommand[] = [
   },
   {
     id: 'table:add-to-group',
-    title: () => copy.addToGroup,
+    title: () => copy.addObjectToGroup,
     contexts: ['row', 'cell'],
     group: 'object',
     keywords: ['add', 'group', 'structure', 'tree', 'place'],
@@ -305,7 +305,7 @@ export const registryCommands: RegistryCommand[] = [
   {
     id: 'columns:hide',
     title: () => copy.hideColumn,
-    contexts: ['table-header', 'cell', 'row'],
+    contexts: ['table-header'],
     group: 'views',
     keywords: ['column', 'hide'],
     when: (target) => Boolean(target.column),
@@ -313,7 +313,7 @@ export const registryCommands: RegistryCommand[] = [
   {
     id: 'columns:reset',
     title: () => copy.resetToDefault,
-    contexts: ['table-header', 'cell', 'row'],
+    contexts: ['table-header'],
     group: 'views',
     keywords: ['column', 'reset', 'default', 'visibility', 'order'],
     when: (target) => Boolean(target.viewId) && target.columnPrefsOverride === true,
@@ -322,7 +322,7 @@ export const registryCommands: RegistryCommand[] = [
     id: 'column:move-left',
     title: (target) =>
       target.columnHeader ? `${copy.moveColumnLeft} · ${target.columnHeader}` : copy.moveColumnLeft,
-    contexts: ['table-header', 'cell', 'row'],
+    contexts: ['table-header'],
     group: 'views',
     keywords: ['column', 'move', 'left', 'reorder'],
     kbd: chordForCommand('column:move-left'),
@@ -332,7 +332,7 @@ export const registryCommands: RegistryCommand[] = [
     id: 'column:move-right',
     title: (target) =>
       target.columnHeader ? `${copy.moveColumnRight} · ${target.columnHeader}` : copy.moveColumnRight,
-    contexts: ['table-header', 'cell', 'row'],
+    contexts: ['table-header'],
     group: 'views',
     keywords: ['column', 'move', 'right', 'reorder'],
     kbd: chordForCommand('column:move-right'),
@@ -349,7 +349,7 @@ export const registryCommands: RegistryCommand[] = [
   {
     id: 'fields:edit',
     title: () => copy.editFieldMenu,
-    contexts: ['table-header', 'cell'],
+    contexts: ['table-header'],
     group: 'views',
     keywords: ['field', 'column', 'edit', 'qualifier'],
     when: (target) => Boolean(target.column),
