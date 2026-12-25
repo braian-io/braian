@@ -2314,17 +2314,44 @@ export function Shell() {
             const gateFocus = personalGate?.document
               ? migrateDoc(personalGate.document).focus
               : undefined
-            const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
+            const viewing = workspaceIdRef.current === current.id
+            const keepFocus = paintedDoc?.focus ?? gateFocus ?? (viewing ? docRef.current?.focus : undefined)
             if (keepFocus) next.focus = keepFocus
-            docRef.current = next
-            dirtyRef.current = false
-            sharedLayoutDirtyRef.current = false
-            setDoc(next)
-            loadedFor.current = `${userId}:${current.id}`
-            const saved = layoutVersioned.current
+            // Snapshot this workspace's save base before any await. A later
+            // workspace switch replaces the live refs with the next workspace.
+            const saveBase = viewing
+              ? {
+                  updatedAt: layoutBaseUpdatedAt.current,
+                  document: layoutBaseDoc.current,
+                  versioned: layoutVersioned.current,
+                }
+              : null
+            // A heal that finishes after the user opens another workspace must
+            // still save, and must not paint that layout over the workspace now on screen.
+            if (viewing) {
+              docRef.current = next
+              dirtyRef.current = false
+              sharedLayoutDirtyRef.current = false
+              setDoc(next)
+              loadedFor.current = `${userId}:${current.id}`
+            }
+            const departed = workspaceIdRef.current === current.id
+              ? null
+              : await api.get('/v1/workspaces/{id}/state', {
+                  params: { path: { id: current.id }, query: { environment: LAYOUT_ENVIRONMENT } },
+                })
+            const saved = departed || saveBase?.versioned || (!saveBase && layoutVersioned.current)
               ? await saveVersionedLayout({
-                  baseUpdatedAt: layoutBaseUpdatedAt.current,
-                  baseDocument: layoutBaseDoc.current,
+                  baseUpdatedAt: departed
+                    ? departed.updated_at ?? null
+                    : saveBase
+                      ? saveBase.updatedAt
+                      : layoutBaseUpdatedAt.current,
+                  baseDocument: departed
+                    ? (departed.document ? migrateDoc(departed.document) : null)
+                    : saveBase
+                      ? saveBase.document
+                      : layoutBaseDoc.current,
                   localDocument: next,
                   latest: () => (docRef.current?.id === next.id ? docRef.current : next),
                   put: (document, expectedUpdatedAt) => api.put('/v1/workspaces/{id}/state', {
@@ -2351,10 +2378,12 @@ export function Shell() {
                   params: { path: { id: current.id } },
                   body: { environment: LAYOUT_ENVIRONMENT, document: stampedLayout(next) },
                 }).then((row) => ({ document: next, updated_at: row.updated_at }))
-            layoutBaseUpdatedAt.current = saved.updated_at
-            layoutBaseDoc.current = saved.document
-            layoutVersioned.current = true
-            layoutBaseReady.current = true
+            if (workspaceIdRef.current === current.id) {
+              layoutBaseUpdatedAt.current = saved.updated_at
+              layoutBaseDoc.current = saved.document
+              layoutVersioned.current = true
+              layoutBaseReady.current = true
+            }
             writeLayoutStore(key, saved.document)
           },
           freeObject,
@@ -2402,21 +2431,29 @@ export function Shell() {
           views: nextViews,
         }
         queryClient.setQueryData(['workspace', current.id], nextWorkspace)
-        workspaceRef.current = nextWorkspace
-        healPendingFor.current = null
-        setLayoutHealPending(false)
+        if (workspaceIdRef.current === current.id) {
+          workspaceRef.current = nextWorkspace
+        }
+        if (healPendingFor.current === current.id) {
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+        }
         await queryClient.invalidateQueries({ queryKey: ['workspace', current.id] })
         await queryClient.invalidateQueries({ queryKey: ['workspaces'] })
       } catch (reason: unknown) {
         reportWriteError(reason)
         // Allow a later open/reload to retry. Roll the painted layout back to canonical.
         migratedRef.current.delete(current.id)
-        healPendingFor.current = null
-        setLayoutHealPending(false)
+        if (healPendingFor.current === current.id) {
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+        }
         // Fall back to canonical so the shell is not stuck on a blank gate.
-        const fallback = canonicalDoc(current)
-        docRef.current = fallback
-        setDoc(fallback)
+        if (workspaceIdRef.current === current.id) {
+          const fallback = canonicalDoc(current)
+          docRef.current = fallback
+          setDoc(fallback)
+        }
       }
     })()
   }, [workspace.data, defs.data, queryClient, userId, personalGate, agentRunList.isSuccess, agentRunList.data])
