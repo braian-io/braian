@@ -46,8 +46,7 @@ test('details pane keeps a single scroll container that fills the pane', async (
     scroller.scrollTop = distance
     const moved = before - field.getBoundingClientRect().top
     scroller.scrollTop = scroller.scrollHeight
-    const fields = scroller.querySelectorAll('.field')
-    const last = fields[fields.length - 1] as HTMLElement | undefined
+    const last = scroller.lastElementChild as HTMLElement | null
     const gap = last ? scroller.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom : -1
     return { count: names.length, names, fills, scrollerFills, gap, moved, distance }
   })
