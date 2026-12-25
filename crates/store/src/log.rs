@@ -76,6 +76,7 @@ pub struct LogEvent {
     pub batch_id: Uuid,
     pub kind: String,
     pub at: DateTime<Utc>,
+    pub catalog_id: Uuid,
 }
 
 /// A leased range of [`LogEvent`]s. `from_seq` is exclusive.
@@ -666,7 +667,7 @@ async fn load_page(
 ) -> Result<Vec<LogEvent>, Error> {
     let rows = tx
         .query(
-            "SELECT seq, op, object_id, version, batch_id, kind, at
+            "SELECT seq, op, object_id, version, batch_id, kind, at, catalog_id
              FROM changes
              WHERE seq > $1 AND seq <= $2
              ORDER BY seq
@@ -769,6 +770,7 @@ fn log_event(row: &tokio_postgres::Row) -> LogEvent {
         batch_id: row.get(4),
         kind: row.get(5),
         at: row.get(6),
+        catalog_id: row.get(7),
     }
 }
 
@@ -813,6 +815,7 @@ mod tests {
             batch_id: Uuid::nil(),
             kind: "interactive".into(),
             at: Utc.timestamp_opt(0, 0).single().expect("epoch"),
+            catalog_id: Uuid::nil(),
         }
     }
 

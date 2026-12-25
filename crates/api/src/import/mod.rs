@@ -494,7 +494,7 @@ async fn rows(
 ) -> Result<Json<Value>, Problem> {
     require(&identity, Role::Viewer)?;
     let _ = load(&state, &identity, id).await?;
-    let limit = query.limit.unwrap_or(100).clamp(1, 500);
+    let limit = crate::problem::clamp_limit(query.limit, 100, 500);
     let offset = query.offset.unwrap_or(0).max(0);
     let status = query.status.as_deref().filter(|status| *status != "all");
     let q = query

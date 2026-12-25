@@ -38,8 +38,6 @@ pub struct RowOutcome {
 
 pub struct Classified {
     pub outcome: RowOutcome,
-    #[allow(dead_code)]
-    pub key: Option<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -172,7 +170,6 @@ pub fn classify_row(
     });
     if !errors.is_empty() {
         return Classified {
-            key: key.clone(),
             outcome: RowOutcome {
                 status: "failed".into(),
                 object_id: existing.map(|item| item.object.id.as_uuid()),
@@ -200,7 +197,6 @@ pub fn classify_row(
         }
         if patch.is_empty() && !links_changed {
             return Classified {
-                key,
                 outcome: RowOutcome {
                     status: "unchanged".into(),
                     object_id: Some(existing.object.id.as_uuid()),
@@ -232,7 +228,6 @@ pub fn classify_row(
             }
             if report.errors.is_empty() && patch.is_empty() && !links_changed {
                 return Classified {
-                    key: key.or(Some(existing.key.clone())),
                     outcome: RowOutcome {
                         status: "unchanged".into(),
                         object_id: Some(existing.object.id.as_uuid()),
@@ -248,7 +243,6 @@ pub fn classify_row(
         if !report.errors.is_empty() {
             attach_validation(&mut cell_view, model, columns, targets, &report.errors);
             return Classified {
-                key: key.or(Some(existing.key.clone())),
                 outcome: RowOutcome {
                     status: "failed".into(),
                     object_id: Some(existing.object.id.as_uuid()),
@@ -261,7 +255,6 @@ pub fn classify_row(
             };
         }
         return Classified {
-            key: key.or(Some(existing.key.clone())),
             outcome: RowOutcome {
                 status: "changed".into(),
                 object_id: Some(existing.object.id.as_uuid()),
@@ -310,7 +303,6 @@ pub fn classify_row(
     if !validation.is_empty() {
         attach_validation(&mut cell_view, model, columns, targets, &validation);
         return Classified {
-            key,
             outcome: RowOutcome {
                 status: "failed".into(),
                 object_id: None,
@@ -324,7 +316,6 @@ pub fn classify_row(
     }
     let object_key = key.or_else(|| object_key_value(model, type_id, &object));
     Classified {
-        key: object_key.clone(),
         outcome: RowOutcome {
             status: "new".into(),
             object_id: Some(object.id.as_uuid()),
@@ -468,7 +459,6 @@ fn failed_row_with_params(
     }
     let error = Value::Object(error);
     Classified {
-        key: None,
         outcome: RowOutcome {
             status: "failed".into(),
             object_id: None,

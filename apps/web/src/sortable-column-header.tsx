@@ -49,7 +49,7 @@ export function SortableColumnHeader({
   }
   const title = sortable
     ? header
-    : `${header} — ${copy.columnNotSortable}`
+    : `${header} (${copy.columnNotSortable})`
   const indicator =
     sortState === 'asc' ? ' ↑' : sortState === 'desc' ? ' ↓' : ''
   return (

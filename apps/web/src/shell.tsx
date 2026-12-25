@@ -13,6 +13,9 @@ import { StatusBar, useOnline } from './status-bar'
 import { isConnected, type LiveState } from './status-message'
 import { TrashTable } from './trash-table'
 import { openTrashTableEvent, requestOpenTrashTable } from './trash-runs'
+import { ChannelsView } from './channels-view'
+import { ChannelsHost } from './channels-host'
+import { openChannelsTableEvent } from './channels-runs'
 import { openImportMappingsEvent } from './import/open-mappings'
 import { DeleteObjectsHost } from './delete-objects-dialog'
 import { requestDeleteObjects } from './delete-objects'
@@ -27,7 +30,7 @@ import { useObjectLand } from './use-object-land'
 import { ImportScreen } from './import/view'
 import { dropImportFiles, onImportLive, openImport, resumeImport, setImportCatalog, setImportDrag } from './import/controller'
 import { importRefreshesObjects, isFileDrag } from './import/model'
-import { SearchRefresh } from './live-refresh'
+import { SearchRefresh, invalidateLiveSearch, liveScopeFromEvent } from './live-refresh'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Toaster } from './components/ui/sonner'
@@ -524,6 +527,7 @@ export function Shell() {
   const openComposeAgentRef = useRef<(pinnedContext?: UiContextSnapshot) => void>(() => {})
   const openAgentsTableRef = useRef<() => void>(() => {})
   const openTrashTableRef = useRef<() => void>(() => {})
+  const openChannelsTableRef = useRef<() => void>(() => {})
   const openImportMappingsRef = useRef<() => void>(() => {})
   const showAgentSessionRef = useRef<(run: AgentRunSummary) => void>(() => {})
   const backToMineRef = useRef<() => void>(() => {})
@@ -1105,11 +1109,10 @@ export function Shell() {
     if (!booted || !me.isSuccess) return
     const source = new EventSource('/v1/stream', { withCredentials: true })
     const refresh = new SearchRefresh(
-      () => {
+      (scope) => {
         // One sweep: Typesense hits (Version) and pathValues (Description / hops)
         // must invalidate together or the row paints in two steps.
-        void queryClient.invalidateQueries({ queryKey: ['objects'] })
-        void queryClient.invalidateQueries({ queryKey: ['path-values'] })
+        invalidateLiveSearch(queryClient, scope)
       },
       (id, raw) => {
         if (liveOperation(raw) === 'delete') {
@@ -1121,10 +1124,24 @@ export function Shell() {
         void queryClient.invalidateQueries({ queryKey: ['history', id] })
       },
       queryClient,
+      () => queryClient.getQueryData<Array<{ id?: string; key?: string }>>(['catalogs']) ?? [],
     )
-    source.onopen = () => setLiveState('open')
+    source.onopen = () => {
+      setLiveState('open')
+      void queryClient.invalidateQueries({ queryKey: ['agent-run'] })
+      void queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
+    }
     source.onmessage = (event) => {
       setLiveState('message')
+      if (liveOperation(event.data) === 'agent_run') {
+        void queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
+        try {
+          const payload = JSON.parse(event.data) as { run_id?: string }
+          if (payload.run_id) void queryClient.invalidateQueries({ queryKey: ['agent-run', payload.run_id] })
+        } catch {
+          void queryClient.invalidateQueries({ queryKey: ['agent-run'] })
+        }
+      }
       if (isModelLiveEvent(event.data)) {
         emitModelLiveEvent(event.data)
         // Catalog create/delete commits with the model. Refresh the cached list
@@ -1137,7 +1154,7 @@ export function Shell() {
       const sentence = humanizeLive(event.data, singularFromLive(event.data, cachedDefinitions(queryClient)))
       if (sentence) push(sentence)
       if (importRefreshesObjects(event.data)) {
-        void queryClient.invalidateQueries({ queryKey: ['objects'] })
+        invalidateLiveSearch(queryClient, liveScopeFromEvent(event.data, queryClient.getQueryData(['catalogs']) ?? []))
       }
       refresh.onEvent(event.data)
     }
@@ -1163,7 +1180,7 @@ export function Shell() {
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
     enabled: Boolean(userId),
-    refetchInterval: userId ? 1000 : false,
+    notifyOnChangeProps: ['data', 'isSuccess', 'error'],
   })
   const workspaceRef = useRef(workspace.data)
   workspaceRef.current = workspace.data
@@ -1330,6 +1347,7 @@ export function Shell() {
     }
     const onTable = () => openAgentsTableRef.current()
     const onTrash = () => openTrashTableRef.current()
+    const onChannels = () => openChannelsTableRef.current()
     const onImportMappings = () => openImportMappingsRef.current()
     const onShow = (event: Event) => {
       const run = (event as CustomEvent<AgentRunSummary>).detail
@@ -1343,6 +1361,7 @@ export function Shell() {
     window.addEventListener(openAgentEvent, onRun)
     window.addEventListener(openAgentsTableEvent, onTable)
     window.addEventListener(openTrashTableEvent, onTrash)
+    window.addEventListener(openChannelsTableEvent, onChannels)
     window.addEventListener(openImportMappingsEvent, onImportMappings)
     window.addEventListener(showAgentSessionEvent, onShow)
     window.addEventListener(backToMySessionEvent, onBack)
@@ -1351,6 +1370,7 @@ export function Shell() {
       window.removeEventListener(openAgentEvent, onRun)
       window.removeEventListener(openAgentsTableEvent, onTable)
       window.removeEventListener(openTrashTableEvent, onTrash)
+      window.removeEventListener(openChannelsTableEvent, onChannels)
       window.removeEventListener(openImportMappingsEvent, onImportMappings)
       window.removeEventListener(showAgentSessionEvent, onShow)
       window.removeEventListener(backToMySessionEvent, onBack)
@@ -2117,6 +2137,9 @@ export function Shell() {
     const needsAgentRestore = planTypeWorkspaceAgentView(current, typedEarly.views).create.length > 0
     if (migratedRef.current.has(current.id)) {
       if (!needsAgentRestore) return
+      // composeAgentRun emits agent_run. A list refetch must not start a second
+      // heal while the first Agent view create is still in flight.
+      if (healPendingFor.current === current.id) return
       migratedRef.current.delete(current.id)
     }
     if (!userId || !personalGate || personalGate.workspaceId !== current.id) return
@@ -2285,13 +2308,16 @@ export function Shell() {
             const gateFocus = personalGate?.document
               ? migrateDoc(personalGate.document).focus
               : undefined
-            const keepFocus = paintedDoc?.focus ?? gateFocus ?? docRef.current?.focus
+            const keepFocus = paintedDoc?.focus ?? gateFocus ?? (docRef.current?.id === current.id ? docRef.current.focus : undefined)
             if (keepFocus) next.focus = keepFocus
-            docRef.current = next
-            dirtyRef.current = false
-            sharedLayoutDirtyRef.current = false
-            setDoc(next)
-            loadedFor.current = `${userId}:${current.id}`
+            // A slow migration must not paint this workspace after the user has opened another one.
+            if (workspaceIdRef.current === current.id) {
+              docRef.current = next
+              dirtyRef.current = false
+              sharedLayoutDirtyRef.current = false
+              setDoc(next)
+              loadedFor.current = `${userId}:${current.id}`
+            }
             const saved = layoutVersioned.current
               ? await saveVersionedLayout({
                   baseUpdatedAt: layoutBaseUpdatedAt.current,
@@ -2322,10 +2348,12 @@ export function Shell() {
                   params: { path: { id: current.id } },
                   body: { environment: LAYOUT_ENVIRONMENT, document: stampedLayout(next) },
                 }).then((row) => ({ document: next, updated_at: row.updated_at }))
-            layoutBaseUpdatedAt.current = saved.updated_at
-            layoutBaseDoc.current = saved.document
-            layoutVersioned.current = true
-            layoutBaseReady.current = true
+            if (workspaceIdRef.current === current.id) {
+              layoutBaseUpdatedAt.current = saved.updated_at
+              layoutBaseDoc.current = saved.document
+              layoutVersioned.current = true
+              layoutBaseReady.current = true
+            }
             writeLayoutStore(key, saved.document)
           },
           freeObject,
@@ -2373,15 +2401,18 @@ export function Shell() {
           views: nextViews,
         }
         queryClient.setQueryData(['workspace', current.id], nextWorkspace)
-        workspaceRef.current = nextWorkspace
-        healPendingFor.current = null
-        setLayoutHealPending(false)
+        if (workspaceIdRef.current === current.id) {
+          workspaceRef.current = nextWorkspace
+          healPendingFor.current = null
+          setLayoutHealPending(false)
+        }
         await queryClient.invalidateQueries({ queryKey: ['workspace', current.id] })
         await queryClient.invalidateQueries({ queryKey: ['workspaces'] })
       } catch (reason: unknown) {
         reportWriteError(reason)
         // Allow a later open/reload to retry. Roll the painted layout back to canonical.
         migratedRef.current.delete(current.id)
+        if (workspaceIdRef.current !== current.id) return
         healPendingFor.current = null
         setLayoutHealPending(false)
         // Fall back to canonical so the shell is not stuck on a blank gate.
@@ -3294,6 +3325,65 @@ export function Shell() {
     })().catch((reason: unknown) => reportWriteError(reason))
   }
 
+  openChannelsTableRef.current = () => {
+    void queryClient.invalidateQueries({ queryKey: ['channels'] })
+    void (async () => {
+      const surfaceNow = workspaceRef.current
+      const docNow = docRef.current
+      if (!surfaceNow || !docNow) return
+      let views: View[] = viewRows(surfaceNow.views)
+      let found = views.find((view) => view.type === 'channels')
+      if (!found) {
+        const id = crypto.randomUUID()
+        found = {
+          id,
+          type: 'channels',
+          title: copy.channels,
+          pane: 'center',
+          position: views.length,
+          state: {},
+        }
+        await api.post('/v1/views', {
+          body: {
+            id,
+            workspace_id: surfaceNow.id,
+            type: found.type,
+            title: found.title,
+            pane: 'center',
+            position: views.length,
+            state: {},
+          },
+        })
+        views = [...views, found]
+        const nextSurface = {
+          ...surfaceNow,
+          views: views.map((view) => ({
+            ...view,
+            pane: view.pane ?? 'center',
+            position: view.position ?? 0,
+            state: freeObject(view.state),
+          })),
+        }
+        workspaceRef.current = nextSurface
+        queryClient.setQueryData(['workspace', surfaceNow.id], nextSurface)
+      }
+      const current = docRef.current
+      if (!current || !found) return
+      const open = layoutViews(current.layout).includes(found.id)
+      const result = applyLayoutCommand(
+        current,
+        'ui.open_view',
+        open ? { id: found.id } : { id: found.id, zone: 'center' },
+        {
+          views: views.map((view) => ({ id: view.id, title: view.title, type: view.type })),
+          canonical: canonicalRef.current,
+          place: placeOverride.current,
+        },
+      )
+      if (result.handled && result.doc !== current) commitDoc(result.doc)
+    })().catch((reason: unknown) => reportWriteError(reason))
+  }
+
   openStructureViewRef.current = (structureKey: string, placement: { zone: 'center' | 'right'; target?: string } = { zone: 'center' }) => {
     const surfaceNow = workspaceRef.current
     const docNow = docRef.current
@@ -3790,6 +3880,7 @@ export function Shell() {
         </Dialog>
       ) : null}
       <DeleteObjectsHost />
+      <ChannelsHost />
       <ImportScreen />
       {help ? <HelpDialog onClose={() => setHelp(false)} placeholder={commandPlaceholder(typeCatalog)} /> : null}
       <Toaster theme={theme} />
@@ -3875,6 +3966,7 @@ function ViewBody({ view, session, workspace, catalogKey }: { view: View; sessio
   }
   if (view.type === 'agents') return <AgentsTable />
   if (view.type === 'trash') return <TrashTable catalogKey={catalogKey} onOpenObject={(id) => session.openTrashObject(id)} />
+  if (view.type === 'channels') return <ChannelsView catalogKey={catalogKey} />
   if (view.type === 'proposal') return <ProposalView session={session} />
   if (view.type === 'proposal_list') return <ProposalListView session={session} />
   if (view.type === 'import_mappings') return <ImportMappingsView view={view} workspace={workspace} />

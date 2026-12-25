@@ -2,6 +2,7 @@ import { api } from './api'
 import { dryRunFrom, linkedObjectIds, mergeDeleteCounts, type DeleteCounts } from './delete-objects'
 import { copy } from './i18n'
 import { ObjectReadTimeoutError, OBJECT_READ_TIMEOUT_MS, isAbortedRequest } from './object-gone'
+import { uniqueNonEmpty } from './lib/unique'
 import { writeErrorMessage } from './write-error'
 
 /** Parallel delete dry-runs on a huge selection must not open hundreds of requests at once. */
@@ -113,7 +114,7 @@ export function deleteCountErrorMessage(reason: unknown): string {
 }
 
 export async function loadDeleteCounts(ids: string[], signal: AbortSignal): Promise<DeleteCountLoadResult> {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   if (unique.length === 0) {
     return { ok: false, message: copy.deleteObjectCountFailed }
   }

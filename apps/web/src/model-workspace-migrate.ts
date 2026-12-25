@@ -42,6 +42,7 @@ export const KNOWN_VIEW_TYPES = new Set([
   'embed',
   'catalogs',
   'trash',
+  'channels',
 ])
 
 export function isKnownViewType(type: string) {

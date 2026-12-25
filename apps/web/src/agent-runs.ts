@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import type { ChipTone } from './chips'
 import { copy } from './i18n'
+import { messageFromErrorBody } from './write-error'
 import type { PaletteItem } from './palette-model'
 import type { UiContextSnapshot } from './ui-context'
 
@@ -58,13 +59,17 @@ export class AgentRunError extends Error {
   }
 }
 
-async function parse(response: Response): Promise<Json> {
+export async function parseAgentResponse(response: Response, fallback: string): Promise<Json> {
   const body = (await response.json().catch(() => ({}))) as Json
   if (!response.ok) {
-    const detail = typeof body.detail === 'string' ? body.detail : response.statusText
-    throw new AgentRunError(response.status, detail || copy.agentRunSaveFailed)
+    const detail = messageFromErrorBody(body) || response.statusText
+    throw new AgentRunError(response.status, detail || fallback)
   }
   return body
+}
+
+async function parse(response: Response, fallback: string): Promise<Json> {
+  return parseAgentResponse(response, fallback)
 }
 
 export async function composeAgentRun(input: {
@@ -89,18 +94,18 @@ export async function createAgentRun(input: {
       workspace_id: input.workspace_id ?? undefined,
     }),
   })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunSaveFailed)) as AgentRunDetail
 }
 
 export async function listAgentRuns(): Promise<AgentRunSummary[]> {
   const response = await fetch('/v1/agent/runs', { credentials: 'include' })
-  const body = await parse(response)
+  const body = await parse(response, copy.agentRunLoadFailed)
   return ((body.runs as AgentRunSummary[] | undefined) ?? [])
 }
 
 export async function fetchAgentRun(id: string): Promise<AgentRunDetail> {
   const response = await fetch(`/v1/agent/runs/${id}`, { credentials: 'include' })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunLoadFailed)) as AgentRunDetail
 }
 
 export async function patchAgentRun(
@@ -113,12 +118,12 @@ export async function patchAgentRun(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
   })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunSaveFailed)) as AgentRunDetail
 }
 
 export async function takeOverAgentRun(id: string): Promise<AgentRunDetail> {
   const response = await fetch(`/v1/agent/runs/${id}/take-over`, { method: 'POST', credentials: 'include' })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunSaveFailed)) as AgentRunDetail
 }
 
 export async function proposeInAgentSession(
@@ -137,7 +142,7 @@ export async function proposeInAgentSession(
       values: input.values,
     }),
   })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunSaveFailed)) as AgentRunDetail
 }
 
 export async function followAgentRun(id: string, content: string): Promise<AgentRunDetail> {
@@ -147,7 +152,7 @@ export async function followAgentRun(id: string, content: string): Promise<Agent
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ content }),
   })
-  return (await parse(response)) as AgentRunDetail
+  return (await parse(response, copy.agentRunSaveFailed)) as AgentRunDetail
 }
 
 /** The same fallback the palette used when no model is connected. */

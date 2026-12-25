@@ -49,6 +49,7 @@ async fn one_claim_coalesces_to_the_highest_seq_for_an_object() {
             batch_id: event.batch_id,
             kind: event.kind.clone(),
             at: event.at.to_rfc3339(),
+            catalog_id: Some(event.catalog_id),
         })
         .collect();
     let pending = coalesce_events(events);

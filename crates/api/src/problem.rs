@@ -113,6 +113,15 @@ impl Problem {
     }
 }
 
+pub(crate) fn bad_body(detail: impl Into<String>) -> Problem {
+    Problem::new(StatusCode::BAD_REQUEST, "bad_body", detail)
+}
+
+/// Default a missing page size, then keep it inside `1..=max`.
+pub(crate) fn clamp_limit(limit: Option<i64>, default: i64, max: i64) -> i64 {
+    limit.unwrap_or(default).clamp(1, max)
+}
+
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
@@ -235,5 +244,18 @@ pub fn store_status(error: StoreError) -> Problem {
                 "the request could not be completed",
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_limit;
+
+    #[test]
+    fn clamp_limit_defaults_and_bounds_the_page_size() {
+        assert_eq!(clamp_limit(None, 50, 200), 50);
+        assert_eq!(clamp_limit(Some(0), 50, 200), 1);
+        assert_eq!(clamp_limit(Some(500), 50, 200), 200);
+        assert_eq!(clamp_limit(Some(75), 50, 200), 75);
     }
 }

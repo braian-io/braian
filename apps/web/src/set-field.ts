@@ -3,6 +3,7 @@ import { registerCommandRunner, type CommandTarget } from './command-registry'
 import { copy } from './i18n'
 import { effectiveFields } from './model-view'
 import { validateDetailField } from './detail-field-validate'
+import { uniqueNonEmpty } from './lib/unique'
 import { writeErrorMessage } from './write-error'
 
 const SKIP_KEYS = new Set(['number', 'key', 'type', 'version', 'created_at', 'updated_at', 'updated_by'])
@@ -186,7 +187,7 @@ export function setFieldFailureMessage(failed: SetFieldFailure[], applied: numbe
   const summary = copy.setFieldPartial
     .replaceAll('{applied}', String(applied))
     .replaceAll('{failed}', String(failed.length))
-  const details = [...new Set(failed.map((item) => item.message.trim()).filter(Boolean))]
+  const details = uniqueNonEmpty(failed.map((item) => item.message.trim()))
   return details.length > 0 ? `${summary} ${details.join('; ')}` : summary
 }
 
@@ -269,7 +270,7 @@ export type SetFieldRequest = { viewId: string; ids: string[] }
 
 /** The table that owns `viewId` opens Set field. Several object tables share one command. */
 export function requestSetField(viewId: string, ids: string[]) {
-  const unique = [...new Set(ids.filter(Boolean))]
+  const unique = uniqueNonEmpty(ids)
   const target = globalThis.window
   if (!viewId || !target) return
   target.dispatchEvent(new CustomEvent<SetFieldRequest>(REQUEST_SET_FIELD, {

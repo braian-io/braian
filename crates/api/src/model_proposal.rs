@@ -2,8 +2,8 @@
 
 use axum::http::StatusCode;
 use braian_model::{
-    ApplyError, ChangeImpact, DefinitionSet, ModelChange, StructureErrorCode, apply_all,
-    deletes_data, draft_needs_reindex, interpret, preview,
+    ApplyError, ChangeImpact, DefinitionSet, ModelChange, apply_all, deletes_data,
+    draft_needs_reindex, interpret, preview,
 };
 use braian_rules::CompiledModel;
 use braian_store::{Error, ProposalRow, ProposalWrite};
@@ -214,6 +214,7 @@ pub async fn apply_row(
         let current = defs.model_revision;
         let before = defs.clone();
         let purge = braian_model::purge_for(&defs, std::slice::from_ref(&change));
+        let clears_webhook_assortments = !purge.delete_types.is_empty();
         apply_all(&mut defs, std::slice::from_ref(&change)).map_err(model_status)?;
         defs.model_revision = current + 1;
         CompiledModel::compile(&defs).map_err(Problem::definitions)?;
@@ -234,6 +235,9 @@ pub async fn apply_row(
         {
             Ok(Some(receipt)) => {
                 state.models.invalidate().await;
+                if clears_webhook_assortments {
+                    state.invalidate_webhooks().await;
+                }
                 if draft_needs_reindex(&before, std::slice::from_ref(&change)) {
                     state.store.request_reindex().await.map_err(store_status)?;
                 }
@@ -924,15 +928,7 @@ pub(crate) fn changes_from(
 
 pub(crate) fn model_status(error: ApplyError) -> Problem {
     match error {
-        ApplyError::Structure(error) => {
-            let status = match error.code {
-                StructureErrorCode::UnknownStructure | StructureErrorCode::UnknownGroup => {
-                    StatusCode::NOT_FOUND
-                }
-                _ => StatusCode::UNPROCESSABLE_ENTITY,
-            };
-            Problem::new(status, error.code.as_str(), error.message)
-        }
+        ApplyError::Structure(error) => crate::structures::structure_status(error),
         ApplyError::Other(message) => {
             let status = if message.starts_with("unknown") {
                 StatusCode::NOT_FOUND

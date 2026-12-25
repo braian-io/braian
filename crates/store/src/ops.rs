@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::error::Error;
 use crate::ids::{Actor, BatchId, ChangeOp, PrincipalId, PrincipalKind};
-use crate::session::{DbLane, Store};
+use crate::session::{
+    DbLane, LATEST_DEFINITION_REVISION, LATEST_DEFINITION_REVISION_FOR_UPDATE, Store,
+};
 use crate::split::{self, diff_from_patch};
 use crate::types::{
     BulkReport, BulkRowError, CachedDefs, ChangeRow, ObjectAudit, ObjectOp, PrincipalRecord,
@@ -433,10 +435,7 @@ impl Store {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let Some(row) = row else {
             return Ok(false);
@@ -507,10 +506,7 @@ impl Store {
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let Some(row) = row else {
             return Ok(false);
@@ -856,6 +852,18 @@ impl Store {
         write: ProposalWrite,
         claim: Uuid,
     ) -> Result<Option<WriteReceipt>, Error> {
+        let written_ops = match &write {
+            ProposalWrite::Objects { ops, .. } => Some(ops.clone()),
+            _ => None,
+        };
+        let member_ids = match &write {
+            ProposalWrite::AssortmentMembers { object_ids, .. } => Some(object_ids.clone()),
+            _ => None,
+        };
+        let deleted_assortment = match &write {
+            ProposalWrite::AssortmentDelete { id } => Some(*id),
+            _ => None,
+        };
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let outcome = self
@@ -875,6 +883,23 @@ impl Store {
                         groups.clone(),
                     )))
                     .await;
+                }
+                if value.is_some() {
+                    if let Some(ops) = written_ops.as_deref() {
+                        self.reevaluate_written_ops(ops).await;
+                    }
+                    if let Some(object_ids) = member_ids.as_deref() {
+                        self.reevaluate_written_ids(object_ids).await;
+                    }
+                    if let Some(assortment_id) = deleted_assortment
+                        && let Err(error) = self.retire_assortment_channels(assortment_id).await
+                    {
+                        tracing::warn!(
+                            %assortment_id,
+                            %error,
+                            "channel retirement after selection delete failed"
+                        );
+                    }
                 }
                 Ok(value.map(|committed| committed.receipt))
             }
@@ -1213,10 +1238,7 @@ impl Store {
     ) -> Result<(WriteReceipt, HashMap<AttributeId, usize>), Error> {
         self.ensure_actor(tx, actor).await?;
         let current = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1 FOR UPDATE",
-                &[],
-            )
+            .query_opt(LATEST_DEFINITION_REVISION_FOR_UPDATE, &[])
             .await?;
         let current_revision = current
             .as_ref()
@@ -1278,6 +1300,7 @@ impl Store {
         let defs = self.defs_for(&tx).await?;
         let receipt = apply_ops(&tx, self.form(), &defs, batch, actor, &ops).await?;
         tx.commit().await?;
+        self.reevaluate_written_ops(&ops).await;
         Ok(receipt)
     }
 
@@ -1579,6 +1602,7 @@ impl Store {
         }
         let receipt = apply_ops(&tx, self.form(), defs, batch, actor, &ops).await?;
         tx.commit().await?;
+        self.reevaluate_written_ops(&ops).await;
         Ok(receipt)
     }
 
@@ -2276,12 +2300,7 @@ impl Store {
     /// A write reloads when another connection has committed a newer revision
     /// than the one this process cached.
     async fn defs_for(&self, tx: &Transaction<'_>) -> Result<Arc<CachedDefs>, Error> {
-        let row = tx
-            .query_opt(
-                "SELECT model_revision, definitions FROM definition_revisions WHERE catalog_id = braian_catalog() ORDER BY model_revision DESC LIMIT 1",
-                &[],
-            )
-            .await?;
+        let row = tx.query_opt(LATEST_DEFINITION_REVISION, &[]).await?;
         let Some(row) = row else {
             return Err(Error::NoDefinitions);
         };

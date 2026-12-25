@@ -43,6 +43,9 @@ pub struct ChangeEvent {
     pub batch_id: Uuid,
     pub kind: String,
     pub at: String,
+    /// Catalog the change belongs to. `None` means the producer did not know.
+    #[serde(default)]
+    pub catalog_id: Option<Uuid>,
 }
 
 impl ChangeEvent {

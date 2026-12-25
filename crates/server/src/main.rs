@@ -102,6 +102,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::PurgeDeleted => {
             let store = connect().await?;
+            // This process has no webhook cache. The API janitor invalidates its own.
             let counts = store.purge_expired_soft_deletes().await?;
             println!(
                 "purged objects={objects} views={views} workspaces={workspaces} assortments={assortments} import_mappings={import_mappings} catalogs={catalogs}",
@@ -263,6 +264,7 @@ async fn live_once(state: &AppState) -> anyhow::Result<()> {
                 batch_id: row.batch_id,
                 kind: row.kind,
                 at: row.at.to_rfc3339(),
+                catalog_id: Some(row.catalog_id),
             };
             state.emit(serde_json::to_value(&event)?);
         }

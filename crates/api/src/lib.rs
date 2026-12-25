@@ -11,6 +11,7 @@ mod attribute_catalog;
 mod auth;
 mod bulk_gate;
 mod catalogs;
+mod channels;
 mod column_prefs;
 mod config;
 mod definitions;
@@ -175,6 +176,23 @@ fn build_router(state: AppState) -> axum::Router {
                 .delete(objects::delete_object),
         )
         .route("/v1/objects/{id}/changes", get(objects::object_changes))
+        .route("/v1/objects/{id}/channels", get(channels::object_channels))
+        .route(
+            "/v1/channels",
+            get(channels::list_channels).post(channels::post_channel),
+        )
+        .route(
+            "/v1/channels/{id}",
+            get(channels::get_channel)
+                .put(channels::put_channel)
+                .delete(channels::delete_channel),
+        )
+        .route("/v1/channels/{id}/status", get(channels::channel_status))
+        .route(
+            "/v1/channels/{id}/evaluate",
+            post(channels::evaluate_channel),
+        )
+        .route("/v1/channels/{key}/feed", get(channels::channel_feed))
         .route("/v1/trash", get(trash::list_trash))
         .route("/v1/trash/{kind}/{id}/undelete", post(trash::undelete))
         .route("/v1/trash/{kind}/{id}/purge", post(trash::purge))
@@ -301,6 +319,7 @@ pub fn data_route_needs_catalog(path: &str) -> bool {
         "/v1/bulk",
         "/v1/model",
         "/v1/trash",
+        "/v1/channels",
     ];
     PREFIXES.iter().any(|prefix| {
         path == *prefix

@@ -83,6 +83,7 @@ import {
   readSelection,
   readTreeNode,
   readTrashActive,
+  readChannelActive,
   readUiContext,
   subscribeUiSelections,
   uiSelectionVersion,
@@ -1394,7 +1395,8 @@ export function CommandPalette({
       return
     }
     if (registryPaletteCommandIds.has(id)) {
-      void runCommand(id)
+      const channel = readChannelActive()
+      void runCommand(id, channel?.id ? { channelId: channel.id, channelName: channel.name } : {})
       if (id !== 'agent:open') onClose()
       return
     }
@@ -1819,6 +1821,7 @@ function buildCatalog(
 ): PaletteItem[] {
   const focused = focusViewId ? views.find((view) => view.id === focusViewId) : undefined
   const trashActive = focused?.type === 'trash' ? readTrashActive() : null
+  const channelActive = focused?.type === 'channels' ? readChannelActive() : null
   const showSelectSource = !focused || focused.type === 'object_table'
   const items: PaletteItem[] = [
     ...(suggestions > 0
@@ -1869,6 +1872,7 @@ function buildCatalog(
       target: {
         feedbackEnabled,
         ...(trashActive ? { trashKind: trashActive.kind, trashLabel: trashActive.name } : {}),
+        ...(channelActive?.id ? { channelId: channelActive.id, channelName: channelActive.name } : {}),
         ...(focused?.type === 'object_table'
           ? {
               viewId: focused.id,

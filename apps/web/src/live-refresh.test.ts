@@ -7,6 +7,9 @@ import {
   SearchRefresh,
   classifyLive,
   liveRestoresObject,
+  liveScopeFromEvent,
+  objectsQueryMatches,
+  pathValuesQueryMatches,
 } from './live-refresh'
 import { markObjectGone, objectQueryGone } from './object-gone'
 
@@ -101,5 +104,37 @@ describe('live search refresh', () => {
     vi.advanceTimersByTime(0)
     expect(lists).toEqual([1])
     refresh.dispose()
+  })
+
+  it('scopes list refresh to the event catalog and keeps hop tables on a peer type change', () => {
+    const catalogs = [{ id: 'cat-1', key: 'product' }, { id: 'cat-2', key: 'webshop' }]
+    const scope = liveScopeFromEvent(
+      JSON.stringify({ op: 'update', object_id: 'a', type: 'item', catalog_id: 'cat-1' }),
+      catalogs,
+    )
+    expect(scope).toEqual({ catalogKey: 'product', typeKey: 'item' })
+    expect(objectsQueryMatches(['objects', 'product', '', '', '', '', 1], scope)).toBe(true)
+    expect(objectsQueryMatches(['objects', 'webshop', '', '', '', '', 1], scope)).toBe(false)
+    expect(pathValuesQueryMatches(['path-values', 'product', 'item', ['name'], ['a']], scope)).toBe(true)
+    expect(pathValuesQueryMatches(['path-values', 'product', 'product', ['name'], ['a']], scope)).toBe(false)
+    expect(pathValuesQueryMatches(['path-values', 'product', 'product', ['supplier>name'], ['a']], scope)).toBe(true)
+    expect(pathValuesQueryMatches(['path-values', 'webshop', 'item', ['name'], ['a']], scope)).toBe(false)
+  })
+
+  it('refreshes every catalog when the live event leaves catalog_id unknown', () => {
+    const catalogs = [{ id: 'cat-1', key: 'product' }, { id: 'cat-2', key: 'webshop' }]
+    const unknown = liveScopeFromEvent(
+      JSON.stringify({ op: 'update', object_id: 'a', catalog_id: null }),
+      catalogs,
+    )
+    expect(unknown.all).toBe(true)
+    expect(objectsQueryMatches(['objects', 'webshop', '', '', '', '', 1], unknown)).toBe(true)
+    const other = liveScopeFromEvent(
+      JSON.stringify({ op: 'update', object_id: 'a', type: 'item', catalog_id: 'cat-2' }),
+      catalogs,
+    )
+    expect(other).toEqual({ catalogKey: 'webshop', typeKey: 'item' })
+    expect(objectsQueryMatches(['objects', 'product', '', '', '', '', 1], other)).toBe(false)
+    expect(objectsQueryMatches(['objects', 'webshop', '', '', '', '', 1], other)).toBe(true)
   })
 })

@@ -219,6 +219,7 @@ import { historyRestoreErrorMessage, restoreHistoryVersion } from './history-res
 import { StateNote } from './states'
 import { classSections } from './class-sections'
 import { LinkSections } from './link-section'
+import { ObjectChannelsSection } from './object-channels-section'
 import { DetailMeta } from './detail-meta'
 import { applicableDetailKeys, splitDetailKeys } from './detail-fields'
 import { DetailFieldDraftHost, type DetailFieldDraftHandle } from './detail-field-draft'
@@ -5356,6 +5357,7 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
           bodyLoading={objectPreview}
           onOpen={(id) => session.setObjectId(id)}
         />
+        {allowDeleted ? null : <ObjectChannelsSection objectId={objectId} />}
         {fieldSections(visibleKeys).map((section) => (
           <section key={section.id} className="field-card">
             <h3>{section.title}</h3>

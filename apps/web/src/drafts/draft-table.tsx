@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { CircleAlert, Pencil, Plus } from 'lucide-react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as api from '../api/client'
@@ -157,6 +158,14 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
       ? ['new', 'changed', 'failed', 'unchanged', 'excluded'].reduce((sum, key) => sum + Number(counters[key] ?? 0), 0)
       : Number(counters[id] ?? 0)
 
+  if (head.isPending) {
+    return (
+      <StandardTableChrome testId={testId} filterValue={text} onFilterChange={setText}>
+        <div className="import-table" aria-busy="true" data-testid={`${testId}-loading`} style={{ minHeight: ROW * 8 }} />
+      </StandardTableChrome>
+    )
+  }
+
   return (
     <StandardTableChrome
       testId={testId}
@@ -236,8 +245,8 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
                   </span>
                 ) : null}
                 <span>{row.row_no}</span>
-                <span title={[row.status, ...importErrorLines(row.errors)].filter(Boolean).join(' · ')}>
-                  {row.status === 'failed' ? '⛔' : row.status === 'new' ? '＋' : row.status === 'changed' ? '•' : ''}
+                <span title={[row.status, ...importErrorLines(row.errors)].filter(Boolean).join(' ')}>
+                  {row.status === 'failed' ? <CircleAlert size={14} aria-hidden="true" /> : row.status === 'new' ? <Plus size={14} aria-hidden="true" /> : row.status === 'changed' ? <Pencil size={14} aria-hidden="true" /> : null}
                   {importErrorLines(row.errors).length > 0 ? (
                     <span className="error" data-testid={`import-row-error-${row.row_no}`}>{importErrorLines(row.errors).join(' ')}</span>
                   ) : null}

@@ -29,6 +29,7 @@ const SEEDED_TITLE: Record<string, keyof typeof copy> = {
   'Group attributes': 'classAttributes',
   'Import mappings': 'importMappings',
   Trash: 'trash',
+  Channels: 'channels',
   'Data model': 'dataModel',
   Agent: 'agent',
   Structure: 'structure',
@@ -68,6 +69,7 @@ const VIEW_TYPE_TITLE: Record<string, keyof typeof copy> = {
   proposal_list: 'proposals',
   structure_tree: 'structure',
   trash: 'trash',
+  channels: 'channels',
   value_lists: 'valueLists',
   value_list_values: 'valueListValues',
 }
