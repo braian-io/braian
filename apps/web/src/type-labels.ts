@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import { viewDisplayTitle } from './demo-labels'
 import { copy, getUiLocale } from './i18n'
+import { uniqueNonEmpty } from './lib/unique'
 import { localizedViewTitle } from './view-titles'
 import type { PaletteItem } from './palette-model'
 
@@ -277,7 +278,7 @@ export function typeViewPaletteItems(types: TypeName[]): PaletteItem[] {
 }
 
 export function searchGroupTitle(typeKeys: string[], types: TypeName[]) {
-  const unique = [...new Set(typeKeys.filter(Boolean))]
+  const unique = uniqueNonEmpty(typeKeys)
   if (unique.length === 1) {
     const type = types.find((item) => item.key === unique[0])
     if (type) return type.plural
@@ -333,7 +334,7 @@ export function openObjectLabel(singular?: string) {
 }
 
 export function affectedLabel(typeKeys: string[], types: TypeName[]) {
-  const unique = [...new Set(typeKeys.filter(Boolean))]
+  const unique = uniqueNonEmpty(typeKeys)
   if (unique.length === 1) {
     const type = types.find((item) => item.key === unique[0])
     if (type) return copy.affectedNamed.replace('{name}', type.plural)

@@ -25,6 +25,7 @@ export type MenuContext =
   | 'link'
   | 'import'
   | 'trash'
+  | 'channel'
 
 export type CommandTarget = {
   objectId?: string
@@ -44,6 +45,8 @@ export type CommandTarget = {
   familyKey?: string
   unitCode?: string
   catalogKey?: string
+  channelId?: string
+  channelName?: string
   workspaceId?: string
   feedbackEnabled?: boolean
   hiddenColumns?: Array<{ id: string; header: string }>
@@ -411,6 +414,53 @@ export const registryCommands: RegistryCommand[] = [
     group: 'object',
     danger: true,
     when: (target) => Boolean(target.typeKey),
+  },
+  {
+    id: 'channel:list',
+    global: true,
+    title: () => copy.listChannels,
+    contexts: ['channel', 'dock-view', 'object-detail'],
+    group: 'views',
+    keywords: ['channel', 'channels', 'publication', 'feed'],
+    palette: true,
+  },
+  {
+    id: 'channel:new',
+    global: true,
+    title: () => copy.createChannel,
+    contexts: ['channel', 'dock-view'],
+    group: 'views',
+    keywords: ['channel', 'create', 'new'],
+    palette: true,
+  },
+  {
+    id: 'channel:open',
+    title: () => copy.openChannel,
+    contexts: ['channel'],
+    group: 'views',
+    keywords: ['channel', 'open'],
+    kbd: 'Enter',
+    palette: true,
+    when: (target) => Boolean(target.channelId),
+  },
+  {
+    id: 'channel:evaluate',
+    title: () => copy.evaluateChannel,
+    contexts: ['channel'],
+    group: 'views',
+    keywords: ['channel', 'evaluate', 'publish'],
+    palette: true,
+    when: (target) => Boolean(target.channelId),
+  },
+  {
+    id: 'channel:delete',
+    title: () => copy.deleteChannel,
+    contexts: ['channel'],
+    group: 'views',
+    keywords: ['channel', 'delete', 'remove'],
+    danger: true,
+    palette: true,
+    when: (target) => Boolean(target.channelId),
   },
   {
     id: 'catalog:new',

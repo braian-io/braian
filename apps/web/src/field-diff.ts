@@ -3,6 +3,7 @@ import { optionLabel } from './chips'
 import { formatTimestamp } from './format'
 import { structureCaption } from './graph-scene'
 import { copy, uiLanguage } from './i18n'
+import { uniqueNonEmpty } from './lib/unique'
 
 const LANGS = ['sv', 'en', 'de']
 
@@ -144,7 +145,7 @@ export function suggestionLines(current: Json | undefined, patch: unknown, defs:
 /** Patch values for the lines the person kept. A fully kept field is copied as proposed. */
 export function valuesFromKept(current: Json, proposed: Json, lines: DiffLine[], kept: DiffLine[]): Json {
   const values: Json = {}
-  const fields = [...new Set(kept.map((line) => line.field).filter((field): field is string => Boolean(field)))]
+  const fields = uniqueNonEmpty(kept.map((line) => line.field ?? ''))
   for (const field of fields) {
     const fieldLines = lines.filter((line) => line.field === field)
     const keptLines = kept.filter((line) => line.field === field)

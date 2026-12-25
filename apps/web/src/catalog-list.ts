@@ -1,14 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { fetchJson } from './api/fetch-json'
 import { MASTER_CATALOG_ID } from './catalog-ref'
 
 export type CatalogListRow = { id?: string; key?: string; name?: string; type_key?: string | null; editable?: boolean }
 
 async function fetchCatalogs(): Promise<CatalogListRow[]> {
-  const response = await fetch('/v1/catalogs', { credentials: 'include' })
-  if (!response.ok) {
-    throw new Error((await response.text()) || `catalogs ${response.status}`)
-  }
-  const body = await response.json()
+  const body = await fetchJson('/v1/catalogs')
   if (!Array.isArray(body)) {
     throw new Error('catalogs response was not an array')
   }

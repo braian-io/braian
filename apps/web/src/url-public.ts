@@ -57,11 +57,6 @@ export function shortId(id: string, length = 8): string {
   return hex.slice(-length)
 }
 
-/** Hex prefix of `id`. Length is clamped to the hex form. */
-export function idPrefix(id: string, length = 8): string {
-  return idHex(id).slice(0, length)
-}
-
 function byId(left: { id: string }, right: { id: string }): number {
   if (left.id < right.id) return -1
   if (left.id > right.id) return 1
@@ -112,19 +107,6 @@ export function assignPublicTokens(items: readonly NamedId[]): Map<string, strin
 export function publicToken(items: readonly NamedId[], id: string | null): string | null {
   if (!id) return null
   return assignPublicTokens(items).get(id) ?? null
-}
-
-const NAV_SUFFIX = /~([0-9a-f]{8,32})$/i
-
-export function splitNavigationToken(token: string): { slug: string; short?: string } | null {
-  const trimmed = token.trim()
-  if (!trimmed) return null
-  const match = NAV_SUFFIX.exec(trimmed)
-  if (!match) return { slug: trimmed }
-  if (match.index === 0) return { slug: '', short: match[1].toLowerCase() }
-  const slug = trimmed.slice(0, match.index)
-  if (!slug) return null
-  return { slug, short: match[1].toLowerCase() }
 }
 
 /**
