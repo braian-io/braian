@@ -51,8 +51,9 @@ pub fn spawn_janitor(state: AppState) {
                     let _ = std::fs::remove_dir_all(session_dir(id));
                 }
             }
-            if let Err(error) = state.store.purge_expired_soft_deletes().await {
-                tracing::warn!(%error, "soft-delete cleanup failed");
+            match state.store.purge_expired_soft_deletes().await {
+                Ok(_) => state.invalidate_webhooks().await,
+                Err(error) => tracing::warn!(%error, "soft-delete cleanup failed"),
             }
         }
     });

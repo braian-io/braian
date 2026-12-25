@@ -4298,6 +4298,7 @@ async fn delete_assortment(
         .delete_assortment(id)
         .await
         .map_err(store_status)?;
+    state.invalidate_webhooks().await;
     Ok(Json(assortment_usage_json(usage)))
 }
 
@@ -5180,6 +5181,9 @@ async fn apply_assortment_row(
             claim,
         )
         .await?;
+        if receipt.is_some() {
+            state.invalidate_webhooks().await;
+        }
         return Ok(receipt.map(|receipt| receipt.last_seq));
     }
     let name = patch
@@ -7873,30 +7877,57 @@ async fn create_webhook(
         .create_webhook(id, &body.url, &secret, body.assortment_id)
         .await
         .map_err(store_status)?;
+    state.invalidate_webhooks().await;
     Ok(Json(json!({ "id": id, "secret": secret })))
 }
 
-pub async fn deliver_webhooks(store: &Store, client: &reqwest::Client, body: &Value) {
-    let Ok(hooks) = store.enabled_webhooks().await else {
-        return;
-    };
-    let payload = body.to_string();
-    for (_id, url, secret, assortment) in hooks {
-        if !assortment_allows(store, assortment, body).await {
-            continue;
+pub async fn deliver_webhooks(
+    store: &Store,
+    models: &crate::state::ModelCache,
+    cache: &crate::state::WebhookCache,
+    client: &reqwest::Client,
+    limit: &tokio::sync::Semaphore,
+    body: &Value,
+) {
+    let hooks = match cache.get_or_load(store).await {
+        Ok(hooks) => hooks,
+        Err(error) => {
+            tracing::warn!(%error, "could not load webhooks");
+            return;
         }
-        let signature = sign_webhook(&secret, &payload);
-        let _ = client
-            .post(url)
-            .header("content-type", "application/json")
-            .header("x-braian-signature", signature)
-            .body(payload.clone())
-            .send()
-            .await;
+    };
+    if hooks.is_empty() {
+        return;
     }
+    let payload = body.to_string();
+    let deliveries = hooks.into_iter().map(|(_id, url, secret, assortment)| {
+        let payload = payload.clone();
+        async move {
+            if !assortment_allows(store, models, assortment, body).await {
+                return;
+            }
+            let Ok(_permit) = limit.acquire().await else {
+                return;
+            };
+            let signature = sign_webhook(&secret, &payload);
+            let _ = client
+                .post(url)
+                .header("content-type", "application/json")
+                .header("x-braian-signature", signature)
+                .body(payload)
+                .send()
+                .await;
+        }
+    });
+    futures::future::join_all(deliveries).await;
 }
 
-async fn assortment_allows(store: &Store, assortment: Option<Uuid>, body: &Value) -> bool {
+async fn assortment_allows(
+    store: &Store,
+    models: &crate::state::ModelCache,
+    assortment: Option<Uuid>,
+    body: &Value,
+) -> bool {
     let Some(assortment) = assortment else {
         return true;
     };
@@ -7918,10 +7949,10 @@ async fn assortment_allows(store: &Store, assortment: Option<Uuid>, body: &Value
     let Ok(parsed) = Uuid::parse_str(type_id) else {
         return false;
     };
-    let Ok(defs) = store.definition_set().await else {
+    let Ok(cached) = models.get(store).await else {
         return false;
     };
-    wire::type_key(&defs, TypeId::from_uuid(parsed)) == event_type
+    wire::type_key(&cached.defs, TypeId::from_uuid(parsed)) == event_type
 }
 
 fn sign_webhook(secret: &str, payload: &str) -> String {

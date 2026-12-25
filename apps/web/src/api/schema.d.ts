@@ -3587,7 +3587,12 @@ export interface operations {
     };
     list_agent_runs: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Maximum runs to return. Defaults to 50 and cannot exceed 200. */
+                limit?: number;
+                /** @description RFC 3339 timestamp. Only runs created strictly before this instant. */
+                before?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

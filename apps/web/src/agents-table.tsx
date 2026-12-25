@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { agentListPollMs } from './agent-poll'
 import { agentRunSearchHaystack, agentStatusLabel, agentStatusTone, listAgentRuns, requestOpenAgent, sortAgentRuns, type AgentRunSummary } from './agent-runs'
 import { MetaChip } from './chips'
 import { formatTimestamp } from './format'
@@ -24,7 +25,8 @@ export function AgentsTable() {
   const list = useQuery({
     queryKey: ['agent-runs'],
     queryFn: listAgentRuns,
-    refetchInterval: 1000,
+    refetchInterval: (query) => agentListPollMs(query.state.data),
+    refetchIntervalInBackground: false,
   })
   const rows: AgentTableRow[] = sortAgentRuns(list.data ?? []).map((run) => ({
     id: run.id,

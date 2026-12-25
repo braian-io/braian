@@ -986,6 +986,7 @@ const text: Record<string, string> = {
   "writeFailed": "Skrivningen misslyckades",
   "networkError": "Nätverksfel",
   "agentRunSaveFailed": "Agentkörningen kunde inte sparas.",
+  "agentRunLoadFailed": "Agentkörningen kunde inte läsas in.",
   "modelReviewSubtitle": "Förslag · granska innan det sparas",
   "modelAddAttribute": "Lägg till attributet {attribute} i {type}",
   "modelRemoveAttribute": "Ta bort attributet {attribute} från {type}",
