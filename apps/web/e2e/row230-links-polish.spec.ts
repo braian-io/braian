@@ -31,7 +31,7 @@ test('row 230 links polish: numeric sort order and edit link attributes entry po
     data: {
       type: 'article',
       groups: { food: 'cheese' },
-      values: { number: articleNumber, name: { en: articleNumber }, status: 'draft' },
+      values: { number: articleNumber, name: { en: `Cheddar ${articleNumber}` }, status: 'draft' },
     },
   })
   expect(article.ok(), await article.text()).toBeTruthy()
@@ -72,6 +72,8 @@ test('row 230 links polish: numeric sort order and edit link attributes entry po
 
     const linkRow = detail.getByTestId('link-row').filter({ hasText: articleNumber }).first()
     await expect(linkRow).toBeVisible()
+    await expect(linkRow.getByTestId('link-open-peer')).toContainText(`Cheddar ${articleNumber}`)
+    await expect(linkRow.getByTestId('link-open-peer')).toContainText(articleNumber)
     await expect(linkRow.getByTestId('link-inline-sort_order')).toHaveValue('2')
 
     await linkRow.getByTestId('link-edit-attributes').click()

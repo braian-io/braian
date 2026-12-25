@@ -3074,6 +3074,12 @@ html[data-theme-switching] *::after {
   flex-direction: column;
   gap: var(--space-2);
 }
+.pane-body > .model-attributes {
+  overflow: hidden;
+}
+.model-attributes .standard-grid {
+  min-height: 0;
+}
 .model-nav section, .model-tree { display: flex; flex-direction: column; gap: var(--space-0_5); }
 .model-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .model-head h2 { margin-right: 0; }
@@ -3715,8 +3721,8 @@ button.primary[aria-disabled='true'] {
   padding: 0 var(--space-2);
   gap: var(--space-2);
 }
-.standard-grid-head { position: sticky; top: 0; background: var(--panel); z-index: 1; font-size: var(--text-md); color: var(--muted); }
-.standard-grid-row { cursor: default; }
+.standard-grid-head { position: sticky; top: 0; background: var(--panel); z-index: 4; font-size: var(--text-md); color: var(--muted); isolation: isolate; }
+.standard-grid-row { cursor: default; position: relative; z-index: 0; }
 .standard-grid-row:hover:not(.on):not(.draft) { background: var(--hover); }
 .standard-grid-row.on {
   background: var(--accent-dim);

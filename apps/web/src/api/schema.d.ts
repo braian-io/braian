@@ -2961,6 +2961,8 @@ export interface components {
             /** Format: uuid */
             peer_id: string;
             peer_key: string;
+            /** @description Human-readable name of the peer, when the peer has a name value. */
+            peer_name?: string | null;
             peer_type: string;
             sort_order?: string | null;
             /** Format: int64 */

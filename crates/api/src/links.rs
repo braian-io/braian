@@ -104,6 +104,9 @@ pub struct LinkItem {
     pub id: Uuid,
     pub peer_id: Uuid,
     pub peer_key: String,
+    /// Human-readable name of the peer, when the peer has a name value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peer_name: Option<String>,
     pub peer_type: String,
     /// Catalog key of the peer. A reference does not copy the peer into this catalog.
     pub peer_catalog: String,
@@ -151,6 +154,7 @@ fn sides_in(
             id: view.id.as_uuid(),
             peer_id: view.peer_id.as_uuid(),
             peer_key: view.peer_key.clone(),
+            peer_name: peer_display_name(peer_defs, defs, objects.get(&view.peer_id)),
             peer_type: type_key_of(peer_defs, defs, view.peer_type_id),
             peer_catalog: view.peer_catalog_key.clone(),
             has_values: view.has_values,
@@ -227,7 +231,10 @@ pub async fn load_sides(
             }
         }
     }
-    let ids: Vec<ObjectId> = views.iter().map(|view| view.id).collect();
+    let mut ids: Vec<ObjectId> = views.iter().map(|view| view.id).collect();
+    ids.extend(views.iter().map(|view| view.peer_id));
+    ids.sort();
+    ids.dedup();
     let objects = if ids.is_empty() {
         BTreeMap::new()
     } else {
@@ -246,6 +253,48 @@ pub async fn load_sides(
             .collect()
     };
     Ok(sides_in(defs, &catalog_defs, &views, &objects))
+}
+
+fn peer_display_name(
+    peer_defs: &braian_model::DefinitionSet,
+    fallback: &braian_model::DefinitionSet,
+    stored: Option<&StoredObject>,
+) -> Option<String> {
+    let stored = stored?;
+    let attribute = peer_defs
+        .attributes
+        .iter()
+        .chain(fallback.attributes.iter())
+        .find(|item| item.key == "name")?;
+    let value = stored.object.values.get(&attribute.id)?;
+    let text = display_name_text(value);
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn display_name_text(value: &Value) -> String {
+    if let Some(text) = value.as_str() {
+        return text.trim().to_string();
+    }
+    let Some(map) = value.as_object() else {
+        return String::new();
+    };
+    for tag in ["en", "sv", "de"] {
+        if let Some(text) = map.get(tag).and_then(Value::as_str) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    for (_key, inner) in map {
+        if let Some(text) = inner.as_str() {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
 }
 
 fn link_scalar(value: &Value) -> Option<String> {

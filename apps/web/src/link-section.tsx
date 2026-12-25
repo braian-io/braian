@@ -378,7 +378,7 @@ export function LinkSections({
                 data-testid="link-open-peer"
                 onClick={() => onOpen(link.peer_id)}
               >
-                {link.peer_key}
+                {linkPeerLabel(link)}
               </button>
               {fields.map((field) => {
                 const current = linkDraftValue(link, field.key)
@@ -536,6 +536,12 @@ function existing(
 ): LinkSide {
   const found = links.find((item) => item.link_type === linkType && item.direction === direction)
   return found ? { ...found, label, targetTypes } : { link_type: linkType, label, direction, targetTypes, links: [] }
+}
+
+export function linkPeerLabel(link: { peer_key: string; peer_name?: string }) {
+  const name = link.peer_name?.trim() ?? ''
+  if (name && name !== link.peer_key) return `${name} · ${link.peer_key}`
+  return name || link.peer_key
 }
 
 function labelOf(label: unknown, fallback: string) {
