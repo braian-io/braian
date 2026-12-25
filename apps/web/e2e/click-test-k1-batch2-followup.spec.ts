@@ -24,6 +24,9 @@ test('row click keeps horizontal scroll so Number and Name stay visible', async 
   test.setTimeout(180_000)
   await loginProducts(page)
   const grid = paneWithTab(page, 'Products').locator('.grid').first()
+  // The table can be visible before the grid has a size. Setting scrollLeft then
+  // clamps to 0 and stays there after the columns lay out.
+  await expect.poll(async () => grid.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(200)
   await grid.evaluate((node) => {
     node.scrollLeft = 360
   })
