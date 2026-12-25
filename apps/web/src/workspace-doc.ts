@@ -1,3 +1,4 @@
+import { localStorageOrNull } from './lib/storage'
 import { migrateLayout, views, type LayoutDoc, type Node } from './layout'
 
 /** One layout document per person and environment. The web client uses `default`. */
@@ -15,9 +16,10 @@ export function layoutStorageKey(userId: string, workspaceId: string) {
 }
 
 export function readLayoutStore(key: string): StoredLayout | null {
-  if (typeof localStorage === 'undefined') return null
+  const storage = localStorageOrNull()
+  if (!storage) return null
   try {
-    const raw = localStorage.getItem(key)
+    const raw = storage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as StoredLayout
     if (!parsed?.document?.layout || typeof parsed.savedAt !== 'number') return null
@@ -28,9 +30,10 @@ export function readLayoutStore(key: string): StoredLayout | null {
 }
 
 export function writeLayoutStore(key: string, document: LayoutDoc) {
-  if (typeof localStorage === 'undefined') return
+  const storage = localStorageOrNull()
+  if (!storage) return
   const stored: StoredLayout = { document, savedAt: Date.now() }
-  localStorage.setItem(key, JSON.stringify(stored))
+  storage.setItem(key, JSON.stringify(stored))
 }
 
 export function canonicalDoc(workspace: { id: string; name: string; layout: unknown; owner_id?: string }): LayoutDoc {
@@ -68,8 +71,4 @@ export function reconcileLayout(local: StoredLayout | null, server: ServerLayout
 /** A locked or shared workspace stays as other people see it. Edits are stored as that person's copy. */
 export function editsArePersonal(workspace: { locked: boolean; share_token?: string | null }) {
   return workspace.locked || Boolean(workspace.share_token)
-}
-
-export function layoutChanged(left: Node, right: Node) {
-  return JSON.stringify(left) !== JSON.stringify(right)
 }

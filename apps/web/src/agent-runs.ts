@@ -1,6 +1,7 @@
 import type { Json } from './api'
 import type { ChipTone } from './chips'
 import { copy } from './i18n'
+import { messageFromErrorBody } from './write-error'
 import type { PaletteItem } from './palette-model'
 import type { UiContextSnapshot } from './ui-context'
 
@@ -61,7 +62,7 @@ export class AgentRunError extends Error {
 export async function parseAgentResponse(response: Response, fallback: string): Promise<Json> {
   const body = (await response.json().catch(() => ({}))) as Json
   if (!response.ok) {
-    const detail = typeof body.detail === 'string' ? body.detail : response.statusText
+    const detail = messageFromErrorBody(body) || response.statusText
     throw new AgentRunError(response.status, detail || fallback)
   }
   return body

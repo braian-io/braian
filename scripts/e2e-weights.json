@@ -171,5 +171,6 @@
   "e2e/delete-confirm.spec.ts": 10,
   "e2e/model-draft.spec.ts": 18,
   "e2e/ui-language.spec.ts": 11,
+  "e2e/channels.spec.ts": 90,
   "e2e/track-b-agent-local-time.spec.ts": 20
 }
