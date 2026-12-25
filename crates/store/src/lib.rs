@@ -7,6 +7,7 @@
 mod agent_runs;
 mod catalog_resolve;
 mod catalogs;
+mod channels;
 mod conflict;
 mod error;
 mod gauge;
@@ -37,6 +38,10 @@ pub use catalog_resolve::{
     workspace_catalog_ref,
 };
 pub use catalogs::{CatalogRecord, CatalogUsage, project_bound_type};
+pub use channels::{
+    ChannelFeedRow, ChannelRecord, ChannelStatusCounts, ChannelStatusRow, ChannelWrite,
+    ObjectChannelStatus,
+};
 pub use error::{Conflict, Error};
 pub use ids::{
     Actor, BatchId, BatchKind, CatalogId, ChangeOp, MASTER_CATALOG_ID, PrincipalId, PrincipalKind,

@@ -856,6 +856,14 @@ impl Store {
         write: ProposalWrite,
         claim: Uuid,
     ) -> Result<Option<WriteReceipt>, Error> {
+        let written_ops = match &write {
+            ProposalWrite::Objects { ops, .. } => Some(ops.clone()),
+            _ => None,
+        };
+        let member_ids = match &write {
+            ProposalWrite::AssortmentMembers { object_ids, .. } => Some(object_ids.clone()),
+            _ => None,
+        };
         let mut client = self.checkout().await?;
         let tx = client.transaction().await?;
         let outcome = self
@@ -875,6 +883,14 @@ impl Store {
                         groups.clone(),
                     )))
                     .await;
+                }
+                if value.is_some() {
+                    if let Some(ops) = written_ops.as_deref() {
+                        self.reevaluate_written_ops(ops).await;
+                    }
+                    if let Some(object_ids) = member_ids.as_deref() {
+                        self.reevaluate_written_ids(object_ids).await;
+                    }
                 }
                 Ok(value.map(|committed| committed.receipt))
             }
@@ -1278,6 +1294,7 @@ impl Store {
         let defs = self.defs_for(&tx).await?;
         let receipt = apply_ops(&tx, self.form(), &defs, batch, actor, &ops).await?;
         tx.commit().await?;
+        self.reevaluate_written_ops(&ops).await;
         Ok(receipt)
     }
 
@@ -1579,6 +1596,7 @@ impl Store {
         }
         let receipt = apply_ops(&tx, self.form(), defs, batch, actor, &ops).await?;
         tx.commit().await?;
+        self.reevaluate_written_ops(&ops).await;
         Ok(receipt)
     }
 

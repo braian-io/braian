@@ -856,6 +856,34 @@ fn registry() -> &'static [Operation] {
             params: &[],
         },
         Operation {
+            name: "list_channels",
+            title: "List channels",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "channel.readiness",
+            title: "Channel readiness",
+            permission: Role::Viewer,
+            needs_approval: false,
+            params: &[],
+        },
+        Operation {
+            name: "channel.save",
+            title: "Save channel",
+            permission: Role::Editor,
+            needs_approval: true,
+            params: &[],
+        },
+        Operation {
+            name: "channel.delete",
+            title: "Delete channel",
+            permission: Role::Editor,
+            needs_approval: true,
+            params: &[],
+        },
+        Operation {
             name: "model.set_parent",
             title: "Set group parent",
             permission: Role::Editor,
@@ -1136,6 +1164,7 @@ const AGENT_COMMIT_EXCLUDED: &[&str] = &[
     "accept_proposal",
     "discard_proposal",
     "assortment.delete",
+    "channel.delete",
     "delete_object",
     "import.discard",
     "import.mappings.delete",
@@ -4675,6 +4704,7 @@ async fn change_assortment_members(
             .await
             .map_err(store_status)?;
     }
+    crate::channels::reevaluate_assortment(state, id, &chosen.ids).await;
     Ok(member_ids_json(state, id).await?.into_response())
 }
 
@@ -5755,7 +5785,10 @@ fn updates_existing_object(row: &ProposalRowBody) -> bool {
     if row.object_id.is_none() {
         return false;
     }
-    if matches!(row.type_key.as_deref(), Some("model" | "assortment")) {
+    if matches!(
+        row.type_key.as_deref(),
+        Some("model" | "assortment" | "channel")
+    ) {
         return false;
     }
     !is_relation_patch(&row.patch)
@@ -6639,6 +6672,18 @@ async fn apply_row(
             .await
             .map(|seq| seq.map(|seq| AppliedRow { seq, version: None }));
     }
+    if row.get("type_key").and_then(Value::as_str) == Some("channel") {
+        return crate::channels::apply_channel_row(
+            state,
+            identity,
+            proposal_id,
+            row_id,
+            row,
+            claim,
+        )
+        .await
+        .map(|seq| seq.map(|seq| AppliedRow { seq, version: None }));
+    }
     if let Some((to, kind)) = relation_proposal(row) {
         return accept_legacy_relation(state, identity, proposal_id, row_id, row, to, &kind, claim)
             .await
@@ -6778,6 +6823,27 @@ async fn finish_row(
         .commit_proposal_row(&identity.actor, proposal_id, row_id, status, write, claim)
         .await
         .map_err(proposal_write_error)
+}
+
+/// Marks a channel proposal row accepted after the channel write has landed.
+pub(crate) async fn finish_channel_row(
+    state: &AppState,
+    identity: &Identity,
+    proposal_id: Uuid,
+    row_id: Uuid,
+    claim: Uuid,
+) -> Result<Option<i64>, Problem> {
+    let receipt = finish_row(
+        state,
+        identity,
+        proposal_id,
+        row_id,
+        "accepted",
+        ProposalWrite::None,
+        claim,
+    )
+    .await?;
+    Ok(receipt.map(|receipt| receipt.last_seq))
 }
 
 async fn apply_link_row(
@@ -8125,6 +8191,8 @@ pub(crate) async fn run_operation(
                     .0,
             )
         }
+        "list_channels" => crate::channels::list_channels_op(state, identity).await,
+        "channel.readiness" => crate::channels::channel_readiness_op(state, identity, args).await,
         "list_assortments" => {
             let workspace = args
                 .get("workspace_type")
@@ -8615,6 +8683,8 @@ async fn propose_operation(
         name if name.starts_with("model.") => {
             crate::model_proposal::propose(state, identity, name, args).await
         }
+        "channel.save" => crate::channels::propose_channel_save(state, identity, args).await,
+        "channel.delete" => crate::channels::propose_channel_delete(state, identity, args).await,
         "assortment.save" => propose_assortment(state, identity, args).await,
         "assortment.update" => propose_assortment_update(state, identity, args).await,
         "assortment.delete" => propose_assortment_delete(state, identity, args).await,
