@@ -14,7 +14,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use braian_model::{AttributeId, AttributeKind, DefinitionSet, Object, ObjectId, TypeId};
 use braian_search::SearchQuery;
 use braian_store::{
@@ -55,6 +55,10 @@ pub fn routes() -> axum::Router<AppState> {
         .route(
             "/v1/workspaces/{id}",
             get(get_workspace).delete(delete_workspace),
+        )
+        .route(
+            "/v1/workspaces/{id}/catalog",
+            patch(patch_workspace_catalog),
         )
         .route(
             "/v1/workspaces/{id}/state",
@@ -2978,7 +2982,7 @@ async fn run_search(
             per_page,
         })
         .await
-        .map_err(|error| Problem::new(StatusCode::BAD_GATEWAY, "search", error.to_string()))?;
+        .map_err(|error| search_problem(error.to_string()))?;
     if let Ok(cached) = state.models.get(&state.store).await {
         page = hide_link_hits(page, &cached.defs);
     }
@@ -3039,6 +3043,17 @@ fn indexed_text(map: &serde_json::Map<String, Value>, field: &str) -> Option<Str
     } else {
         Some(text.to_owned())
     }
+}
+
+fn search_problem(detail: String) -> Problem {
+    if detail.contains("Could not find a field named") {
+        return Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_path",
+            "unknown sort or filter field",
+        );
+    }
+    Problem::new(StatusCode::BAD_GATEWAY, "search", detail)
 }
 
 async fn search_fields(
@@ -3372,6 +3387,46 @@ async fn save_workspace(
             .map_err(store_status)?;
     }
     Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub(crate) struct WorkspaceCatalogBody {
+    /// Catalog this workspace uses as its stored default.
+    #[serde(rename = "catalogId")]
+    catalog_id: Uuid,
+}
+
+/// Sets the stored workspace catalog. Ordinary UI switches do not call this.
+async fn patch_workspace_catalog(
+    State(state): State<AppState>,
+    Auth(identity): Auth,
+    Path(id): Path<Uuid>,
+    Json(body): Json<WorkspaceCatalogBody>,
+) -> Result<Json<Value>, Problem> {
+    require(&identity, Role::Editor)?;
+    let user_id = membership_user_id(&identity)?;
+    require_workspace_member(&state, id, user_id).await?;
+    if state.store.workspace_locked(id).await.unwrap_or(false) && identity.role != Role::Admin {
+        return Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "locked",
+            "the workspace can be used but its layout is locked",
+        ));
+    }
+    state
+        .store
+        .catalog_by_id(braian_store::CatalogId::from_uuid(body.catalog_id))
+        .await
+        .map_err(store_status)?
+        .ok_or_else(|| Problem::new(StatusCode::NOT_FOUND, "catalog_not_found", "catalog"))?;
+    state
+        .store
+        .set_workspace_catalog(id, braian_store::CatalogId::from_uuid(body.catalog_id))
+        .await
+        .map_err(store_status)?;
+    Ok(Json(
+        json!({ "id": id, "catalog": { "catalogId": body.catalog_id } }),
+    ))
 }
 
 const LAYOUT_DOCUMENT_LIMIT: usize = 512 * 1024;

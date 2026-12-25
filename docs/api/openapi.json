@@ -7891,6 +7891,64 @@
         ]
       }
     },
+    "/v1/workspaces/{id}/catalog": {
+      "patch": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Set the stored workspace catalog default",
+        "operationId": "patch_workspace_catalog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCatalogBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace catalog default saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or unknown token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/workspaces/{id}/state": {
       "get": {
         "tags": [
@@ -14249,6 +14307,19 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "WorkspaceCatalogBody": {
+        "type": "object",
+        "required": [
+          "catalogId"
+        ],
+        "properties": {
+          "catalogId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Catalog this workspace uses as its stored default."
           }
         }
       },

@@ -25,6 +25,11 @@ describe('coerceTableSort', () => {
     expect(coerceTableSort(persisted)).toBe(persisted)
     expect(coerceTableSort('a_name__en:desc')).toBe('a_name__en:desc')
   })
+
+  it('drops a sort field that belongs to another catalog', () => {
+    expect(coerceTableSort('a_018f0000_0000_7000_8000_000000000109:asc', defs)).toBe(DEFAULT_TABLE_SORT)
+    expect(coerceTableGroupBy('a_018f0000_0000_7000_8000_000000000109', defs)).toBe('')
+  })
 })
 
 describe('coerceTableGroupBy', () => {

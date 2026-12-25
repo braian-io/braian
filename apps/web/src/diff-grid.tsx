@@ -48,7 +48,7 @@ export function DiffGridCell({
   const text = importCellText(cell?.value)
   const before = importCellText(cell?.before)
   const errorNote = cell?.error ? importErrorMessage(cell.error) : ''
-  const note = [errorNote, cell?.warning?.message].filter(Boolean).join(' · ') || undefined
+  const note = [errorNote, cell?.warning?.message].filter(Boolean).join(' ') || undefined
   const showBefore = state === 'changed' && before !== '' && !children
   return (
     <span

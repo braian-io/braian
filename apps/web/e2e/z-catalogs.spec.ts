@@ -5,6 +5,7 @@ import {
   PRODUCTS_WORKSPACE_ID,
   ITEM_CATALOG_ID,
   setProductsViewCatalogOverride,
+  waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
 import { mainTable } from './ui'
 
@@ -43,6 +44,11 @@ async function ensureProductsViewNoOverride(page: Page) {
 /** Reset Products workspace catalog via API (no UI). File is named z-catalogs so
  * Playwright's alphabetical order keeps it last with workers=1 shared DB. */
 async function restoreProductsMaster(page: Page) {
+  await page.evaluate(() => {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('braian.session.catalog.')) sessionStorage.removeItem(key)
+    }
+  })
   const result = await page.evaluate(
     async ({ workspaceId, catalogId }) => {
       const res = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
@@ -106,6 +112,13 @@ test('header catalog selector switches the workspace catalog', async ({ page }) 
   await expect(selector).toContainText(/Item/i)
   await page.screenshot({ path: 'test-results/117-header-after.png' })
   await expect(page.getByTestId('catalog-chip')).toHaveCount(0)
+  const stored = await page.evaluate(async (workspaceId) => {
+    const res = await fetch(`/v1/workspaces/${workspaceId}`, { credentials: 'include' })
+    if (!res.ok) return null
+    const ws = await res.json() as { catalog?: { catalogId?: string } }
+    return ws.catalog?.catalogId ?? null
+  }, PRODUCTS_WORKSPACE_ID)
+  expect(stored).toBe(MASTER_CATALOG_ID)
 })
 
 test('header catalog picker closes on Escape and returns focus', async ({ page }) => {
@@ -140,20 +153,11 @@ test('Ctrl+K Switch catalog opens straight into the catalog list', async ({ page
   await expect(palette.getByRole('option', { name: /^Item\b/ })).toBeVisible()
   await page.screenshot({ path: 'test-results/117-palette-switch-catalog.png' })
   await expect(palette.getByRole('option', { name: /On selected object/i })).toHaveCount(0)
-  const workspaceSave = page.waitForResponse(
-    (response) => {
-      if (response.request().method() !== 'POST' || !response.url().includes('/v1/workspaces') || !response.ok()) {
-        return false
-      }
-      const body = response.request().postDataJSON() as { catalog?: { catalogId?: string } } | null
-      return body?.catalog?.catalogId === ITEM_CATALOG_ID
-    },
-    { timeout: 30_000 },
-  )
+  const viewSave = waitForViewCatalogOverridePost(page, ITEM_CATALOG_ID)
   await palette.getByRole('option', { name: /^Item\b/ }).click()
-  await workspaceSave
-  await expect(label).toHaveText('All Products · Food')
-  await expect(page.getByTestId('catalog-selector')).toContainText(/Item/i)
+  await viewSave
+  await expect(label).toContainText('All Products · Food · Item')
+  await expect(page.getByTestId('catalog-selector')).toContainText(/Product/i)
 })
 
 test('pane-source differs label; override survives a global switch', async ({ page }) => {

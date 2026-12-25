@@ -240,6 +240,7 @@ use utoipa::OpenApi;
         crate::platform::TokenBody,
         crate::platform::AgentBody,
         crate::platform::WorkspaceBody,
+        crate::platform::WorkspaceCatalogBody,
         crate::platform::StateBody,
         crate::platform::AssignBody,
         crate::platform::ViewBody,

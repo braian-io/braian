@@ -137,7 +137,7 @@ export const en = {
   agentPaused: 'Paused',
   agentReviewResults: 'Review results',
   agentAnswer: 'Answer',
-  agentFinishedNotice: '{title} finished · {proposals}',
+  agentFinishedNotice: '{title} finished. {proposals}',
   agentProposalCountOne: '1 proposal',
   agentProposalCount: '{count} proposals',
   agentsFinished: '{count} agents finished',
@@ -1199,6 +1199,8 @@ export const en = {
   activityLoadMore: 'Load more',
   activityLoadFailed: 'Could not load activity.',
   activityDeltaTo: 'to',
+  activityUpdatedField: 'Updated field',
+  activityMultipleFields: 'Multiple fields',
 } as const
 
 /** Same shape as `en`, with string leaves widened so another locale can differ. */

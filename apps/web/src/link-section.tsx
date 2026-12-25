@@ -135,6 +135,7 @@ export function LinkSections({
     if (detail) applyLinkFeedback(detail)
   }, [objectId, links, bodyLoading])
   const opener = useRef<HTMLElement | null>(null)
+  const host = useRef<HTMLDivElement>(null)
   const [confirm, setConfirm] = useState<Removal | null>(null)
   const [confirmError, setConfirmError] = useState('')
   const [editing, setEditing] = useState<{ link: LinkItem; section: LinkSide } | null>(null)
@@ -233,6 +234,8 @@ export function LinkSections({
   }, [])
   useEffect(() => {
     const add = (event: Event) => {
+      const pane = host.current?.closest('.pane')
+      if (pane && !pane.classList.contains('focused')) return
       const detail = (event as CustomEvent<{ linkType?: string; direction?: 'out' | 'in' }>).detail ?? {}
       const sameType = sections.filter((item) => !detail.linkType || item.link_type === detail.linkType)
       const section =
@@ -257,7 +260,7 @@ export function LinkSections({
     }
   }, [sections])
   return (
-    <>
+    <div ref={host} style={{ display: 'contents' }}>
       {sections.map((section) => {
         const key = `${section.link_type}:${section.direction}`
         const markDrop = (event: DragEvent<HTMLElement>) => {
@@ -471,7 +474,7 @@ export function LinkSections({
           onSaved={() => refresh(editing.link.peer_id)}
         />
       ) : null}
-    </>
+    </div>
   )
 }
 

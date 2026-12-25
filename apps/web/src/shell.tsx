@@ -11,6 +11,7 @@ import { ChevronDown, ChevronRight, File, Folder, FolderOpen, Plus } from 'lucid
 import { useAppChromeTopRef } from './app-chrome-insets'
 import { StatusBar, useOnline } from './status-bar'
 import { isConnected, type LiveState } from './status-message'
+import { setAgentLiveConnected } from './agent-poll'
 import { TrashTable } from './trash-table'
 import { openTrashTableEvent, requestOpenTrashTable } from './trash-runs'
 import { ChannelsView } from './channels-view'
@@ -95,7 +96,7 @@ import { AgentPresence } from './agent-presence'
 import { AgentView } from './agent-view'
 import { AgentsTable } from './agents-table'
 import { pickEmptyComposeRun } from './agent-compose'
-import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentsTableEvent, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
+import { agentDockTabSessionLabel, agentRunPrompt, agentRunsForWorkspace, agentRunsToRestoreInLayout, backToMySessionEvent, composeAgentRun, fetchAgentRun, listAgentRuns, openAgentEvent, openAgentRunById, openAgentsTableEvent, parseAgentRunParam, patchAgentRun, requestBackToMySession, showAgentSessionEvent, takeOverAgentRun, type AgentMessage, type AgentRunSummary } from './agent-runs'
 import { agentSessionLayout, controllingAgentRuns, holdLayoutFlush, layoutFlushHeld, layoutSaveBlocked, agentMarkerViewIds, setViewingAgentRun, subscribeViewingAgent, viewingAgentRunId } from './agent-session'
 import { CommandPalette } from './palette'
 import { armPaletteQueryBuffer, disarmPaletteQueryBuffer } from './palette-query-buffer'
@@ -177,7 +178,7 @@ import {
   treeSelectedGroup,
 } from './structure-tree-view'
 import { useDetailFollow } from './detail-follow'
-import { activeCatalog, bindCatalog, catalogKeyOf, inCatalog, isTypeId, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
+import { activeCatalog, bindCatalog, catalogFitsWorkspaceType, catalogKeyOf, fallbackCatalogIdForWorkspace, inCatalog, isTypeId, overlaySessionCatalog, sessionCatalogId, setSessionCatalogId, tableCatalogKey, workspaceCatalogRef } from './catalog-scope'
 import { useCatalogIdToKey, useCatalogNamesById, useCatalogsQuery } from './catalog-list'
 import { onUi } from './ui-bus'
 import {
@@ -448,6 +449,9 @@ export function Shell() {
   liveStateRef.current = liveState
   const [streamEpoch, setStreamEpoch] = useState(0)
   const online = useOnline()
+  useEffect(() => {
+    setAgentLiveConnected(isConnected(online, liveState))
+  }, [online, liveState])
   const [paletteMode, setPaletteMode] = useState<null | 'list' | 'ai' | 'fields'>(null)
   /** Bumped on every Ctrl+K / palette:search so list opens at root even if mode was already list. */
   const [paletteEpoch, setPaletteEpoch] = useState(0)
@@ -652,7 +656,10 @@ export function Shell() {
   })
   const catalogIdToKey = useCatalogIdToKey(booted && me.isSuccess)
   const workspaceRows = (workspaces.data?.workspaces ?? []) as Array<{ id: string; catalog?: unknown }>
-  const catalogSource = workspaceRows.find((row) => row.id === workspaceId) ?? workspaceRows[0]
+  const catalogSource = (() => {
+    const row = workspaceRows.find((item) => item.id === workspaceId)
+    return row ? overlaySessionCatalog(row) : undefined
+  })()
   const shellCatalogKey = catalogKeyOf(null, workspaceCatalogRef(catalogSource), catalogIdToKey)
   const urlCatalogKey = parseUrlState(search).catalog ?? ''
   bindCatalog(urlCatalogKey || shellCatalogKey)
@@ -760,7 +767,7 @@ export function Shell() {
     queryKey: ['workspace', workspaceId],
     queryFn: async (): Promise<Workspace> => {
       const loaded = await api.get('/v1/workspaces/{id}', { params: { path: { id: workspaceId ?? '' } } })
-      return loaded as Workspace
+      return overlaySessionCatalog(loaded as Workspace)
     },
     enabled: Boolean(workspaceId),
   })
@@ -809,7 +816,9 @@ export function Shell() {
     detailHoldRef,
   )
   const feedbackEnabled = me.data?.feedback === true
-  const urlCatalogId = workspaceCatalogRef(workspace.data)?.catalogId ?? ''
+  const urlCatalogId = workspace.data?.id === workspaceId
+    ? workspaceCatalogRef(workspace.data)?.catalogId ?? ''
+    : ''
   const urlReady = Boolean(
     booted
     && me.isSuccess
@@ -857,6 +866,10 @@ export function Shell() {
     },
     applyWorkspace: (id) => requestWorkspaceChange(id),
     applyCatalog: (id) => {
+      if (!workspace.data || workspace.data.id !== workspaceId) return
+      const row = (catalogRows.data ?? []).find((item) => item.id === id)
+      if (!row) return
+      if (!catalogFitsWorkspaceType(row.type_key, typeKeyFromShare(workspace.data.share_token))) return
       window.dispatchEvent(new CustomEvent('braian-set-catalog', {
         detail: { scope: 'workspace', catalogId: id },
       }))
@@ -903,6 +916,7 @@ export function Shell() {
       peerCatalogSyncedObjectId.current = null
       return
     }
+    if (!workspace.data || workspace.data.id !== workspaceId) return
     if (!opened.isSuccess || opened.data?.id !== objectId) return
     if (peerCatalogSyncedObjectId.current === objectId) return
     peerCatalogSyncedObjectId.current = objectId
@@ -910,10 +924,12 @@ export function Shell() {
     if (!key || key === shellCatalogKey) return
     const row = (catalogRows.data ?? []).find((item) => item.key === key)
     if (!row?.id) return
+    const workspaceType = typeKeyFromShare(workspace.data.share_token)
+    if (!catalogFitsWorkspaceType(row.type_key, workspaceType)) return
     window.dispatchEvent(new CustomEvent('braian-set-catalog', {
       detail: { scope: 'workspace', catalogId: row.id },
     }))
-  }, [catalogRows.data, objectId, opened.data, opened.isSuccess, shellCatalogKey])
+  }, [catalogRows.data, objectId, opened.data, opened.isSuccess, shellCatalogKey, workspace.data, workspaceId])
 
   // Data model panes listen for discard signals only while mounted; stash a notice for later.
   useEffect(() => {
@@ -1343,6 +1359,36 @@ export function Shell() {
       .catch((reason: unknown) => reportWriteError(reason))
   }, [workspace.data, doc, userId])
 
+  const searchRef = useRef(search)
+  searchRef.current = search
+  // Capture `?run=` before URL sync rewrites the address without that one-shot param.
+  const bootUrlRun = useRef(
+    parseAgentRunParam(search)
+      ?? (typeof window === 'undefined' ? undefined : parseAgentRunParam(Object.fromEntries(new URLSearchParams(window.location.search)))),
+  )
+  const openedUrlRun = useRef('')
+  useEffect(() => {
+    if (!workspace.data || !doc || !userId) return
+    const runId = parseAgentRunParam(search) ?? bootUrlRun.current
+    if (!runId) return
+    const stripRunParam = () => {
+      bootUrlRun.current = undefined
+      const current = parseUrlState(searchRef.current)
+      if (!current.run) return
+      const next = { ...current }
+      delete next.run
+      void navigate({ to: '/', search: next, replace: true })
+    }
+    if (openedUrlRun.current === runId) {
+      stripRunParam()
+      return
+    }
+    openedUrlRun.current = runId
+    void openAgentRunById(runId)
+      .catch((reason: unknown) => reportWriteError(reason))
+      .finally(stripRunParam)
+  }, [workspace.data, doc, userId, search, navigate])
+
   useEffect(() => {
     const onRun = (event: Event) => {
       const run = (event as CustomEvent<AgentRunSummary>).detail
@@ -1391,6 +1437,7 @@ export function Shell() {
         catalogId?: string
         catalog?: string
         scope?: 'workspace' | 'view'
+        persistDefault?: boolean
       }>).detail
       const surfaceNow = workspaceRef.current
       if (!surfaceNow) return
@@ -1404,15 +1451,16 @@ export function Shell() {
         const listed = (await response.json()) as Array<{ id?: string; key?: string }>
         return listed.find((row) => row.key === raw)?.id ?? null
       }
-      void resolveId().then((catalogId) => {
-        if (!catalogId) return
+      const applyResolved = (catalogId: string) => {
         const scope = detail.scope === 'view' || detail.viewId ? 'view' : 'workspace'
         if (scope === 'view') {
           const viewId = detail.viewId || docRef.current?.focus
           if (!viewId) return
           const found = viewRows(surfaceNow.views).find((view) => view.id === viewId)
           if (!found) return
-          const state = freeObject({ ...found.state, catalogOverride: { catalogId } })
+          const workspaceCatalogId = workspaceCatalogRef(surfaceNow)?.catalogId ?? ''
+          const catalogOverride = catalogId === workspaceCatalogId ? null : { catalogId }
+          const state = freeObject({ ...found.state, catalogOverride })
           delete (state as { catalog?: unknown }).catalog
           const updated: View = { ...found, state }
           // Legacy `catalog` is removed with a null so the merge drops it.
@@ -1444,30 +1492,55 @@ export function Shell() {
             pane: found.pane ?? 'center',
             position: found.position ?? 0,
             updatedAt: current?.updated_at ?? found.updated_at,
-          }, { catalogOverride: { catalogId }, catalog: null })
+          }, { catalogOverride, catalog: null })
           return
         }
-        // Catalog is the explicit change. Send the shared layout, not a healed
-        // personal document that may be sitting on the painted doc.
-        const sharedLayout = canonicalRef.current ?? surfaceNow.layout ?? { tabs: [] }
-        void api.post('/v1/workspaces', {
-          body: {
-            id: surfaceNow.id,
-            name: surfaceNow.name,
-            locked: surfaceNow.locked,
-            share_token: surfaceNow.share_token ?? undefined,
-            layout: freeObject(sharedLayout as object),
-            catalog: { catalogId },
-          },
-        }).then(() => {
-          void queryClient.invalidateQueries({ queryKey: ['workspace', surfaceNow.id] })
-          void queryClient.invalidateQueries({ queryKey: ['workspaces'] })
-          void queryClient.invalidateQueries({ queryKey: ['objects'] })
-          void queryClient.invalidateQueries({ queryKey: ['definitions'] })
-          void queryClient.invalidateQueries({ queryKey: ['trash'] })
-        }).catch((reason: unknown) => {
-          reportWriteError(reason)
+        if (surfaceNow.id !== workspaceIdRef.current) return
+        if (detail.persistDefault) {
+          void api.patch('/v1/workspaces/{id}/catalog', {
+            params: { path: { id: surfaceNow.id } },
+            body: { catalogId },
+          }).then(() => {
+            setSessionCatalogId(surfaceNow.id, '')
+            void queryClient.invalidateQueries({ queryKey: ['workspace', surfaceNow.id] })
+            void queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+            void queryClient.invalidateQueries({ queryKey: ['objects'] })
+            void queryClient.invalidateQueries({ queryKey: ['definitions'] })
+            void queryClient.invalidateQueries({ queryKey: ['trash'] })
+          }).catch((reason: unknown) => {
+            reportWriteError(reason)
+          })
+          return
+        }
+        // Ordinary header / URL / peer switches stay in this tab. They must not
+        // rewrite workspaces.catalog_id or POST /v1/workspaces.
+        setSessionCatalogId(surfaceNow.id, catalogId)
+        const nextSurface = overlaySessionCatalog(surfaceNow)
+        workspaceRef.current = nextSurface
+        queryClient.setQueryData(['workspace', surfaceNow.id], nextSurface)
+        queryClient.setQueryData(['workspaces'], (current: { workspaces?: Array<{ id?: string; catalog?: unknown }> } | undefined) => {
+          if (!current?.workspaces) return current
+          return {
+            ...current,
+            workspaces: current.workspaces.map((row) => (
+              row.id === surfaceNow.id ? { ...row, catalog: { catalogId } } : row
+            )),
+          }
         })
+        void queryClient.invalidateQueries({ queryKey: ['objects'] })
+        void queryClient.invalidateQueries({ queryKey: ['definitions'] })
+        void queryClient.invalidateQueries({ queryKey: ['trash'] })
+      }
+      // URL sync writes the address from workspace state on the next effect.
+      // A UUID switch must land in that state before the effect runs, or the
+      // previous catalog is written back over `catalog=`.
+      if (looksLikeUuid) {
+        applyResolved(raw)
+        return
+      }
+      void resolveId().then((catalogId) => {
+        if (!catalogId) return
+        applyResolved(catalogId)
       }).catch((reason: unknown) => {
         reportWriteError(reason)
       })
@@ -1475,6 +1548,26 @@ export function Shell() {
     window.addEventListener('braian-set-catalog', onSet)
     return () => window.removeEventListener('braian-set-catalog', onSet)
   }, [queryClient])
+
+  useEffect(() => {
+    if (!workspace.data || workspace.data.id !== workspaceId) return
+    if (!catalogRows.isSuccess) return
+    const rows = catalogRows.data ?? []
+    if (rows.length === 0) return
+    const stored = workspaceCatalogRef({ catalog: (workspace.data as { storedCatalog?: unknown }).storedCatalog })?.catalogId
+      ?? workspaceCatalogRef(workspace.data)?.catalogId
+      ?? ''
+    const session = sessionCatalogId(workspace.data.id)
+    if (session && !rows.some((row) => row.id === session)) {
+      setSessionCatalogId(workspace.data.id, '')
+    }
+    if (stored && rows.some((row) => row.id === stored)) return
+    const nextId = fallbackCatalogIdForWorkspace(rows, typeKeyFromShare(workspace.data.share_token))
+    if (!nextId || nextId === stored) return
+    window.dispatchEvent(new CustomEvent('braian-set-catalog', {
+      detail: { scope: 'workspace', catalogId: nextId, persistDefault: true },
+    }))
+  }, [catalogRows.data, catalogRows.isSuccess, workspace.data, workspaceId])
 
   useEffect(() => {
     const holdObject = (id: string) => {
@@ -3725,9 +3818,10 @@ export function Shell() {
           }}
         />
         <CatalogSelector
-          catalogId={workspaceCatalogRef(workspace.data)?.catalogId ?? ''}
+          catalogId={workspaceCatalogRef(workspace.data ? overlaySessionCatalog(workspace.data) : null)?.catalogId ?? ''}
           disabled={Boolean(workspace.data?.locked)}
           onSelect={(catalogId) => {
+            if (!workspace.data || workspace.data.id !== workspaceId) return
             window.dispatchEvent(new CustomEvent('braian-set-catalog', {
               detail: { scope: 'workspace', catalogId },
             }))
@@ -4032,11 +4126,12 @@ export function Login({ onDone }: { onDone: () => void }) {
 }
 
 function ViewBody({ view, session, workspace, catalogKey }: { view: View; session: Session; workspace: Workspace; catalogKey: string }) {
-  if (view.type === 'structure_tree') return <StructureTree session={session} view={view} />
+  if (view.type === 'structure_tree') return <StructureTree session={session} view={view} catalogKey={catalogKey} />
   if (view.type === 'assortment_list') return <AssortmentList session={session} />
   if (view.type === 'object_table') {
     const sourceKey = String(view.state?.type_key ?? view.state?.object_type ?? '')
-    return <ObjectTable key={`${view.id}:${sourceKey}`} session={session} view={view} workspace={workspace} />
+    const catalogOverride = String((view.state as { catalogOverride?: { catalogId?: string } } | undefined)?.catalogOverride?.catalogId ?? '')
+    return <ObjectTable key={`${view.id}:${sourceKey}:${catalogOverride}`} session={session} view={view} workspace={workspace} />
   }
   if (view.type === 'object_detail') return <ObjectDetail session={session} />
   if (view.type === 'graph') return <GraphView session={session} view={view} />
@@ -4104,16 +4199,17 @@ type TreeEntry = {
   count: number
 }
 
-export function StructureTree({ session, view }: { session: Session; view: View }) {
-  const treeCatalogKey = activeCatalog()
+export function StructureTree({ session, view, catalogKey }: { session: Session; view: View; catalogKey?: string }) {
+  const treeCatalogKey = catalogKey || activeCatalog()
   const defs = useQuery({
     queryKey: ['definitions', treeCatalogKey],
     queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/definitions')),
     enabled: Boolean(treeCatalogKey),
   })
   const counts = useQuery({
-    queryKey: ['group-counts'],
-    queryFn: () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } }),
+    queryKey: ['group-counts', treeCatalogKey],
+    queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/search', { params: { query: { group: "groups", per_page: 250 } } })),
+    enabled: Boolean(treeCatalogKey),
   })
   const [openKeys, setOpenKeys] = useState<string[]>(() => (view.state.expanded as string[] | undefined) ?? [])
   const [menu, setMenu] = useState<{ x: number; y: number; row: TreeEntry } | null>(null)
@@ -4165,9 +4261,9 @@ export function StructureTree({ session, view }: { session: Session; view: View 
         ? true
         : allowedTrees.length > 0 && (allowedTrees.includes(token) || allowedTrees.includes(String(structure.key)))
       return {
-        queryKey: ['unplaced', String(typeRow?.id ?? ''), token],
-        enabled: Boolean(typeRow?.id) && shown,
-        queryFn: () => api.get('/v1/types/{id}/unplaced', { params: { path: { id: String(typeRow?.id) }, query: { structure: token } } }),
+        queryKey: ['unplaced', treeCatalogKey, String(typeRow?.id ?? ''), token],
+        enabled: Boolean(typeRow?.id) && shown && Boolean(treeCatalogKey),
+        queryFn: () => inCatalog(treeCatalogKey, () => api.get('/v1/types/{id}/unplaced', { params: { path: { id: String(typeRow?.id) }, query: { structure: token } } })),
       }
     }),
   })

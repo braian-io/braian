@@ -726,6 +726,7 @@ export function GraphMap({
   }>({ fit: () => {}, remap: () => {}, relayout: () => {}, refocus: () => {}, markerOf: () => undefined })
   const hiddenRef = useRef(hidden)
   const selectedRef = useRef(selected)
+  const selectedNodeRef = useRef<SceneNode | null>(null)
   const focusedRef = useRef(focused)
   const expandRef = useRef<(node: SceneNode) => void>(() => {})
   const selectRef = useRef<(id: string) => void>(() => {})
@@ -779,6 +780,27 @@ export function GraphMap({
     }
     window.addEventListener('braian-remove-link', onRemove, true)
     return () => window.removeEventListener('braian-remove-link', onRemove, true)
+  }, [modelMode])
+
+  useEffect(() => {
+    if (modelMode) return
+    const onAdd = (event: Event) => {
+      const pane = inspectorRef.current?.closest('.pane')
+      if (!pane?.classList.contains('focused')) return
+      const node = selectedNodeRef.current
+      if (!node?.objectId || !node.typeKey) return
+      const detail = (event as CustomEvent<{ linkType?: string; direction?: 'out' | 'in' }>).detail ?? {}
+      event.stopImmediatePropagation()
+      openAddLink({
+        objectId: node.objectId,
+        typeKey: node.typeKey,
+        sourceKey: node.caption,
+        ...(detail.linkType ? { linkType: detail.linkType } : {}),
+        ...(detail.direction ? { direction: detail.direction } : {}),
+      })
+    }
+    window.addEventListener('braian-add-link', onAdd, true)
+    return () => window.removeEventListener('braian-add-link', onAdd, true)
   }, [modelMode])
 
   // Once the user grows the graph (expand or add-link), stop treating later
@@ -2265,6 +2287,7 @@ export function GraphMap({
   }, [scene])
 
   const selectedNode = scene.nodes.find((node) => node.id === selected) ?? null
+  selectedNodeRef.current = selectedNode
   const density: GraphDensity = pane == null ? 'wide' : graphDensity(pane.width)
   densityRef.current = density
   settledPaneWidthRef.current = pane?.width ?? 0
@@ -3048,6 +3071,7 @@ export function GraphMap({
             maxHeightPx={chrome.maxHeightPx}
             inspectorRef={inspectorRef}
             onOpen={openObject}
+            onAddLink={openAddLink}
             readOnly={modelMode}
             onDismiss={() => setSheet('dismissed')}
             onCollapse={() => setSheet('chip')}
@@ -3120,6 +3144,7 @@ function GraphInspector({
   maxHeightPx,
   inspectorRef,
   onOpen,
+  onAddLink,
   readOnly,
   onDismiss,
   onCollapse,
@@ -3136,6 +3161,7 @@ function GraphInspector({
   maxHeightPx: number
   inspectorRef: RefObject<HTMLElement | null>
   onOpen: (id: string) => void
+  onAddLink?: (request: LinkAddRequest) => void
   readOnly?: boolean
   onDismiss: () => void
   onCollapse: () => void
@@ -3243,7 +3269,14 @@ function GraphInspector({
           variant="ghost"
           className="graph-action"
           data-testid="graph-add-link"
-          onClick={() => window.dispatchEvent(new CustomEvent('braian-add-link', { detail: {} }))}
+          onClick={() => {
+            if (!node.objectId || !node.typeKey) return
+            if (onAddLink) {
+              onAddLink({ objectId: node.objectId, typeKey: node.typeKey, sourceKey: node.caption })
+              return
+            }
+            window.dispatchEvent(new CustomEvent('braian-add-link', { detail: {} }))
+          }}
         >
           <Link2 size={14} aria-hidden="true" />
           {copy.addLink}
