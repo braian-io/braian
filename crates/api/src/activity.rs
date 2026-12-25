@@ -1,9 +1,14 @@
 //! The signed-in person's activity across catalogs they can already list.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use braian_store::{ActivityCursor, ActivityQuery, PrincipalId, activity_delta, clamp_limit};
+use braian_model::DefinitionSet;
+use braian_store::{
+    ActivityCursor, ActivityQuery, CatalogId, PrincipalId, activity_delta, clamp_limit,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -244,5 +249,70 @@ pub async fn list_activity(
         .list_activity(&query)
         .await
         .map_err(store_status)?;
-    Ok(Json(activity_list(page)))
+    let mut list = activity_list(page);
+    resolve_activity_fields(&state, &mut list).await;
+    Ok(Json(list))
+}
+
+async fn resolve_activity_fields(state: &AppState, list: &mut ActivityList) {
+    let mut defs_by_catalog: HashMap<Uuid, Option<DefinitionSet>> = HashMap::new();
+    for item in &mut list.items {
+        let catalog_id = item.catalog.id;
+        if let std::collections::hash_map::Entry::Vacant(entry) = defs_by_catalog.entry(catalog_id)
+        {
+            let store = state.store.with_catalog(CatalogId::from_uuid(catalog_id));
+            let defs = state
+                .models
+                .get(&store)
+                .await
+                .ok()
+                .map(|cached| cached.defs.clone());
+            entry.insert(defs);
+        }
+        let defs = defs_by_catalog
+            .get(&catalog_id)
+            .and_then(|defs| defs.as_ref());
+        for line in &mut item.delta {
+            line.field = activity_field_label(defs, &line.field);
+        }
+        if item.delta.len() > 1 && item.delta.iter().all(|line| line.field == "Updated field") {
+            for line in &mut item.delta {
+                line.field = "Multiple fields".into();
+            }
+        }
+    }
+}
+
+fn activity_field_label(defs: Option<&DefinitionSet>, field: &str) -> String {
+    if field == "$groups" {
+        return "Group".into();
+    }
+    if let Some(defs) = defs {
+        if let Ok(id) = Uuid::parse_str(field)
+            && let Some(attribute) = defs.attributes.iter().find(|item| item.id.as_uuid() == id)
+        {
+            return attribute_label(attribute);
+        }
+        if let Some(attribute) = defs
+            .attributes
+            .iter()
+            .find(|item| item.key.eq_ignore_ascii_case(field))
+        {
+            return attribute_label(attribute);
+        }
+    }
+    if Uuid::parse_str(field).is_ok() {
+        return "Updated field".into();
+    }
+    field.to_owned()
+}
+
+fn attribute_label(attribute: &braian_model::Attribute) -> String {
+    attribute
+        .labels
+        .iter()
+        .find(|(tag, text)| tag.as_str() == "en" && !text.is_empty())
+        .or_else(|| attribute.labels.iter().find(|(_, text)| !text.is_empty()))
+        .map(|(_, text)| text.clone())
+        .unwrap_or_else(|| attribute.key.clone())
 }

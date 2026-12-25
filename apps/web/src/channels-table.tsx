@@ -40,7 +40,7 @@ export function ChannelsTable({
   const counts = useQueries({
     queries: channels.map((channel) => ({
       queryKey: ['channel-status', catalogKey, channel.id],
-      queryFn: () => channelStatus(catalogKey, channel.id),
+      queryFn: ({ signal }) => channelStatus(catalogKey, channel.id, undefined, signal),
       enabled: catalogKey.length > 0,
     })),
   })

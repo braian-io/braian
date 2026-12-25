@@ -124,13 +124,27 @@ export function activityEntityLabel(item: ActivityItem): string {
   return item.entity.name || item.entity.key || item.proposal_title || item.catalog.name
 }
 
-export function activityDeltaText(delta: ActivityDelta[], between = 'to'): string {
+const RAW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function activityFieldText(field: string, updatedField: string, multipleFields: string, many: boolean): string {
+  if (!RAW_ID.test(field)) return field
+  return many ? multipleFields : updatedField
+}
+
+export function activityDeltaText(
+  delta: ActivityDelta[],
+  between = 'to',
+  updatedField = 'Updated field',
+  multipleFields = 'Multiple fields',
+): string {
+  const many = delta.length > 1
   return delta
     .slice(0, 3)
     .map((line) => {
-      if (!line.before && line.after) return `${line.field} ${line.after}`
-      if (line.before && !line.after) return `${line.field} ${line.before}`
-      return `${line.field} ${line.before} ${between} ${line.after}`
+      const field = activityFieldText(line.field, updatedField, multipleFields, many)
+      if (!line.before && line.after) return `${field} ${line.after}`
+      if (line.before && !line.after) return `${field} ${line.before}`
+      return `${field} ${line.before} ${between} ${line.after}`
     })
     .join(', ')
 }

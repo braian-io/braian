@@ -76,15 +76,20 @@ export async function evaluateChannel(catalog: string, id: string): Promise<Chan
   return parseStatusPage(await channelFetch(catalog, `/v1/channels/${id}/evaluate`, { method: 'POST' }))
 }
 
-export async function channelStatus(catalog: string, id: string, cursor?: string | null): Promise<ChannelStatusPage> {
+export async function channelStatus(
+  catalog: string,
+  id: string,
+  cursor?: string | null,
+  signal?: AbortSignal,
+): Promise<ChannelStatusPage> {
   const params = new URLSearchParams({ limit: '200' })
   if (cursor) params.set('cursor', cursor)
-  return parseStatusPage(await channelFetch(catalog, `/v1/channels/${id}/status?${params}`))
+  return parseStatusPage(await channelFetch(catalog, `/v1/channels/${id}/status?${params}`, { signal }))
 }
 
-export async function channelFeed(catalog: string, key: string): Promise<ChannelFeedPage> {
+export async function channelFeed(catalog: string, key: string, signal?: AbortSignal): Promise<ChannelFeedPage> {
   const params = new URLSearchParams({ limit: '20' })
-  return parseFeedPage(await channelFetch(catalog, `/v1/channels/${encodeURIComponent(key)}/feed?${params}`))
+  return parseFeedPage(await channelFetch(catalog, `/v1/channels/${encodeURIComponent(key)}/feed?${params}`, { signal }))
 }
 
 export async function objectChannels(objectId: string): Promise<ObjectChannelRow[]> {
