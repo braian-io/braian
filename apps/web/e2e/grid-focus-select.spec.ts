@@ -1,23 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openProducts, rowByName } from './ui'
 
 function objectParam(page: Page) {
   return new URL(page.url()).searchParams.get('object')
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
-
-function rowByName(page: Page, name: RegExp | string) {
-  return mainTable(page).getByTestId('object-row').filter({ hasText: name }).first()
 }
 
 async function expectActiveCellVisibleInGrid(grid: Locator) {

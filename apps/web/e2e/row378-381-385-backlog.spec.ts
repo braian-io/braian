@@ -1,12 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { slugify } from '../src/url-public'
 import { demoCredentials } from './demo'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
 
 async function chooseSwedish(page: Page) {
   await page.keyboard.press('Control+k')

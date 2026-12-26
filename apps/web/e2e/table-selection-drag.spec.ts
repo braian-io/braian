@@ -2,7 +2,7 @@
 // Merged so these cases share one database reseed. Each block is the former spec.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable, waitDetailReady } from './ui'
+import { mainTable, waitDetailReady, pane } from './ui'
 
 {
   // Former e2e/row327d-drag-to-tree.spec.ts
@@ -417,10 +417,7 @@ import { mainTable, waitDetailReady } from './ui'
     await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
   }
   
-  function pane(page: Page, viewId: string): Locator {
-    return page.locator(`[data-pane="${viewId}"]`)
-  }
-  
+    
   async function createObject(page: Page, type: 'product' | 'article', number: string) {
     const catalog = type === 'article' ? 'item' : 'product'
     const response = await page.request.post(`/v1/catalogs/${catalog}/objects`, {

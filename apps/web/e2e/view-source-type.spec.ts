@@ -1,15 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable } from './ui'
+import { mainTable, openProducts } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
 }
 
 test.describe('view source all-of-type (Notion 103 PR 1)', () => {

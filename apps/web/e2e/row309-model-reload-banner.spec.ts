@@ -1,10 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { e2eStorageState, openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { e2eStorageState, login } from './session'
 
 async function openDataModel(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()

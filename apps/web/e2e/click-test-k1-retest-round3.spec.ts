@@ -1,15 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SEED_JUICE_PRODUCT_KEY, SEED_JUICE_PRODUCT_NAME } from './seed-product-names'
-import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
 
-async function loginProducts(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.goto('/?ws=products&view=products&catalog=product')
-  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
-  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
-}
+import { mainTable, paneWithTab, loginProducts } from './ui'
 
 /** Opens Trash on the Products object-table tab strip (same pane as Products). */
 async function openTrashTabOnProducts(page: Page) {

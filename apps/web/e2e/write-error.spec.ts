@@ -1,11 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { expect, test } from '@playwright/test'
+import { login } from './session'
 import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 test('a failed cell edit shows the server message inline and keeps the previous value', async ({ page }) => {
   test.setTimeout(120_000)

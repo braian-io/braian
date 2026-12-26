@@ -1,13 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-type Box = { x: number; y: number; width: number; height: number }
+import { login } from './session'
 import { mainTable, setTheme, waitDetailReady } from './ui'
 
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+type Box = { x: number; y: number; width: number; height: number }
 
 async function openProductDetail(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Response } from '@playwright/test'
 import { SEED_JUICE_PRODUCT_KEY, SEED_JUICE_PRODUCT_NAME } from './seed-product-names'
-import { openSignedIn } from './session'
-import { mainTable, paneWithTab } from './ui'
+
+import { mainTable, paneWithTab, loginProducts } from './ui'
 
 const WORKSPACE_TABS = ['Items', 'Data model', 'Catalogs', 'Review', 'Products'] as const
 
@@ -13,14 +13,6 @@ function trackStaleViewPosts(page: Page) {
     if (response.status() === 409) stale.push(response)
   })
   return stale
-}
-
-async function loginProducts(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.goto('/?ws=products&view=products&catalog=product')
-  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
-  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
 async function openTrashTabOnProducts(page: Page) {

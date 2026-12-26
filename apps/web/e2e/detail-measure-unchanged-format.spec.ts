@@ -1,14 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 
 type MeasureValue = { value?: unknown; unit?: unknown }
 
 const apiTimeout = 15_000
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openCheddarDetail(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()

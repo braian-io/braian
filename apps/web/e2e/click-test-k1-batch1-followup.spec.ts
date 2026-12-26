@@ -1,15 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { copy } from '../src/i18n'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
 
-async function loginProducts(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.goto('/?ws=products&view=products&catalog=product')
-  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
-  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
-}
+import { mainTable, loginProducts } from './ui'
 
 test('initial Products load has no uncataloged definitions', async ({ page }) => {
   test.setTimeout(120_000)

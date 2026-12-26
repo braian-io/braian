@@ -1,100 +1,15 @@
-use std::collections::BTreeMap;
-
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use braian_api::{hash_password, router};
+mod common;
+use axum::http::StatusCode;
+use braian_api::hash_password;
 use braian_store::testing::TestDb;
-use http_body_util::BodyExt;
-use serde_json::{Value, json};
-use tower::ServiceExt;
+use common::call;
+use serde_json::json;
 
 const TOKENS: &str = "ada:human:token-ada;bot:agent@ada:token-bot";
 const HUMAN: &str = "token-ada";
 
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
-
-async fn call(
-    app: &axum::Router,
-    method: &str,
-    path: &str,
-    token: Option<&str>,
-    extra: &[(&str, &str)],
-    body: Option<&str>,
-) -> (StatusCode, BTreeMap<String, String>, Value) {
-    let path = braian_api::scoped_data_path(path);
-    let mut builder = Request::builder().method(method).uri(path);
-    if let Some(token) = token {
-        builder = builder.header("authorization", format!("Bearer {token}"));
-    }
-    for (name, value) in extra {
-        builder = builder.header(*name, *value);
-    }
-    let request = builder
-        .body(match body {
-            Some(body) => Body::from(body.to_owned()),
-            None => Body::empty(),
-        })
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let mut headers = BTreeMap::new();
-    for (name, value) in response.headers() {
-        if let Ok(text) = value.to_str() {
-            headers.insert(name.as_str().to_owned(), text.to_owned());
-        }
-    }
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let json = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)))
-    };
-    (status, headers, json)
-}
-
 async fn app() -> (TestDb, axum::Router) {
-    load_env();
-    let db = TestDb::create().await;
-    let identities = braian_api::identities(db.store(), TOKENS).await.unwrap();
-    let actor = identities
-        .iter()
-        .find(|item| item.handle == "ada")
-        .expect("ada")
-        .actor
-        .clone();
-    let app = router(db.store().clone(), identities);
-    let defs: braian_model::DefinitionSet =
-        serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
-    db.store().put_definitions(&actor, &defs).await.unwrap();
-    (db, app)
+    common::app_with_defs(TOKENS).await
 }
 
 async fn seed_linked_items(app: &axum::Router) -> (String, String, String) {

@@ -1,14 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
+import { pane } from './ui'
+
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-}
-
-function pane(page: Page, viewId: string): Locator {
-  return page.locator(`[data-pane="${viewId}"]`)
 }
 
 type SourceState = { kind?: string; viewId?: string; selection?: string; linkType?: string }

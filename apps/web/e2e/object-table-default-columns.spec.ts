@@ -1,11 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openProducts } from './ui'
 
 async function clearProductsPrefs(page: Page): Promise<string> {
   const listed = await page.request.get('/v1/workspaces')
@@ -27,11 +22,6 @@ async function clearProductsPrefs(page: Page): Promise<string> {
   )
   if (!cleared.ok()) throw new Error(`column prefs delete: HTTP ${cleared.status()}`)
   return table.id
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
 }
 
 test.describe('object table default columns', () => {

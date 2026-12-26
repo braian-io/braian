@@ -1,15 +1,11 @@
 // Attribute rules, link types, ordering, and leaving a type header draft.
 // Merged so these cases share one database reseed. Each block is the former spec.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 
 {
   // Former e2e/row47-attribute-properties.spec.ts
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
-  
+    
   async function command(page: Page, title: string) {
     await page.keyboard.press('Control+K')
     const palette = page.getByTestId('palette-input')
@@ -180,11 +176,6 @@ import { openSignedIn } from './session'
 
 {
   // Former e2e/row47-link-types.spec.ts
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
-  
   async function command(page: Page, title: string) {
     await page.keyboard.press('Control+K')
     const palette = page.getByTestId('palette-input')
@@ -342,11 +333,6 @@ import { openSignedIn } from './session'
 
 {
   // Former e2e/row47-ordering.spec.ts
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
-  
   async function openDataModel(page: Page) {
     await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()
     await expect(page.getByTestId('model-table-leave-dialog')).toHaveCount(0)
@@ -515,11 +501,6 @@ import { openSignedIn } from './session'
 
 {
   // Former e2e/row47-type-header-leave.spec.ts
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
-  
   async function openTypeAttributes(page: Page, typeKey: string) {
     await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()
     await expect(page.getByTestId('model-table-leave-dialog')).toHaveCount(0)

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable, paneWithTab } from './ui'
 
 async function closeTrashTab(page: Page) {
@@ -9,11 +9,6 @@ async function closeTrashTab(page: Page) {
     await trashTab.getByRole('button', { name: 'Close tab' }).click()
     await expect(page.getByTestId('trash-table-chrome')).toHaveCount(0)
   }
-}
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
 }
 
 async function command(page: Page, title: string) {

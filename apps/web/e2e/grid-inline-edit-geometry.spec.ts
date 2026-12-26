@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,11 +9,6 @@ const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-resul
 const agentShots = '/cursor/stores/self/screenshots'
 
 type TextBox = { left: number; cy: number }
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openDataModelTab(page: Page, label: string, tableTestId: string) {
   await page.getByRole('button', { name: 'Data model' }).click()

@@ -45,6 +45,12 @@ async function submitLoginForm(page: Page) {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
+/** Sign in and wait until the workspace shell is painted. */
+export async function login(page: Page) {
+  await openSignedIn(page)
+  await expect(page.getByTestId('workspace')).toBeVisible()
+}
+
 /**
  * Open the app. With the shared session cookie this navigates, then issues
  * one pointer click so focus matches a real Sign in.

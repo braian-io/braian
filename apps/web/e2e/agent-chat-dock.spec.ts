@@ -1,7 +1,7 @@
 // Docked agent chat: right pane, no overlap with Detail, Products stays open.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { closeAllAgentTabs, mainTable, paneWithTab, waitDetailReady } from './ui'
+import { closeAllAgentTabs, mainTable, paneWithTab, waitDetailReady, openAgentAsk } from './ui'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -12,14 +12,6 @@ async function login(page: Page) {
   const products = page.locator('.pane-tab[data-view-type="object_table"]').filter({ hasText: /^Products/ }).first()
   if (await products.count()) await products.click()
   await expect(mainTable(page, 'Products').getByTestId('object-row').first()).toBeVisible({ timeout: 60_000 })
-}
-
-async function openAgentAsk(page: Page, prompt: string) {
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill(prompt)
-  await page.keyboard.press('Control+j')
-  await expect(page.getByTestId('command-palette')).toHaveCount(0)
 }
 
 function agentPane(page: Page) {

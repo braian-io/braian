@@ -1,36 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import {
-  MASTER_CATALOG_ID,
-  PRODUCTS_VIEW_ID,
-  PRODUCTS_WORKSPACE_ID,
-  setProductsViewCatalogOverride,
-} from './catalog-products-fixture'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function waitForCatalogs(page: Page) {
-  await expect
-    .poll(async () => {
-      const response = await page.evaluate(async () => {
-        const res = await fetch('/v1/catalogs', { credentials: 'include' })
-        if (!res.ok) return [] as { key?: string }[]
-        return (await res.json()) as { key?: string }[]
-      })
-      return Array.isArray(response) && response.some((row) => row.key === 'item')
-    }, { timeout: 30_000 })
-    .toBe(true)
-}
-
-async function focusProductsTable(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await mainTable(page).click({ position: { x: 24, y: 24 } })
-  await expect(page.locator('.pane.focused')).toBeVisible()
-}
+import { login } from './session'
+import { MASTER_CATALOG_ID, PRODUCTS_VIEW_ID, PRODUCTS_WORKSPACE_ID, setProductsViewCatalogOverride } from './catalog-products-fixture'
+import { focusProductsTable, waitForCatalogs } from './ui'
 
 /** Pick a catalog for the focused view without waiting for the save to finish. */
 async function switchFocusedCatalog(page: Page, name: RegExp) {

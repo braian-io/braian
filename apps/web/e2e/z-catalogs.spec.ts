@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import {
   MASTER_CATALOG_ID,
   PRODUCTS_WORKSPACE_ID,
@@ -7,26 +7,7 @@ import {
   setProductsViewCatalogOverride,
   waitForViewCatalogOverridePost,
 } from './catalog-products-fixture'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-/** Open the header picker only after /v1/catalogs has returned source rows. */
-async function waitForCatalogs(page: Page) {
-  await expect
-    .poll(async () => {
-      const response = await page.evaluate(async () => {
-        const res = await fetch('/v1/catalogs', { credentials: 'include' })
-        if (!res.ok) return [] as { key?: string }[]
-        return (await res.json()) as { key?: string }[]
-      })
-      return Array.isArray(response) && response.some((row) => row.key === 'item')
-    }, { timeout: 30_000 })
-    .toBe(true)
-}
+import { mainTable, waitForCatalogs } from './ui'
 
 async function pickCatalog(page: Page, name: RegExp) {
   await waitForCatalogs(page)

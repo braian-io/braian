@@ -1,82 +1,16 @@
 //! Config-as-code export and its JSON Schema.
 
-use std::collections::BTreeMap;
+mod common;
+use common::{call_bytes as call, load_env};
 use std::io::{Cursor, Read};
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use braian_api::router;
 use braian_store::testing::TestDb;
-use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const TOKENS: &str = "ada:human:token-ada";
 const HUMAN: &str = "token-ada";
-
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
-
-async fn call(
-    app: &axum::Router,
-    method: &str,
-    path: &str,
-    token: Option<&str>,
-    extra: &[(&str, &str)],
-    body: Option<&str>,
-) -> (StatusCode, BTreeMap<String, String>, Vec<u8>) {
-    let path = braian_api::scoped_data_path(path);
-    let mut builder = Request::builder().method(method).uri(path);
-    if let Some(token) = token {
-        builder = builder.header("authorization", format!("Bearer {token}"));
-    }
-    for (name, value) in extra {
-        builder = builder.header(*name, *value);
-    }
-    let request = builder
-        .body(match body {
-            Some(body) => Body::from(body.to_owned()),
-            None => Body::empty(),
-        })
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let mut headers = BTreeMap::new();
-    for (name, value) in response.headers() {
-        if let Ok(text) = value.to_str() {
-            headers.insert(name.as_str().to_owned(), text.to_owned());
-        }
-    }
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (status, headers, bytes.to_vec())
-}
 
 async fn seed_extras(db: &TestDb) {
     let who = db

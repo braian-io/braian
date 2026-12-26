@@ -1,41 +1,13 @@
 //! Live emit keeps a non-default catalog and does not stamp over an explicit null.
 
+mod common;
+use common::load_env;
 use std::time::Duration;
 
 use braian_api::AppState;
 use braian_store::testing::TestDb;
 use serde_json::json;
 use uuid::Uuid;
-
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
 
 async fn next_live(
     live: &mut tokio::sync::broadcast::Receiver<serde_json::Value>,

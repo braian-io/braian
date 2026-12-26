@@ -1,10 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { login } from './session'
+import { openCatalogsTable } from './ui'
 
 async function command(page: Page, query: string) {
   await page.keyboard.press('Control+K')
@@ -12,13 +8,6 @@ async function command(page: Page, query: string) {
   await expect(input).toBeVisible()
   await input.fill(query)
   await page.keyboard.press('Enter')
-}
-
-async function openCatalogsTable(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
-  const table = page.getByTestId('catalogs-table-chrome')
-  await expect(table).toBeVisible()
-  return table
 }
 
 async function expectInCatalogPicker(page: Page, label: string) {
