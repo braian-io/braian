@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable, openDemoWorkspace, paneWithTab, waitDetailReady } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openDetailPane(page: Page) {
   const detailTab = page.locator('.pane-tab[data-view-type="object_detail"]').first()

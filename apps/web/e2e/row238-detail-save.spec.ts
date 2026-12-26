@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copy } from '../src/i18n'
-import { mainTable } from './ui'
+import { mainTable, openProducts } from './ui'
 
 const shots = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'row238-shots')
 mkdirSync(shots, { recursive: true })
@@ -13,16 +13,6 @@ const OBJECT_PATCH = '**/v1/objects/*'
 const FAILURE = 'row 238 forced save failure'
 
 type ObjectBody = { version?: number; values?: Record<string, unknown> }
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
 
 async function cheddarRow(page: Page) {
   const table = mainTable(page)

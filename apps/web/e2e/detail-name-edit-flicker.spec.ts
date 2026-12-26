@@ -1,16 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openProducts } from './ui'
 
 function rowByKey(page: Page, key: string) {
   return mainTable(page).getByTestId('object-row').filter({ hasText: key }).first()

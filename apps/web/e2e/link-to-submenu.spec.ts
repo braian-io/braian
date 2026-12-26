@@ -1,11 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { expect, test } from '@playwright/test'
+import { login } from './session'
 import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 test('row menu nests Link to destinations in a submenu', async ({ page }) => {
   test.setTimeout(90_000)

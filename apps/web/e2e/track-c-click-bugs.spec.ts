@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import {
   ITEM_CATALOG_ID,
   MASTER_CATALOG_ID,
@@ -39,11 +39,6 @@ const smallGraphLayout = split('horizontal', [0.13, 0.2, 0.2, 0.33, 0.14], [
   tabs(VIEW.detail),
   tabs(VIEW.graph),
 ])
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function workspaceCatalog(page: Page, workspaceId: string) {
   const response = await page.request.get(`/v1/workspaces/${workspaceId}`)

@@ -1,27 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { focusMainTable, mainTable } from './ui'
+import { login } from './session'
+import { focusMainTable, mainTable, openFieldsPalette } from './ui'
 
 type MeasureValue = { value?: unknown; unit?: unknown }
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openProducts(page: Page) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
   await expect(mainTable(page)).toBeVisible()
   await expect(mainTable(page).getByText('Mature cheddar')).toBeVisible({ timeout: 60_000 })
-}
-
-async function openFieldsPalette(page: Page) {
-  await focusMainTable(page)
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill('Select fields')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('fields-mode')).toBeVisible()
 }
 
 async function enterOn(page: Page, rowTestId: string) {

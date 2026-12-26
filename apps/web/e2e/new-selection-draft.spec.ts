@@ -1,10 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
+import { expect, test } from '@playwright/test'
+import { login } from './session'
 
 function overlap(
   a: { x: number; y: number; width: number; height: number },

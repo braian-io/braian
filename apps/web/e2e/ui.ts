@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { openSignedIn } from './session'
 
 /** The pane that holds the named object table, not a peer table with the same test ids. */
 export function paneWithTab(page: Page, title: string): Locator {
@@ -10,6 +11,89 @@ export function paneWithTab(page: Page, title: string): Locator {
 /** Main object table in a type workspace. Products is the default type workspace. */
 export function mainTable(page: Page, title = 'Products'): Locator {
   return paneWithTab(page, title).getByTestId('object-table').first()
+}
+
+/** Pane host for a view id (`data-pane`). */
+export function pane(page: Page, viewId: string): Locator {
+  return page.locator(`[data-pane="${viewId}"]`)
+}
+
+/** Open the Products workspace tab and wait for the main object table. */
+export async function openProducts(page: Page) {
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await expect(mainTable(page)).toBeVisible()
+}
+
+export function rowByName(page: Page, name: RegExp | string) {
+  return mainTable(page).getByTestId('object-row').filter({ hasText: name }).first()
+}
+
+export function rowFor(page: Page, id: string) {
+  return page.locator(`#object-row-${id}`)
+}
+
+export async function filterTo(page: Page, text: string) {
+  const filter = mainTable(page).getByTestId('quick-filter').first()
+  await filter.fill(text)
+  await expect(filter).toHaveValue(text)
+}
+
+export async function openSelections(page: Page) {
+  await page.locator('.pane-tab', { hasText: 'Selections' }).first().click()
+  await expect(page.getByTestId('assortment-list')).toBeVisible()
+}
+
+export async function focusProductsTable(page: Page) {
+  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
+  await mainTable(page).click({ position: { x: 24, y: 24 } })
+  await expect(page.locator('.pane.focused')).toBeVisible()
+}
+
+export async function openCatalogsTable(page: Page) {
+  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
+  const table = page.getByTestId('catalogs-table-chrome')
+  await expect(table).toBeVisible()
+  return table
+}
+
+/** Open the header picker only after /v1/catalogs has returned source rows. */
+export async function waitForCatalogs(page: Page) {
+  await expect
+    .poll(async () => {
+      const response = await page.evaluate(async () => {
+        const res = await fetch('/v1/catalogs', { credentials: 'include' })
+        if (!res.ok) return [] as { key?: string }[]
+        return (await res.json()) as { key?: string }[]
+      })
+      return Array.isArray(response) && response.some((row) => row.key === 'item')
+    }, { timeout: 30_000 })
+    .toBe(true)
+}
+
+export async function openFieldsPalette(page: Page) {
+  await focusMainTable(page)
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('command-palette')).toBeVisible()
+  await page.getByTestId('palette-input').fill('Select fields')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('fields-mode')).toBeVisible()
+}
+
+export async function openAgentAsk(page: Page, prompt: string) {
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('command-palette')).toBeVisible()
+  await page.getByTestId('palette-input').fill(prompt)
+  await page.keyboard.press('Control+j')
+  await expect(page.getByTestId('command-palette')).toHaveCount(0)
+}
+
+/** Sign in on the Products catalog URL used by the click-test follow-ups. */
+export async function loginProducts(page: Page) {
+  await openSignedIn(page)
+  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
+  await page.goto('/?ws=products&view=products&catalog=product')
+  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
+  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
 }
 
 /** Full Postgres body loaded; list preview and debounced nav have settled. */

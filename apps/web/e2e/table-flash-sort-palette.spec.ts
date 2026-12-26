@@ -1,25 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { openSignedIn } from './session'
-import { focusMainTable, mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
-
-async function openFieldsPalette(page: Page) {
-  await focusMainTable(page)
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill('Select fields')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('fields-mode')).toBeVisible()
-}
+import { login } from './session'
+import { mainTable, openFieldsPalette, openProducts } from './ui'
 
 function headerIds(page: Page) {
   return mainTable(page).locator('.head [data-testid^="col-"]')
@@ -199,7 +180,6 @@ test.describe('table flash, sort cycle, fields palette filter', () => {
     expect(after).toBeGreaterThan(1)
     await expect(page.getByTestId('column-prefs-load-error').first()).toBeVisible()
   })
-
 
   test('nested Nutri-Score › Label toggles off/on and keeps filter', async ({ page }) => {
     await login(page)

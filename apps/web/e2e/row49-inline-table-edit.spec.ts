@@ -1,19 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { copy } from '../src/i18n'
-import { agentSessionView, mainTable, openAgentDraftInTable, waitDetailReady } from './ui'
+import { agentSessionView, mainTable, openAgentDraftInTable, waitDetailReady, openProducts } from './ui'
 
 const PRODUCT_TYPE = 'product'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
 
 function cheddar(page: Page) {
   return mainTable(page).getByTestId('object-row').filter({ hasText: 'Mature cheddar' }).first()

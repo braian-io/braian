@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { focusMainTable, mainTable } from './ui'
+import { focusMainTable, mainTable, openFieldsPalette } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
@@ -16,15 +16,6 @@ async function openProducts(page: Page) {
   await tab.click()
   await expect(tab).toHaveClass(/active/)
   await expect(mainTable(page)).toBeVisible()
-}
-
-async function openFieldsPalette(page: Page) {
-  await focusMainTable(page)
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill('Select fields')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('fields-mode')).toBeVisible()
 }
 
 type InView = {

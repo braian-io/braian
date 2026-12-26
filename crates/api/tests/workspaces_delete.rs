@@ -1,119 +1,16 @@
+mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use braian_api::router;
 use braian_store::testing::TestDb;
+use common::{call_cookie as call, load_env, login_editor as login};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
-
-async fn call(
-    app: &axum::Router,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    body: Option<&str>,
-) -> (StatusCode, Value) {
-    let path = braian_api::scoped_data_path(path);
-    let mut builder = Request::builder().method(method).uri(path);
-    if let Some(cookie) = cookie {
-        builder = builder.header("cookie", cookie);
-    }
-    if body.is_some() {
-        builder = builder.header("content-type", "application/json");
-    }
-    let request = builder
-        .body(match body {
-            Some(body) => Body::from(body.to_owned()),
-            None => Body::empty(),
-        })
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let json = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)))
-    };
-    (status, json)
-}
-
 async fn app() -> (TestDb, axum::Router) {
-    load_env();
-    let db = TestDb::create().await;
-    let identities = braian_api::identities(db.store(), "ada:human:token-ada")
-        .await
-        .unwrap();
-    let actor = identities
-        .iter()
-        .find(|item| item.handle == "ada")
-        .expect("ada")
-        .actor
-        .clone();
-    let app = router(db.store().clone(), identities);
-    let defs: braian_model::DefinitionSet =
-        serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
-    db.store().put_definitions(&actor, &defs).await.unwrap();
-    (db, app)
-}
-
-async fn login(app: &axum::Router, db: &TestDb, email: &str, password: &str) -> (Uuid, String) {
-    let hash = braian_api::hash_password(password).unwrap();
-    let user = db
-        .store()
-        .create_user(email, &hash, "editor", "Editor")
-        .await
-        .unwrap();
-    let builder = Request::builder()
-        .method("POST")
-        .uri("/v1/login")
-        .header("content-type", "application/json");
-    let request = builder
-        .body(Body::from(
-            json!({ "email": email, "password": password }).to_string(),
-        ))
-        .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let cookie = response
-        .headers()
-        .get("set-cookie")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .unwrap()
-        .to_owned();
-    (user.id, cookie)
+    common::app_with_defs("ada:human:token-ada").await
 }
 
 async fn save_ws(db: &TestDb, owner: Uuid, name: &str, locked: bool) -> Uuid {

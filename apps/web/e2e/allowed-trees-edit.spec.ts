@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { saveAttributeTableDraft } from './allowed-trees-table-draft'
-import { openSignedIn } from './session'
+import { login } from './session'
 
 {
   // Former e2e/row129d-allowed-trees-polish.spec.ts
@@ -16,11 +16,7 @@ import { openSignedIn } from './session'
   type DraftStep = { op?: string; type_key?: string; structures?: string[]; key?: string }
   type Draft = { count?: number; steps?: DraftStep[] }
   
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
-  
+    
   async function openProductAttributes(page: Page) {
     await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()
     const objectTypes = page.locator('.pane-tab', { hasText: 'Object types' }).first()
@@ -582,11 +578,6 @@ import { openSignedIn } from './session'
   // Former e2e/row129e-allowed-trees-input.spec.ts
   type DraftStep = { op?: string; type_key?: string; structures?: string[]; key?: string }
   type Draft = { count?: number; steps?: DraftStep[] }
-  
-  async function login(page: Page) {
-    await openSignedIn(page)
-    await expect(page.getByTestId('workspace')).toBeVisible()
-  }
   
   async function openObjectTypes(page: Page) {
     await page.locator('nav.tabs').getByRole('button', { name: /^Data model/ }).click()

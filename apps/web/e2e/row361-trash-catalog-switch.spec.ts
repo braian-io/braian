@@ -1,29 +1,11 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { waitDetailReady } from './ui'
+import { expect, test, type Page } from '@playwright/test'
+import { login } from './session'
+import { waitDetailReady, pane, waitForCatalogs } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 
 function urlParam(page: Page, name: string) {
   return new URL(page.url()).searchParams.get(name)
-}
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function waitForCatalogs(page: Page) {
-  await expect
-    .poll(async () => {
-      const response = await page.evaluate(async () => {
-        const res = await fetch('/v1/catalogs', { credentials: 'include' })
-        if (!res.ok) return [] as { key?: string }[]
-        return (await res.json()) as { key?: string }[]
-      })
-      return Array.isArray(response) && response.some((row) => row.key === 'item')
-    }, { timeout: 30_000 })
-    .toBe(true)
 }
 
 async function setupPeerWorkspace(page: Page, stamp: string, productNumber: string, articleNumber: string) {
@@ -80,10 +62,6 @@ async function setupPeerWorkspace(page: Page, stamp: string, productNumber: stri
     expect(response.ok(), `${view.title} ${await response.text()}`).toBeTruthy()
   }
   return { workspaceId, name, productsId, detailId, productNumber, articleNumber }
-}
-
-function pane(page: Page, viewId: string): Locator {
-  return page.locator(`[data-pane="${viewId}"]`)
 }
 
 async function pickCatalog(page: Page, name: RegExp) {

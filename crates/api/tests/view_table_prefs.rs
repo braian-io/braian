@@ -1,41 +1,11 @@
+mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use braian_api::router;
 use braian_store::testing::TestDb;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
-
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
 
 async fn call(app: &axum::Router, path: &str, cookie: &str, body: &str) -> (StatusCode, Value) {
     let request = Request::builder()
@@ -57,22 +27,7 @@ async fn call(app: &axum::Router, path: &str, cookie: &str, body: &str) -> (Stat
 }
 
 async fn app() -> (TestDb, axum::Router) {
-    load_env();
-    let db = TestDb::create().await;
-    let identities = braian_api::identities(db.store(), "ada:human:token-ada")
-        .await
-        .unwrap();
-    let actor = identities
-        .iter()
-        .find(|item| item.handle == "ada")
-        .expect("ada")
-        .actor
-        .clone();
-    let app = router(db.store().clone(), identities);
-    let defs: braian_model::DefinitionSet =
-        serde_json::from_str(include_str!("../../../testdata/rules/definitions.json")).unwrap();
-    db.store().put_definitions(&actor, &defs).await.unwrap();
-    (db, app)
+    common::app_with_defs("ada:human:token-ada").await
 }
 
 async fn login(app: &axum::Router, db: &TestDb, email: &str, password: &str) -> String {

@@ -1,17 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openCatalogsTable(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: 'Catalogs' }).click()
-  const table = page.getByTestId('catalogs-table-chrome')
-  await expect(table).toBeVisible()
-  return table
-}
+import { login } from './session'
+import { openCatalogsTable } from './ui'
 
 async function openPalette(page: Page, query: string) {
   await page.keyboard.press('Control+K')

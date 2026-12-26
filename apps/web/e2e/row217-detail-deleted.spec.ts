@@ -1,13 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable } from './ui'
+import { login } from './session'
+import { filterTo, openProducts, rowFor } from './ui'
 
 type Created = { id: string; version: number }
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function createProduct(page: Page, number: string): Promise<Created> {
   const response = await page.request.post('/v1/catalogs/product/objects', {
@@ -19,21 +14,6 @@ async function createProduct(page: Page, number: string): Promise<Created> {
   })
   expect(response.ok(), await response.text()).toBeTruthy()
   return await response.json() as Created
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
-
-async function filterTo(page: Page, text: string) {
-  const filter = mainTable(page).getByTestId('quick-filter').first()
-  await filter.fill(text)
-  await expect(filter).toHaveValue(text)
-}
-
-function rowFor(page: Page, id: string) {
-  return page.locator(`#object-row-${id}`)
 }
 
 async function openDetailTab(page: Page) {

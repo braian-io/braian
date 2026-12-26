@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
 import { MASTER_CATALOG_ID } from './catalog-products-fixture'
+import { pane } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 
@@ -105,10 +106,6 @@ test('Ctrl+Enter opens the structure tree to the right without duplicating views
     await resetProductsLayout(page)
   }
 })
-
-function pane(page: Page, viewId: string): Locator {
-  return page.locator(`[data-pane="${viewId}"]`)
-}
 
 type SourceState = { kind?: string; viewId?: string; selection?: string }
 

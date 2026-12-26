@@ -1,13 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable, waitDetailReady } from './ui'
 
 const ingredientsHelp = 'List every ingredient for labeling compliance.'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function stageAndSave(page: Page, steps: Array<Record<string, unknown>>) {
   const staged = await page.request.post('/v1/catalogs/product/model/draft/steps', { data: { steps } })

@@ -1,13 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { setProductsViewCatalogOverride } from './catalog-products-fixture'
 import { mainTable } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 test.afterEach(async ({ page }) => {
   try {

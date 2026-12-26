@@ -1,17 +1,9 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openSignedIn } from './session'
+import { expect, test } from '@playwright/test'
+import { login } from './session'
+import { pane } from './ui'
 
 const PRODUCT_TYPE_ID = '018f0000-0000-7000-8000-000000000200'
 const ARTICLE_TYPE_ID = '018f0000-0000-7000-8000-000000000201'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-function pane(page: Page, viewId: string): Locator {
-  return page.locator(`[data-pane="${viewId}"]`)
-}
 
 test.describe('peer source empty states (Notion 103 decision 6)', () => {
   test('a peer source without a selection or linked rows explains why the table is empty', async ({ page }) => {

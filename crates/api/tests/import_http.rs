@@ -1,5 +1,7 @@
 //! Import session over Postgres: upload, map, diff, save, and the live events.
 
+mod common;
+use common::load_env;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -16,36 +18,6 @@ use uuid::Uuid;
 const TOKENS: &str = "ada:human:token-ada;bot:agent@ada:token-bot;feed:integration:token-import";
 const HUMAN: &str = "token-ada";
 const AGENT: &str = "token-bot";
-
-fn load_env() {
-    if std::env::var_os("BRAIAN_TEST_DATABASE_URL").is_some() {
-        return;
-    }
-    let Ok(start) = std::env::current_dir() else {
-        return;
-    };
-    let mut dir = Some(start);
-    for _ in 0..6 {
-        let Some(current) = dir else { return };
-        let path = current.join(".env");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let Some((key, value)) = line.split_once('=') else {
-                    continue;
-                };
-                if std::env::var_os(key).is_none() {
-                    unsafe { std::env::set_var(key, value.trim_matches('"')) };
-                }
-            }
-            return;
-        }
-        dir = current.parent().map(std::path::Path::to_path_buf);
-    }
-}
 
 async fn call(
     app: &axum::Router,

@@ -1,19 +1,11 @@
 // Agent pane header geometry, closed-run reopen, and Ctrl+J compose.
 import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn } from './session'
-import { mainTable } from './ui'
+import { mainTable, openAgentAsk } from './ui'
 
 async function login(page: Page) {
   await openSignedIn(page)
   await expect(page.locator('nav.tabs')).toBeVisible({ timeout: 60_000 })
-}
-
-async function openAgentAsk(page: Page, prompt: string) {
-  await page.keyboard.press('Control+k')
-  await expect(page.getByTestId('command-palette')).toBeVisible()
-  await page.getByTestId('palette-input').fill(prompt)
-  await page.keyboard.press('Control+j')
-  await expect(page.getByTestId('command-palette')).toHaveCount(0)
 }
 
 function agentView(page: Page) {

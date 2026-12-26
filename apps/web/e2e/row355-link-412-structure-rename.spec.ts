@@ -1,12 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
-import { openSignedIn } from './session'
+import { login } from './session'
 import { mainTable, waitDetailReady } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
 
 async function openProductDetail(page: Page, number: string) {
   await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()

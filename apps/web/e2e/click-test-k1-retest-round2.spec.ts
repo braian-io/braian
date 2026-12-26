@@ -1,16 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/i18n'
 import { sv as svCopy } from '../src/messages/sv'
-import { openSignedIn } from './session'
-import { mainTable, setTheme } from './ui'
 
-async function loginProducts(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible({ timeout: 60_000 })
-  await page.goto('/?ws=products&view=products&catalog=product')
-  await expect(page.getByTestId('dock')).toBeVisible({ timeout: 60_000 })
-  await expect(mainTable(page)).toBeVisible({ timeout: 60_000 })
-}
+import { mainTable, setTheme, loginProducts } from './ui'
 
 async function chooseSwedish(page: Page) {
   await page.keyboard.press('Control+k')

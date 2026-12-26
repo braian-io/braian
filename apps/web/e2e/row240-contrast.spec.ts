@@ -1,16 +1,6 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { openSignedIn } from './session'
-import { mainTable, setTheme } from './ui'
-
-async function login(page: Page) {
-  await openSignedIn(page)
-  await expect(page.getByTestId('workspace')).toBeVisible()
-}
-
-async function openProducts(page: Page) {
-  await page.locator('nav.tabs').getByRole('button', { name: /^Products/ }).click()
-  await expect(mainTable(page)).toBeVisible()
-}
+import { expect, test, type Locator, type TestInfo } from '@playwright/test'
+import { login } from './session'
+import { mainTable, setTheme, openProducts } from './ui'
 
 /**
  * Composite the text colour over every painted ancestor background and return
