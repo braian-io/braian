@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { copy } from '../i18n'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -182,7 +183,7 @@ describe('import catalog', () => {
       mocks.get.mockRejectedValue(new Error('network'))
       await vi.advanceTimersByTimeAsync(400 * 5)
       expect(controller.getImportSnapshot().phase).toBe('error')
-      expect(controller.getImportSnapshot().error).toMatch(/could not be reached|kunde inte nås/)
+      expect(controller.getImportSnapshot().error).toBe(copy.importPollFailed)
     } finally {
       vi.useRealTimers()
     }
