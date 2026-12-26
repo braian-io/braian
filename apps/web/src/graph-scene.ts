@@ -234,6 +234,11 @@ export function isLegendHidden(hidden: Set<string>, node: { kind: NodeKind; type
   return hidden.has(legendIdOf(node))
 }
 
+/** Value chips start hidden so a dense graph stays readable. */
+export function defaultHiddenLegendIds() {
+  return new Set<string>(['value'])
+}
+
 export function legendEntries(nodes: Array<{ kind: NodeKind; typeKey?: string; typeName?: string }>): LegendEntry[] {
   const entries: LegendEntry[] = []
   const seen = new Set<string>()

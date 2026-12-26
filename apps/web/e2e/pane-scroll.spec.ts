@@ -46,8 +46,14 @@ test('details pane keeps a single scroll container that fills the pane', async (
     scroller.scrollTop = distance
     const moved = before - field.getBoundingClientRect().top
     scroller.scrollTop = scroller.scrollHeight
-    const fields = scroller.querySelectorAll('.field')
-    const last = fields[fields.length - 1] as HTMLElement | undefined
+    // Link sections sit in a display:contents host, so the last element child has no box.
+    const painted = [...scroller.querySelectorAll<HTMLElement>('*')].filter((node) => {
+      const style = getComputedStyle(node)
+      if (style.display === 'contents' || style.display === 'none' || style.visibility === 'hidden') return false
+      const box = node.getBoundingClientRect()
+      return box.height > 0 && box.width > 0
+    })
+    const last = painted.at(-1) ?? null
     const gap = last ? scroller.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom : -1
     return { count: names.length, names, fills, scrollerFills, gap, moved, distance }
   })

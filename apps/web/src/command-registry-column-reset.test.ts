@@ -28,14 +28,21 @@ describe('Reset to default in the command registry (row 51a)', () => {
     expect(withoutView.map((item) => item.id)).not.toContain('columns:reset')
   })
 
-  it('is available from cell and row menus too, for the same focused view', () => {
+  it('stays off cell and row menus; the header menu and Ctrl+K still reach it', () => {
     for (const context of ['cell', 'row'] as const) {
       const ids = commandsForContext(context, {
         objectId: 'object-1',
         viewId: 'view-1',
+        column: 'brand',
         columnPrefsOverride: true,
       }).map((item) => item.id)
-      expect(ids).toContain('columns:reset')
+      expect(ids).not.toContain('columns:reset')
     }
+    const header = commandsForContext('table-header', {
+      column: 'brand',
+      viewId: 'view-1',
+      columnPrefsOverride: true,
+    }).map((item) => item.id)
+    expect(header).toContain('columns:reset')
   })
 })

@@ -29,10 +29,10 @@ async function crumbColor(page: Page) {
   return page.getByTestId('palette-crumb').evaluate((el) => getComputedStyle(el).color)
 }
 
-async function accentToken(page: Page) {
+async function textToken(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement('span')
-    probe.style.color = 'var(--accent)'
+    probe.style.color = 'var(--text)'
     document.body.appendChild(probe)
     const value = getComputedStyle(probe).color
     probe.remove()
@@ -74,7 +74,7 @@ test.describe('design polish low rows', () => {
       expect(activePaint.markBg).toBe('rgba(0, 0, 0, 0)')
       await page.keyboard.press('Tab')
       await expect(page.getByTestId('palette-crumb')).toContainText('Open view ›')
-      expect(await crumbColor(page)).toBe(await accentToken(page))
+      expect(await crumbColor(page)).toBe(await textToken(page))
       const paletteHoverTarget = palette.locator('.hit:not(.on):not(.ask)').first()
       await expect(paletteHoverTarget).toBeVisible()
       const weakPurple = await page.evaluate(() => {

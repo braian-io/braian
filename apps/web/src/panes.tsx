@@ -156,7 +156,7 @@ import {
   subscribeDetailDraftOwner,
   subscribeObjectDrafts,
 } from './object-draft'
-import { CellDiff, ObjectDraftBar, UnmappedDraftLinks } from './object-draft-bar'
+import { CellDiff, detailProposalBarLabel, ObjectDraftBar, tableProposalBarLabel, UnmappedDraftLinks } from './object-draft-bar'
 import { getSelectionBarActive, subscribeSelectionDraft } from './selection-draft'
 import { acceptProposal, draftSavePlan, isDraftSaveInFlight, runDraftDiscard, runDraftSave, whenDraftSaveIdle } from './object-draft-save'
 import { reloadConflictedCell } from './table-cell-save'
@@ -489,6 +489,20 @@ export function ObjectTable({
   const [editingCell, setEditingCell] = useState<{ rowId: string; columnId: string } | null>(null)
   const [editingDraft, setEditingDraft] = useState('')
   const [cellUi, setCellUi] = useState<Record<string, { state: 'saving' | 'saved' | 'error'; message: string }>>({})
+  useEffect(() => {
+    const saved = Object.entries(cellUi).filter(([, ui]) => ui.state === 'saved').map(([key]) => key)
+    if (saved.length === 0) return
+    const timer = window.setTimeout(() => {
+      setCellUi((current) => {
+        const next = { ...current }
+        for (const key of saved) {
+          if (next[key]?.state === 'saved') delete next[key]
+        }
+        return next
+      })
+    }, 1600)
+    return () => window.clearTimeout(timer)
+  }, [cellUi])
   const [editingMeasureDraft, setEditingMeasureDraft] = useState<MeasureEditDraft | null>(null)
   const [editingMeasureError, setEditingMeasureError] = useState<'empty' | 'invalid' | null>(null)
   const editingMeasureRef = useRef<MeasureEditDraft | null>(null)
@@ -3540,7 +3554,7 @@ export function ObjectTable({
   })
   // A table cell saves when it closes, so it does not sit on the Save bar.
   // The bar stays for proposals the person still has to accept.
-  const draftCount = proposalObjectIds.length
+  const draftCount = visibleProposalCells.length
   return (
     <StandardTableChrome
       testId="object-table"
@@ -3577,6 +3591,7 @@ export function ObjectTable({
       {selectionOwnsSave ? null : (
       <ObjectDraftBar
         count={draftCount}
+        label={tableProposalBarLabel(proposalObjectIds.length, visibleProposalCells.length)}
         canSave={tableReview.canSave}
         canDiscard={tableReview.canDiscard}
         saveReason={tableReview.saveReason}
@@ -3848,7 +3863,7 @@ export function ObjectTable({
                               data-state={note.state}
                               aria-label={note.state === 'saved' ? copy.saved : undefined}
                             >
-                              {note.state === 'saving' ? copy.saving : null}
+                              {note.state === 'saving' ? copy.saving : note.state === 'saved' ? copy.saved : null}
                               {note.state === 'error' ? (
                                 <>
                                   <span className="cell-edit-error" role="alert">{note.message}</span>
@@ -3923,7 +3938,7 @@ export function ObjectTable({
                         data-state={note.state}
                         aria-label={note.state === 'saved' ? copy.saved : undefined}
                       >
-                        {note.state === 'saving' ? copy.saving : null}
+                        {note.state === 'saving' ? copy.saving : note.state === 'saved' ? copy.saved : null}
                         {note.state === 'error' ? (
                           <>
                             <span className="cell-edit-error" role="alert">{note.message}</span>
@@ -4018,7 +4033,7 @@ export function ObjectTable({
             variant="icon"
             size="icon"
             data-testid="table-selection-add-to-group"
-            aria-label={copy.addToGroup}
+            aria-label={copy.addObjectToGroup}
             onClick={() => withSelection(openAddToGroup)}
           >
             <FolderPlus aria-hidden="true" size={14} />
@@ -5355,6 +5370,13 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
             }}
           />
         </header>
+        {fieldSections(visibleKeys).map((section) => (
+          <section key={section.id} className="field-card">
+            <h3>{section.title}</h3>
+            {section.keys.map((key) => renderField(key))}
+          </section>
+        ))}
+        {allowDeleted ? null : <ObjectChannelsSection objectId={objectId} />}
         <LinkSections
           objectId={session.objectId}
           typeKey={String(object.data.type ?? '')}
@@ -5366,13 +5388,6 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
           bodyLoading={objectPreview}
           onOpen={(id) => session.setObjectId(id)}
         />
-        {allowDeleted ? null : <ObjectChannelsSection objectId={objectId} />}
-        {fieldSections(visibleKeys).map((section) => (
-          <section key={section.id} className="field-card">
-            <h3>{section.title}</h3>
-            {section.keys.map((key) => renderField(key))}
-          </section>
-        ))}
         {moreKeys.length > 0 ? (
           <Button
             type="button"
@@ -5392,6 +5407,10 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
       {proposalCells.length > 0 && !selectionOwnsSave ? (
         <ObjectDraftBar
           count={proposalCells.length}
+          label={detailProposalBarLabel(
+            proposalCells.length,
+            singularOf(defs.data, String(object.data.type ?? ''), uiLanguage) || String(object.data.type ?? ''),
+          )}
           canSave={detailReview.canSave && editingReady}
           canDiscard={detailReview.canDiscard && editingReady}
           saveReason={detailReview.saveReason}
@@ -6200,7 +6219,12 @@ export function JobHistory({ view }: { view: PanesView }) {
           {importFile}
         </Button>
         {(types.data?.job_types ?? []).map((item) => (
-          <Button key={String(item.key)} variant={item.key === key ? 'primary' : 'default'} onClick={() => setKey(String(item.key))}>
+          <Button
+            key={String(item.key)}
+            variant="default"
+            aria-pressed={item.key === key}
+            onClick={() => setKey(String(item.key))}
+          >
             {jobTypeDisplayTitle(String(item.title))}
           </Button>
         ))}

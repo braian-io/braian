@@ -142,8 +142,8 @@ export function AddToGroupFlow({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !writingRef.current) onClose() }}>
-      <DialogContent data-testid="add-to-group-dialog" aria-label={copy.addToGroup}>
-        <DialogTitle>{confirmText ?? copy.addToGroup}</DialogTitle>
+      <DialogContent data-testid="add-to-group-dialog" aria-label={copy.addObjectToGroup}>
+        <DialogTitle>{confirmText ?? copy.addObjectToGroup}</DialogTitle>
         <DialogDescription>{copy.pickClass}</DialogDescription>
         <form
           className="dialog-form"
@@ -154,7 +154,7 @@ export function AddToGroupFlow({
         >
           {choices.length === 0 ? <p className="hint">{copy.pickClass}</p> : (
             <label>
-              {copy.addToGroup}
+              {copy.addObjectToGroup}
               <select
                 data-testid="add-to-group-choice"
                 autoFocus
