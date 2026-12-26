@@ -42,11 +42,25 @@ const multi: Json = {
   ],
 }
 
-function Harness({ proposalId: initial = null, onOpen }: { proposalId?: string | null; onOpen: () => void }) {
+function Harness({
+  proposalId: initial = null,
+  navigationKey = 'review',
+  onOpen,
+}: {
+  proposalId?: string | null
+  navigationKey?: string
+  onOpen: () => void
+}) {
   const [objectId, setObjectId] = useState<string | null>('old')
   const [proposalId, setProposalId] = useState<string | null>(initial)
-  useProposalFocus({ proposalId, setObjectId, setProposalId }, onOpen)
-  return <div data-testid="state">{`${objectId ?? ''}|${proposalId ?? ''}`}</div>
+  const [nav, setNav] = useState(navigationKey)
+  useProposalFocus({ proposalId, setObjectId, setProposalId }, onOpen, undefined, nav)
+  return (
+    <>
+      <div data-testid="state">{`${objectId ?? ''}|${proposalId ?? ''}`}</div>
+      <button type="button" onClick={() => setNav('products')}>leave</button>
+    </>
+  )
 }
 
 beforeEach(() => {
@@ -95,5 +109,26 @@ describe('proposal focus', () => {
 
     await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('obj-1|p1'))
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not open Detail when the workspace changes before the proposal loads', async () => {
+    let release: (value: Json) => void = () => undefined
+    mock.use((path) => {
+      if (path === '/v1/proposals/{id}') {
+        return new Promise<Json>((resolve) => {
+          release = resolve
+        })
+      }
+      return Promise.resolve({})
+    })
+    const onOpen = vi.fn()
+    render(<Harness proposalId="p1" onOpen={onOpen} />)
+
+    await waitFor(() => expect(mock.methods.get).toHaveBeenCalled())
+    screen.getByRole('button', { name: 'leave' }).click()
+    release(single)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByTestId('state').textContent).toBe('old|p1')
+    expect(onOpen).not.toHaveBeenCalled()
   })
 })

@@ -2716,6 +2716,7 @@ export function Shell() {
     session,
     () => applyRef.current('ui.open_view', { title: 'Detail', zone: 'center' }),
     queryClient,
+    workspaceId,
   )
 
   const openConfigReview = (id: string) => {
