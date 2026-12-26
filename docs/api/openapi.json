@@ -2846,6 +2846,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5322,6 +5330,15 @@
             "name": "status",
             "in": "query",
             "description": "Row status filter. Import drafts: `new`, `changed`, `failed`, `stale`, `excluded`.\nOther proposals: `pending`, `accepted`, `rejected`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the object key or row payload.",
             "required": false,
             "schema": {
               "type": "string"
@@ -13063,6 +13080,16 @@
               "$ref": "#/components/schemas/ValidationError"
             }
           },
+          "params": {
+            "type": "object",
+            "description": "Interpolation values for the client (`type`, `attribute`, `max`, `min`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "status": {
             "type": "integer",
             "format": "int32",
@@ -14292,6 +14319,16 @@
           },
           "message": {
             "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "description": "Interpolation values for the client (`attribute`, `max`, `min`, `length`, `type`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

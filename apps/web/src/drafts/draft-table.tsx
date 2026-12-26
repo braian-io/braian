@@ -65,13 +65,24 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('all')
   const [text, setText] = useState('')
+  const [debounced, setDebounced] = useState('')
   const [editing, setEditing] = useState<{ row: number; col: number; text: string } | null>(null)
   const [error, setError] = useState('')
   const parent = useRef<HTMLDivElement>(null)
   const status = filter === 'all' ? undefined : filter
+  const q = debounced || undefined
+  useEffect(() => {
+    const next = text.trim()
+    if (!next) {
+      setDebounced('')
+      return
+    }
+    const timer = window.setTimeout(() => setDebounced(next), 120)
+    return () => window.clearTimeout(timer)
+  }, [text])
   const head = useQuery({
-    queryKey: ['draft-rows', proposalId, filter, 'head', version],
-    queryFn: () => api.get('/v1/proposals/{id}/rows', { params: { path: { id: proposalId }, query: { offset: 0, limit: 1, status } } }) as Promise<Page>,
+    queryKey: ['draft-rows', proposalId, filter, q, 'head', version],
+    queryFn: () => api.get('/v1/proposals/{id}/rows', { params: { path: { id: proposalId }, query: { offset: 0, limit: 1, status, q } } }) as Promise<Page>,
   })
   const total = head.data?.total ?? 0
   const columns = head.data?.columns ?? []
@@ -98,8 +109,8 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
   const pages = [...new Set(visible.map((item) => Math.floor(item.index / PAGE)))]
   const windows = useQueries({
     queries: pages.map((page) => ({
-      queryKey: ['draft-rows', proposalId, filter, 'page', page, version, total],
-      queryFn: () => api.get('/v1/proposals/{id}/rows', { params: { path: { id: proposalId }, query: { offset: page * PAGE, limit: PAGE, status } } }) as Promise<Page>,
+      queryKey: ['draft-rows', proposalId, filter, q, 'page', page, version, total],
+      queryFn: () => api.get('/v1/proposals/{id}/rows', { params: { path: { id: proposalId }, query: { offset: page * PAGE, limit: PAGE, status, q } } }) as Promise<Page>,
     })),
   })
   const byIndex = new Map<number, DraftRow>()
@@ -107,13 +118,10 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
     const page = pages[index] ?? 0
     ;(result.data?.rows ?? []).forEach((row, offset) => byIndex.set(page * PAGE + offset, row))
   })
-  const needle = text.trim().toLowerCase()
-  const matches = (row: DraftRow) =>
-    !needle || Object.values(row.cells).some((cell) => importCellText(cell?.value).toLowerCase().includes(needle))
 
   useEffect(() => {
     setEditing(null)
-  }, [filter, proposalId])
+  }, [filter, proposalId, q])
 
   const commit = async () => {
     const current = editing
@@ -206,7 +214,7 @@ export function DraftTable({ catalogKey = '', proposalId, version = '', excluded
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {visible.map((item) => {
             const row = byIndex.get(item.index)
-            if (!row || !matches(row)) return null
+            if (!row) return null
             const skipped = excluded.includes(row.row_no) || row.status === 'excluded'
             return (
               <div

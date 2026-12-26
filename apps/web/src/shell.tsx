@@ -63,6 +63,7 @@ import { formatCount, formatTimestamp } from './format'
 import { formatBatchLogLine } from './batch-log'
 import { toast } from 'sonner'
 import { reportWriteError, writeErrorMessage } from './write-error'
+import { copyText } from './clipboard'
 import {
   clearQueuedOpenTypeView,
   peekQueuedOpenTypeView,
@@ -2715,6 +2716,7 @@ export function Shell() {
     session,
     () => applyRef.current('ui.open_view', { title: 'Detail', zone: 'center' }),
     queryClient,
+    workspaceId,
   )
 
   const openConfigReview = (id: string) => {
@@ -4162,8 +4164,9 @@ export function Shell() {
           onCopyShare={() => {
             if (!item.share_token) return
             const link = `${window.location.origin}/share/${item.share_token}`
-            void navigator.clipboard?.writeText(link)
-            push(copy.copyShare)
+            void copyText(link).then((ok) => {
+              if (ok) push(copy.copyShare)
+            })
             setTabMenu(null)
           }}
           onDelete={() => {

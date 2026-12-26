@@ -70,18 +70,25 @@ export function useProposalFocus(
   session: ProposalFocusSession,
   openDetail: () => void,
   queryClient?: QueryClient,
+  navigationKey?: string | null,
 ) {
   const sessionRef = useRef(session)
   sessionRef.current = session
   const openRef = useRef(openDetail)
   openRef.current = openDetail
+  const navigationRef = useRef(navigationKey)
+  navigationRef.current = navigationKey
   const focused = useRef(new Set<string>())
   const checking = useRef(new Set<string>())
 
   const focus = useCallback(async (id: string, agentOnly: boolean) => {
     if (!id || focused.current.has(id)) return
+    const startedOn = navigationRef.current
     try {
       const body = (await api.get('/v1/proposals/{id}', { params: { path: { id } } })) as Json
+      // A Review visit can select an agent proposal and then lose the race with
+      // the next workspace. Opening Detail after that switch hides the table.
+      if (startedOn != null && navigationRef.current != null && navigationRef.current !== startedOn) return
       if (agentOnly && String(body?.source ?? '') !== 'agent') return
       const objectId = proposalObjectId(body)
       if (!objectId || focused.current.has(id)) return

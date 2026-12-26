@@ -21,6 +21,39 @@ function textOf(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function paramsOf(record: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  const params = record.params
+  if (params && typeof params === 'object' && !Array.isArray(params)) {
+    for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
+      if (value != null && String(value).trim()) out[key] = String(value)
+    }
+  }
+  for (const key of ['attribute', 'max', 'min', 'length', 'type', 'row', 'count'] as const) {
+    if (record[key] != null && out[key] == null) out[key] = String(record[key])
+  }
+  return out
+}
+
+function interpolate(template: string, params: Record<string, string>): string {
+  return template.replace(/\{([a-z_]+)\}/g, (_, key: string) => params[key] ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** Localized text for a known server `code`. Empty when the code is unknown. */
+export function translateServerError(code: string, params: Record<string, string> = {}): string {
+  if (!code) return ''
+  const table = copy.serverErrors as Record<string, string>
+  const template = table[code]
+  if (!template) return ''
+  const missing = [...template.matchAll(/\{([a-z_]+)\}/g)].some((match) => !params[match[1]])
+  if (missing) return ''
+  return interpolate(template, params)
+}
+
+function translatedFromRecord(record: Record<string, unknown>): string {
+  return translateServerError(textOf(record.code), paramsOf(record))
+}
+
 function validationLines(errors: unknown): string[] {
   if (!Array.isArray(errors)) return []
   const lines: string[] = []
@@ -31,7 +64,8 @@ function validationLines(errors: unknown): string[] {
     }
     if (item && typeof item === 'object') {
       const row = item as Record<string, unknown>
-      const line = textOf(row.message) || textOf(row.detail)
+      const translated = translatedFromRecord(row)
+      const line = translated || textOf(row.message) || textOf(row.detail)
       if (line) lines.push(line)
     }
   }
@@ -56,7 +90,8 @@ export function fieldErrorsFromErrorBody(body: unknown): WriteFieldError[] {
   for (const item of record.errors) {
     if (!item || typeof item !== 'object') continue
     const row = item as Record<string, unknown>
-    const message = textOf(row.message) || textOf(row.detail)
+    const translated = translatedFromRecord(row)
+    const message = translated || textOf(row.message) || textOf(row.detail)
     if (!message) continue
     const attribute = textOf(row.attribute)
     const code = textOf(row.code)
@@ -71,6 +106,12 @@ export function messageFromErrorBody(body: unknown): string {
   const record = body as Record<string, unknown>
   const code = textOf(record.code)
   const detail = textOf(record.detail)
+  const lines = validationLines(record.errors)
+  const firstLine = lines[0] ?? ''
+  const firstError = Array.isArray(record.errors) ? record.errors[0] : undefined
+  const firstCode = firstError && typeof firstError === 'object' ? textOf((firstError as Record<string, unknown>).code) : ''
+  // A field code is more specific than a generic invalid_object problem.
+  if (firstCode && translateServerError(firstCode) && firstLine) return firstLine
   if (code === 'view_forbidden') return copy.viewForbidden
   if (code === 'type_required') return copy.catalogTypeRequired
   if (code === 'bad_key') return copy.catalogKeyInvalid
@@ -78,8 +119,8 @@ export function messageFromErrorBody(body: unknown): string {
   if (code === 'link_rejected' && /allows one link|only one link/i.test(detail)) {
     return copy.linkCardinalityFailed
   }
-  const lines = validationLines(record.errors)
-  const firstLine = lines[0] ?? ''
+  const translated = translatedFromRecord(record)
+  if (translated) return translated
   // A generic validation detail hides the actual field or cardinality reason.
   if (detail && !(detail === 'the write failed validation' && firstLine)) return detail
   const nested = record.error

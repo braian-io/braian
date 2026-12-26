@@ -204,9 +204,12 @@ describe('partial and transport failures', () => {
 
   it('keeps the draft on a validation error even when conflict dropping is on', async () => {
     stage('obj-1', 'One')
-    mock.methods.patch.mockRejectedValue(new ApiError(422, 'the write failed validation', { detail: 'the write failed validation' }))
+    mock.methods.patch.mockRejectedValue(new ApiError(422, 'row 238 forced save failure', {
+      code: 'invalid_object',
+      detail: 'row 238 forced save failure',
+    }))
     const reason = await runDraftSave(humanPlan(['obj-1'], { 'obj-1': 1 }), new QueryClient(), '', { dropOnConflict: true })
-    expect(reason).toContain('the write failed validation')
+    expect(reason).toContain(copy.serverErrors.invalid_object)
     expect(objectDraftCells('obj-1')[0]?.proposedText).toBe('One')
   })
 

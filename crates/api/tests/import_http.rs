@@ -250,6 +250,18 @@ async fn upload_maps_diffs_and_saves_with_progress_events() {
     assert_eq!(page["rows"].as_array().unwrap().len(), 2);
     assert!(page["total"].as_i64().unwrap() >= 4);
     assert_eq!(page["columns"].as_array().unwrap().len(), 2);
+    let (status, filtered) = call(
+        &app,
+        "GET",
+        &format!("/v1/proposals/{draft_id}/rows?limit=20&q=Chair"),
+        HUMAN,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["total"].as_i64().unwrap(), 1);
+    assert_eq!(filtered["rows"].as_array().unwrap().len(), 1);
     let (status, rows) = call(
         &app,
         "GET",

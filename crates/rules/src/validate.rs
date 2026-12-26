@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -53,12 +53,15 @@ impl CompiledModel {
         // Applicability depends on the type. Reporting every value as not
         // applicable would hide an unknown type.
         let Some(key_attribute) = self.key_attribute(object.type_id) else {
-            errors.push(failure(
-                None,
-                None,
-                None,
-                ErrorCode::UnknownType,
-                format!("unknown type {}", object.type_id),
+            errors.push(with_params(
+                failure(
+                    None,
+                    None,
+                    None,
+                    ErrorCode::UnknownType,
+                    format!("unknown type {}", object.type_id),
+                ),
+                &[("type", object.type_id.to_string())],
             ));
             return errors;
         };
@@ -121,12 +124,15 @@ impl CompiledModel {
                 .is_some_and(|attribute| attribute.required)
             && !name_present(object.values.get(&name))
         {
-            errors.push(failure(
-                Some(name),
-                None,
-                None,
-                ErrorCode::MissingRequired,
-                "missing required attribute name".into(),
+            errors.push(with_params(
+                failure(
+                    Some(name),
+                    None,
+                    None,
+                    ErrorCode::MissingRequired,
+                    "missing required attribute name".into(),
+                ),
+                &[("attribute", "name".into())],
             ));
         }
 
@@ -355,15 +361,22 @@ impl CompiledModel {
                 if let Some(max) = max_length {
                     let length = text.chars().count();
                     if length > *max as usize {
-                        errors.push(failure(
-                            Some(attribute.id),
-                            language.cloned(),
-                            index,
-                            ErrorCode::TextTooLong,
-                            format!(
-                                "attribute {} is {length} characters, max is {max}",
-                                attribute.key
+                        errors.push(with_params(
+                            failure(
+                                Some(attribute.id),
+                                language.cloned(),
+                                index,
+                                ErrorCode::TextTooLong,
+                                format!(
+                                    "attribute {} is {length} characters, max is {max}",
+                                    attribute.key
+                                ),
                             ),
+                            &[
+                                ("attribute", attribute.key.clone()),
+                                ("length", length.to_string()),
+                                ("max", max.to_string()),
+                            ],
                         ));
                     }
                 }
@@ -413,24 +426,36 @@ impl CompiledModel {
                 if let Some(min) = min
                     && normalized < *min
                 {
-                    errors.push(failure(
-                        Some(attribute.id),
-                        language.cloned(),
-                        index,
-                        ErrorCode::BelowMin,
-                        format!("attribute {} is below min {min}", attribute.key),
+                    errors.push(with_params(
+                        failure(
+                            Some(attribute.id),
+                            language.cloned(),
+                            index,
+                            ErrorCode::BelowMin,
+                            format!("attribute {} is below min {min}", attribute.key),
+                        ),
+                        &[
+                            ("attribute", attribute.key.clone()),
+                            ("min", min.to_string()),
+                        ],
                     ));
                     return;
                 }
                 if let Some(max) = max
                     && normalized > *max
                 {
-                    errors.push(failure(
-                        Some(attribute.id),
-                        language.cloned(),
-                        index,
-                        ErrorCode::AboveMax,
-                        format!("attribute {} is above max {max}", attribute.key),
+                    errors.push(with_params(
+                        failure(
+                            Some(attribute.id),
+                            language.cloned(),
+                            index,
+                            ErrorCode::AboveMax,
+                            format!("attribute {} is above max {max}", attribute.key),
+                        ),
+                        &[
+                            ("attribute", attribute.key.clone()),
+                            ("max", max.to_string()),
+                        ],
                     ));
                 }
             }
@@ -687,12 +712,15 @@ fn wrong_type(
     index: Option<usize>,
     expected: &str,
 ) -> ValidationError {
-    failure(
-        Some(attribute.id),
-        language.cloned(),
-        index,
-        ErrorCode::WrongType,
-        format!("attribute {} expected {expected}", attribute.key),
+    with_params(
+        failure(
+            Some(attribute.id),
+            language.cloned(),
+            index,
+            ErrorCode::WrongType,
+            format!("attribute {} expected {expected}", attribute.key),
+        ),
+        &[("attribute", attribute.key.clone())],
     )
 }
 
@@ -745,5 +773,13 @@ fn failure(
         index,
         code,
         message,
+        params: BTreeMap::new(),
     }
+}
+
+fn with_params(mut error: ValidationError, pairs: &[(&str, String)]) -> ValidationError {
+    for (key, value) in pairs {
+        error.params.insert((*key).to_owned(), value.clone());
+    }
+    error
 }

@@ -50,8 +50,8 @@ pub(crate) async fn reject_blocked_link_type_changes(
                 .link_type_from_many_violators(type_id, LIST_LIMIT)
                 .await
                 .map_err(store_status)?;
-            if let Some(message) = violator_message(key, "from", &violators) {
-                return Err(bad(message));
+            if let Some(problem) = violator_problem(key, "from", &violators) {
+                return Err(problem);
             }
         }
 
@@ -64,8 +64,8 @@ pub(crate) async fn reject_blocked_link_type_changes(
                 .link_type_to_many_violators(type_id, LIST_LIMIT)
                 .await
                 .map_err(store_status)?;
-            if let Some(message) = violator_message(key, "to", &violators) {
-                return Err(bad(message));
+            if let Some(problem) = violator_problem(key, "to", &violators) {
+                return Err(problem);
             }
         }
 
@@ -79,8 +79,8 @@ pub(crate) async fn reject_blocked_link_type_changes(
                 )
                 .await
                 .map_err(store_status)?;
-            if let Some(message) = type_violator_message(key, "source", &violators) {
-                return Err(bad(message));
+            if let Some(problem) = type_violator_problem(key, "source", &violators) {
+                return Err(problem);
             }
         }
 
@@ -94,8 +94,8 @@ pub(crate) async fn reject_blocked_link_type_changes(
                 )
                 .await
                 .map_err(store_status)?;
-            if let Some(message) = type_violator_message(key, "target", &violators) {
-                return Err(bad(message));
+            if let Some(problem) = type_violator_problem(key, "target", &violators) {
+                return Err(problem);
             }
         }
     }
@@ -140,22 +140,37 @@ fn violator_list(violators: &[LinkViolator]) -> Option<(String, String)> {
     Some((list, tail))
 }
 
-fn violator_message(link_type: &str, side: &str, violators: &[LinkViolator]) -> Option<String> {
+fn violator_objects(violators: &[LinkViolator]) -> Option<String> {
     let (list, tail) = violator_list(violators)?;
-    Some(format!(
-        "Cannot set link type {link_type} to one on the {side} side: {list}{tail} already have multiple links of this type."
-    ))
+    Some(format!("{list}{tail}"))
 }
 
-fn type_violator_message(
+fn violator_problem(link_type: &str, side: &str, violators: &[LinkViolator]) -> Option<Problem> {
+    let objects = violator_objects(violators)?;
+    Some(
+        bad(format!(
+            "Cannot set link type {link_type} to one on the {side} side: {objects} already have multiple links of this type."
+        ))
+        .with_param("type", link_type)
+        .with_param("side", side)
+        .with_param("objects", objects),
+    )
+}
+
+fn type_violator_problem(
     link_type: &str,
     side: &str,
     violators: &[LinkViolator],
-) -> Option<String> {
-    let (list, tail) = violator_list(violators)?;
-    Some(format!(
-        "Cannot change the {side} type on link type {link_type}: existing links involve {list}{tail}."
-    ))
+) -> Option<Problem> {
+    let objects = violator_objects(violators)?;
+    Some(
+        bad(format!(
+            "Cannot change the {side} type on link type {link_type}: existing links involve {objects}."
+        ))
+        .with_param("type", link_type)
+        .with_param("side", side)
+        .with_param("objects", objects),
+    )
 }
 
 #[cfg(test)]
@@ -170,9 +185,13 @@ mod tests {
                 name: format!("Name {index}"),
             })
             .collect();
-        let message = violator_message("pairs_with", "from", &violators).expect("message");
-        assert!(message.contains("and 5 more"));
-        assert!(message.contains("Name 0 (OBJ-0)"));
-        assert!(!message.contains("OBJ-24"));
+        let problem = violator_problem("pairs_with", "from", &violators).expect("problem");
+        assert!(problem.detail.contains("and 5 more"));
+        assert!(problem.detail.contains("Name 0 (OBJ-0)"));
+        assert!(!problem.detail.contains("OBJ-24"));
+        let objects = problem.params.get("objects").expect("objects");
+        assert!(objects.contains("Name 0 (OBJ-0)"));
+        assert!(objects.contains("and 5 more"));
+        assert!(!objects.contains("OBJ-24"));
     }
 }

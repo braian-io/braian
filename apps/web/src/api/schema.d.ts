@@ -3268,6 +3268,10 @@ export interface components {
             definition_errors?: string[];
             detail: string;
             errors?: components["schemas"]["ValidationError"][];
+            /** @description Interpolation values for the client (`type`, `attribute`, `max`, `min`). */
+            params?: {
+                [key: string]: string;
+            };
             /** Format: int32 */
             status: number;
             title: string;
@@ -3645,6 +3649,10 @@ export interface components {
             index?: number | null;
             language?: null | components["schemas"]["LanguageTag"];
             message: string;
+            /** @description Interpolation values for the client (`attribute`, `max`, `min`, `length`, `type`). */
+            params?: {
+                [key: string]: string;
+            };
         };
         ValueListBody: {
             key: string;
@@ -5706,6 +5714,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 status?: string;
+                q?: string;
             };
             header?: never;
             path: {
@@ -7396,6 +7405,8 @@ export interface operations {
                  *     Other proposals: `pending`, `accepted`, `rejected`.
                  */
                 status?: string;
+                /** @description Case-insensitive substring of the object key or row payload. */
+                q?: string;
             };
             header?: never;
             path: {

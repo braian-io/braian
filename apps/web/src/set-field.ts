@@ -19,6 +19,8 @@ export type SetFieldChoice = {
   required: boolean
   maxLength?: number
   integer?: boolean
+  min?: string
+  max?: string
   options: Array<{ value: string; label: string }>
   units: string[]
   defaultUnit: string
@@ -45,6 +47,8 @@ type AttributeKind = {
   list?: unknown
   max_length?: unknown
   integer?: unknown
+  min?: unknown
+  max?: unknown
   unit_family?: unknown
   default_unit?: unknown
   options?: unknown
@@ -82,6 +86,8 @@ export function setFieldChoices(
       required: Boolean(raw?.required),
       maxLength: typeof kind.max_length === 'number' ? kind.max_length : undefined,
       integer: kind.integer === true,
+      min: kind.min == null || kind.min === '' ? undefined : String(kind.min),
+      max: kind.max == null || kind.max === '' ? undefined : String(kind.max),
       options: field.kind === 'value_list' ? optionsFor(defs, kind, language) : [],
       units,
       defaultUnit,
@@ -168,7 +174,7 @@ export function setFieldValueError(choice: SetFieldChoice, next: unknown): strin
   }
   return validateDetailField({
     required: choice.required,
-    kind: { type: choice.kind, max_length: choice.maxLength, integer: choice.integer },
+    kind: { type: choice.kind, max_length: choice.maxLength, integer: choice.integer, min: choice.min, max: choice.max },
     multiple: choice.multiple,
     languageDependent: choice.languageDependent,
     options: choice.options.map((option) => option.value),

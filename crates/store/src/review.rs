@@ -26,7 +26,9 @@ impl Store {
         let Some(session_id) = draft.session_id else {
             return Ok(Some(draft));
         };
-        let rows = self.list_import_rows(session_id, None, 0, i64::MAX).await?;
+        let rows = self
+            .list_import_rows(session_id, None, None, 0, i64::MAX)
+            .await?;
         draft.rows = rows
             .into_iter()
             .map(|row| import_review_row(session_id, row))

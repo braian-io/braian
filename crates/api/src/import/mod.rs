@@ -81,7 +81,7 @@ pub async fn upload(
         return Err(Problem::new(
             StatusCode::BAD_REQUEST,
             "unsupported_file",
-            "Only .xlsx, .xls and .csv can be imported.",
+            "Only .xlsx, .xls, .csv, .tsv and .txt can be imported.",
         ));
     };
     if kind == FileKind::Xls
@@ -497,14 +497,19 @@ async fn rows(
     let limit = crate::problem::clamp_limit(query.limit, 100, 500);
     let offset = query.offset.unwrap_or(0).max(0);
     let status = query.status.as_deref().filter(|status| *status != "all");
+    let q = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|item| !item.is_empty());
     let total = state
         .store
-        .count_import_rows(id, status)
+        .count_import_rows(id, status, q)
         .await
         .map_err(store_status)?;
     let rows = state
         .store
-        .list_import_rows(id, status, offset, limit)
+        .list_import_rows(id, status, q, offset, limit)
         .await
         .map_err(store_status)?;
     Ok(Json(json!({
@@ -925,6 +930,7 @@ pub(crate) async fn draft_rows(
     state: &AppState,
     session_id: Uuid,
     status: Option<&str>,
+    q: Option<&str>,
     offset: i64,
     limit: i64,
 ) -> Result<Value, Problem> {
@@ -984,12 +990,12 @@ pub(crate) async fn draft_rows(
         .collect();
     let total = state
         .store
-        .count_import_rows(session_id, status)
+        .count_import_rows(session_id, status, q)
         .await
         .map_err(store_status)?;
     let rows = state
         .store
-        .list_import_rows(session_id, status, offset, limit)
+        .list_import_rows(session_id, status, q, offset, limit)
         .await
         .map_err(store_status)?;
     Ok(json!({
@@ -1122,7 +1128,7 @@ async fn failed_xlsx(
     let session = load(&state, &identity, id).await?;
     let rows = state
         .store
-        .list_import_rows(id, Some("failed"), 0, 100_000)
+        .list_import_rows(id, Some("failed"), None, 0, 100_000)
         .await
         .map_err(store_status)?;
     let bytes = failed_workbook(&session.headers, &rows)
@@ -1533,6 +1539,7 @@ pub(crate) struct RowQuery {
     offset: Option<i64>,
     limit: Option<i64>,
     status: Option<String>,
+    q: Option<String>,
 }
 
 #[derive(Deserialize)]

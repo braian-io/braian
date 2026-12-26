@@ -64,7 +64,7 @@ export function DeleteObjectsHost() {
       if (result.ok) {
         setCounts(result.counts)
         setCountPhase('ready')
-        setCountError('')
+        setCountError(result.warning ?? '')
         return
       }
       setCounts(null)
@@ -158,7 +158,7 @@ export function DeleteObjectsHost() {
         >
           {countsLabel}
         </p>
-        {countPhase === 'error' ? (
+        {countError ? (
           <p className="error" role="alert" data-testid="delete-object-count-error">{countError}</p>
         ) : null}
         {detailLines.length > 0 ? (

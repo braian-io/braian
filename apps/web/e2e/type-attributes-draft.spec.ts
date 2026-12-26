@@ -374,7 +374,7 @@ import { openSignedIn } from './session'
       const brand = table.locator('[data-key="brand"]')
       await expect(brand.getByTestId('cell-save-state')).toHaveCount(1)
       await expect(brand.locator('[data-column="searchable"]').getByTestId('cell-save-state')).toHaveAttribute('data-state', 'error')
-      await expect(brand.locator('[data-column="searchable"]').getByTestId('cell-save-state')).toContainText('the model moved')
+      await expect(brand.locator('[data-column="searchable"]').getByTestId('cell-save-state')).toContainText('The draft conflicts with a newer change')
       await page.unroute('**/v1/catalogs/product/model/commit')
       await table.locator('[data-key="brand"]').getByRole('checkbox', { name: 'Searchable' }).click()
       await expect.poll(warns).toBe(false)

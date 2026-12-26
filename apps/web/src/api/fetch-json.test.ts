@@ -26,7 +26,7 @@ describe('fetchJson', () => {
     }), { status: 401, statusText: 'Unauthorized' })))
     await expect(fetchJson('/v1/catalogs')).rejects.toMatchObject({
       status: 401,
-      message: 'missing or unknown token',
+      message: 'Sign in to continue',
     })
     await expect(fetchJson('/v1/catalogs')).rejects.toBeInstanceOf(ApiError)
   })

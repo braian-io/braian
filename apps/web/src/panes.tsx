@@ -7,6 +7,7 @@ import { ensureAskAgentCommandRunner, requestAskAgent } from './ask-agent'
 import { toast } from 'sonner'
 import { ApiError, api, catalogName, failureLines, freeObject, jsonRecord, recordNumber, recordTitle, searchQuery, textValue, type Json } from './api'
 import { messageFromErrorBody, reportWriteError, writeErrorMessage } from './write-error'
+import { copyText } from './clipboard'
 import { acknowledgeWriteError, writeSettled } from './write-status'
 import { useOnline } from './status-bar'
 import { recordViewClock, resolveViewExpectedAt } from './view-save-clock'
@@ -2737,7 +2738,7 @@ export function ObjectTable({
         pathValues: pathData,
         language: uiLanguage,
       })
-      void navigator.clipboard?.writeText(text)
+      void copyText(text)
     }
     const resolveChosen = async (chosen: string[]) => {
       const scope = readSelectionScope(view.id)
@@ -5035,6 +5036,8 @@ export function ObjectDetail({ session }: { session: PanesSession }) {
           type: String(kind.type ?? 'text'),
           max_length: typeof kind.max_length === 'number' ? kind.max_length : undefined,
           integer: kind.integer === true,
+          min: kind.min == null || kind.min === '' ? undefined : String(kind.min),
+          max: kind.max == null || kind.max === '' ? undefined : String(kind.max),
         },
         multiple: Boolean(attribute?.multiple),
         languageDependent: Boolean(attribute?.language_dependent),

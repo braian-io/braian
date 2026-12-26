@@ -1770,15 +1770,20 @@ impl Store {
         &self,
         id: Uuid,
         status: Option<&str>,
+        q: Option<&str>,
         offset: i64,
         limit: i64,
     ) -> Result<(i64, Vec<Value>), Error> {
         let client = self.pool().get().await?;
+        let pattern = crate::like::like_contains(q);
         let total: i64 = client
             .query_one(
                 "SELECT count(*)::bigint FROM proposal_rows
-                 WHERE proposal_id = $1 AND ($2::text IS NULL OR status = $2)",
-                &[&id, &status],
+                 WHERE proposal_id = $1 AND ($2::text IS NULL OR status = $2)
+                   AND ($3::text IS NULL
+                        OR COALESCE(object_key, '') ILIKE $3 ESCAPE '\\'
+                        OR patch::text ILIKE $3 ESCAPE '\\')",
+                &[&id, &status, &pattern],
             )
             .await?
             .get(0);
@@ -1787,9 +1792,12 @@ impl Store {
                 "SELECT id, object_id, object_key, type_key, base_version, patch, status, conflict, position
                  FROM proposal_rows
                  WHERE proposal_id = $1 AND ($2::text IS NULL OR status = $2)
+                   AND ($3::text IS NULL
+                        OR COALESCE(object_key, '') ILIKE $3 ESCAPE '\\'
+                        OR patch::text ILIKE $3 ESCAPE '\\')
                  ORDER BY position
-                 OFFSET $3 LIMIT $4",
-                &[&id, &status, &offset, &limit],
+                 OFFSET $4 LIMIT $5",
+                &[&id, &status, &pattern, &offset, &limit],
             )
             .await?;
         let items = rows

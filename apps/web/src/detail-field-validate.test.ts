@@ -55,4 +55,17 @@ describe('validateDetailField', () => {
       next: 'c',
     })).toBe(copy.fieldChoice)
   })
+
+  it('rejects a number below min or above max', () => {
+    expect(validateDetailField({
+      kind: { type: 'number', min: '2', max: '8' },
+      previous: 3,
+      next: 1,
+    })).toBe('Enter a value of at least 2')
+    expect(validateDetailField({
+      kind: { type: 'number', min: '2', max: '8' },
+      previous: 3,
+      next: 9,
+    })).toBe('Enter a value of at most 8')
+  })
 })

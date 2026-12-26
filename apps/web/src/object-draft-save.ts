@@ -235,7 +235,7 @@ export async function runDraftDiscard(input: {
 }
 
 function reasonOf(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason || '')
+  return writeErrorMessage(reason) || (reason instanceof Error ? reason.message : String(reason || ''))
 }
 
 function failureReason(result: Json): string {

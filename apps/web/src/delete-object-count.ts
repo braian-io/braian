@@ -19,7 +19,7 @@ export class DeleteCountTimeoutError extends Error {
 }
 
 export type DeleteCountLoadResult =
-  | { ok: true; counts: DeleteCounts }
+  | { ok: true; counts: DeleteCounts; warning?: string }
   | { ok: false; message: string }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T> {
@@ -96,7 +96,9 @@ async function loadOneId(id: string, signal: AbortSignal) {
     signal,
   )
   const [object, dryRun] = await Promise.allSettled([linked, dry])
-  if (dryRun.status === 'rejected') throw dryRun.reason
+  if (dryRun.status === 'rejected') {
+    return { id, failed: dryRun.reason as unknown }
+  }
   return {
     id,
     dry: dryRunFrom(dryRun.value),
@@ -123,9 +125,25 @@ export async function loadDeleteCounts(ids: string[], signal: AbortSignal): Prom
       (id) => loadOneId(id, signal),
       signal,
     )
-    const dryRuns = new Map(rows.map((row) => [row.id, row.dry]))
-    const links = new Map(rows.map((row) => [row.id, row.links]))
-    return { ok: true, counts: mergeDeleteCounts(unique, dryRuns, links) }
+    const loaded = rows.filter((row): row is { id: string; dry: ReturnType<typeof dryRunFrom>; links: string[] } => !('failed' in row))
+    const failed = rows.filter((row) => 'failed' in row)
+    if (loaded.length === 0) {
+      const reason = failed[0] && 'failed' in failed[0] ? failed[0].failed : copy.deleteObjectCountFailed
+      return { ok: false, message: deleteCountErrorMessage(reason) }
+    }
+    const dryRuns = new Map(loaded.map((row) => [row.id, row.dry]))
+    const links = new Map(loaded.map((row) => [row.id, row.links]))
+    for (const row of failed) {
+      dryRuns.set(row.id, { objects: 1, links: 0, sentence: '', detail: [] })
+      links.set(row.id, [])
+    }
+    return {
+      ok: true,
+      counts: mergeDeleteCounts(unique, dryRuns, links),
+      ...(failed.length > 0
+        ? { warning: copy.deleteObjectCountPartial.replaceAll('{count}', String(failed.length)) }
+        : {}),
+    }
   } catch (reason: unknown) {
     return { ok: false, message: deleteCountErrorMessage(reason) }
   }

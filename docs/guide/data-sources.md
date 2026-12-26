@@ -149,8 +149,8 @@ saves when you leave the cell. Delete asks you to confirm. Only the person who s
 a mapping, or an admin, can rename or delete it. A running import can be reopened from
 its `?import=` URL.
 
-Braian accepts `.xlsx`, `.xls`, `.csv`, `.tsv`, and `.txt` files. The error text for a
-rejected file still names only `.xlsx`, `.xls`, and `.csv`.
+Braian accepts `.xlsx`, `.xls`, `.csv`, `.tsv`, and `.txt` files. A rejected file
+names those same extensions.
 
 ## Saved selections
 
