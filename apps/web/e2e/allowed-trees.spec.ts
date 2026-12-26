@@ -1078,7 +1078,7 @@ import { login } from './session'
     }
   })
   
-  test('focus ring after Esc is a double high-contrast ring', async ({ page }) => {
+  test('focus ring after Esc is a single high-contrast ring', async ({ page }) => {
     test.setTimeout(300_000)
     let fixture: Fixture | undefined
     let loggedIn = false
@@ -1111,8 +1111,7 @@ import { login } from './session'
       expect(paint.outlineStyle).toBe('solid')
       expect(paint.outlineWidth).toBe('2px')
       expect(paint.outlineOffset).toBe('3px')
-      expect(paint.boxShadow).toContain('3px')
-      expect(paint.boxShadow).toContain('rgb(154, 77, 255)')
+      expect(paint.boxShadow === 'none' || paint.boxShadow === '').toBe(true)
       mkdirSync(shots, { recursive: true })
       await page.screenshot({ path: `${shots}/row129f-02-focus-ring.png` })
     } finally {
