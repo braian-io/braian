@@ -529,21 +529,21 @@ jobs:
           node scripts/e2e.mjs
       - name: Upload spec timings
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-timings-${{ matrix.shard }}
           path: apps/web/e2e-timings/
           if-no-files-found: ignore
       - name: Upload focus screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: focus-screenshots-${{ matrix.shard }}
           path: apps/web/test-results/focus-screenshots/
           if-no-files-found: ignore
       - name: Upload failure context
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-${{ matrix.shard }}
           path: |
