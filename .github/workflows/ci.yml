@@ -81,7 +81,7 @@ jobs:
       - name: Restore Rust target
         id: target-cache
         if: steps.changes.outputs.mode == 'full'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -120,7 +120,7 @@ jobs:
         if: steps.changes.outputs.mode == 'full'
       - name: Cache cargo-nextest
         if: steps.changes.outputs.mode == 'full'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-nextest
           key: cargo-nextest-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
@@ -142,7 +142,7 @@ jobs:
         run: bash scripts/ci-dirty-rust.sh stamp
       - name: Save Rust target
         if: success() && steps.changes.outputs.mode == 'full' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -191,7 +191,7 @@ jobs:
       - name: Restore Rust target
         id: target-cache
         if: steps.changes.outputs.mode == 'full'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -218,7 +218,7 @@ jobs:
         run: bash scripts/ci-dirty-rust.sh stamp
       - name: Save Rust target
         if: success() && steps.changes.outputs.mode == 'full' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-${{ github.job }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -247,7 +247,7 @@ jobs:
       - name: Restore release binaries
         id: bin-cache
         if: steps.changes.outputs.mode != 'skip'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/ci-bins
           # Exact key only. No restore-keys: a prefix match would replay a
@@ -309,7 +309,7 @@ jobs:
       - name: Restore Rust target
         id: target-cache
         if: steps.plan.outputs.compile == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-stack-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -331,13 +331,13 @@ jobs:
           test -x "${RUNNER_TEMP}/ci-bins/braian-bench"
       - name: Save Rust target
         if: success() && steps.plan.outputs.compile == 'true' && steps.target-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-stack-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
       - name: Save release binaries
         if: success() && steps.plan.outputs.compile == 'true' && steps.bin-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/ci-bins
           key: braian-bins-v2-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', 'testdata/**') }}
@@ -352,7 +352,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Restore release binaries
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/ci-bins
           key: braian-bins-v2-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', 'testdata/**') }}
@@ -375,7 +375,7 @@ jobs:
           EOF
           docker compose up -d postgres typesense
       - name: Cache hurl
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/hurl-bin
           key: hurl-8.0.1-${{ runner.os }}-x86_64
@@ -406,7 +406,7 @@ jobs:
           save-if: ${{ steps.rust-cache-lookup.outputs.cache-hit != 'true' }}
       - name: Restore Rust target
         id: target-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: target
           key: braian-target-v1-${{ runner.os }}-stack-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', 'crates/**', 'docs/api/**', 'testdata/**') }}
@@ -460,7 +460,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Restore release binaries
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/ci-bins
           key: braian-bins-v2-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/**', 'testdata/**') }}
@@ -496,7 +496,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
