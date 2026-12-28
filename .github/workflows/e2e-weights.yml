@@ -40,7 +40,7 @@ jobs:
         run: node scripts/e2e-calibrate.mjs --github --write --report "${{ runner.temp }}/e2e-weights-report.md"
       - name: Upload calibration report
         if: always() && steps.calibrate.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-weights-report
           path: ${{ runner.temp }}/e2e-weights-report.md
