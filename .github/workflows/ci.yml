@@ -201,7 +201,7 @@ jobs:
       - name: Dirty Rust sources newer than the cached target
         if: steps.changes.outputs.mode == 'full'
         run: bash scripts/ci-dirty-rust.sh
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.changes.outputs.mode == 'full'
         with:
           node-version: 22
@@ -483,7 +483,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -578,7 +578,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -607,7 +607,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
