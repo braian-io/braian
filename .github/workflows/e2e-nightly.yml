@@ -27,7 +27,7 @@ jobs:
           TYPESENSE_URL=http://localhost:8108
           EOF
           docker compose up -d --wait postgres typesense
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.25.0
       - uses: actions/setup-node@v4

@@ -480,7 +480,7 @@ jobs:
           TYPESENSE_URL=http://localhost:8108
           EOF
           docker compose up -d postgres typesense
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.25.0
       - uses: actions/setup-node@v4
@@ -575,7 +575,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.25.0
       - uses: actions/setup-node@v4
@@ -604,7 +604,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.25.0
       - uses: actions/setup-node@v4
