@@ -4,3 +4,11 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+
+# Vitest 3 depends on Vite 7; lift that nested copy to the patched 7.3.8
+# without changing the apps' direct Vite 8 pin (GHSA-p4f5-76q4-ffq7).
+overrides:
+  vitest>vite: 7.3.8
+  vite-node>vite: 7.3.8
+  '@vitest/mocker>vite': 7.3.8
+  jsdom>parse5: 8.1.1
